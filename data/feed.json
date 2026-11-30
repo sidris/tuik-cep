@@ -1,5 +1,471 @@
 [
  {
+  "id": 58241,
+  "title": "Dış Ticaret İstatistikleri",
+  "period": "Ekim 2026",
+  "date": "2026-11-30T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58241",
+  "headline": "En fazla ithalat yapılan ülke Çin oldu",
+  "next_release": null,
+  "charts": [],
+  "ai": {
+   "baslik": "Ekimde ihracat %8,0 arttı, dış ticaret açığı %11,3 azalarak 6 milyar 706 milyon dolara geriledi",
+   "ozet": "Genel ticaret sistemine göre ihracat 2026 yılı Ekim ayında bir önceki yılın aynı ayına göre %8,0 artarak 25 milyar 874 milyon dolar, ithalat ise %3,4 artarak 32 milyar 580 milyon dolar oldu. Dış ticaret açığı aynı dönemde %11,3 azalarak 6 milyar 706 milyon dolara geriledi. İhracatın ithalatı karşılama oranı Ekim 2025'teki %76,0 seviyesinden Ekim 2026'da %79,4'e yükseldi.",
+   "one_cikanlar": [
+    "Ekim ayında dış ticaret açığı %11,3 azalarak 6 milyar 706 milyon dolara indi.",
+    "Enerji ürünleri ve parasal olmayan altın hariç dış ticaret fazlası 402 milyon dolar oldu.",
+    "Ekim ayında en fazla ihracat 2 milyar 73 milyon dolar ile Almanya'ya yapıldı.",
+    "En fazla ithalat yapılan ülke 4 milyar 414 milyon dolar ile Çin oldu."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "İhracat (Ekim)",
+     "deger": "25 milyar 874 milyon dolar",
+     "degisim": "%8,0"
+    },
+    {
+     "etiket": "İthalat (Ekim)",
+     "deger": "32 milyar 580 milyon dolar",
+     "degisim": "%3,4"
+    },
+    {
+     "etiket": "Dış Ticaret Açığı (Ekim)",
+     "deger": "6 milyar 706 milyon dolar",
+     "degisim": "-%11,3"
+    },
+    {
+     "etiket": "İhracatın İthalatı Karşılama Oranı",
+     "deger": "%79,4",
+     "degisim": ""
+    },
+    {
+     "etiket": "Ocak-Ekim İhracatı",
+     "deger": "236 milyar 837 milyon dolar",
+     "degisim": "%5,5"
+    },
+    {
+     "etiket": "Ocak-Ekim İthalatı",
+     "deger": "314 milyar 507 milyon dolar",
+     "degisim": "%5,1"
+    }
+   ],
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-11-30T07:01:01+00:00"
+ },
+ {
+  "id": 58099,
+  "title": "Hizmet Üretici Fiyat Endeksi",
+  "period": "Ekim 2026",
+  "date": "2026-11-30T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58099",
+  "headline": "Hizmet Üretici Fiyat Endeksi (H-ÜFE) yıllık %34,40 arttı, aylık %1,07 arttı",
+  "next_release": "30 Aralık 2026",
+  "charts": [
+   {
+    "title": "H-ÜFE yıllık değişim oranı(%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "H-ÜFE yıllık değişim oranı(%)",
+      "data": [
+       53.44,
+       49.07,
+       40.44,
+       39.81,
+       37.94,
+       37.15,
+       38.16,
+       37.4,
+       36.35,
+       36.16,
+       34.91,
+       34.85,
+       34.93,
+       35.11,
+       34.07,
+       33.58,
+       35.94,
+       34.62,
+       38.37,
+       31.84,
+       32.77,
+       33.29,
+       33.23,
+       34.4
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "H-ÜFE Ekim 2026'da yıllık %34,40, aylık %1,07 arttı",
+   "ozet": "Hizmet Üretici Fiyat Endeksi (H-ÜFE) 2026 yılı Ekim ayında bir önceki aya göre %1,07, bir önceki yılın aynı ayına göre %34,40 artış gösterdi. Bir önceki ay olan Eylül 2026'da yıllık artış %33,23, aylık artış ise %0,17 seviyesindeydi. On iki aylık ortalamalara göre artış oranı ise %34,28 olarak gerçekleşti.",
+   "one_cikanlar": [
+    "H-ÜFE yıllık %34,40, aylık %1,07 arttı.",
+    "Yıllık bazda ulaştırma ve depolama hizmetlerinde %42,42 artış gerçekleşti.",
+    "Aylık bazda en belirgin azalışlar %2,11 ile konaklama ve yiyecek, %1,93 ile idari ve destek hizmetlerinde görüldü.",
+    "Bir önceki yılın Aralık ayına göre artış %34,30 oldu."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "H-ÜFE (Yıllık)",
+     "deger": "%34,40",
+     "degisim": "Eylül: %33,23"
+    },
+    {
+     "etiket": "H-ÜFE (Aylık)",
+     "deger": "%1,07",
+     "degisim": "Eylül: %0,17"
+    },
+    {
+     "etiket": "12 Aylık Ortalama",
+     "deger": "%34,28",
+     "degisim": "Eylül: %34,31"
+    },
+    {
+     "etiket": "Aralık Ayına Göre",
+     "deger": "%34,30",
+     "degisim": "Eylül: %32,88"
+    },
+    {
+     "etiket": "Ulaştırma ve Depolama (Yıllık)",
+     "deger": "%42,42",
+     "degisim": "Eylül: %39,99"
+    },
+    {
+     "etiket": "Bilgi ve İletişim (Aylık)",
+     "deger": "%3,30",
+     "degisim": "Eylül: %0,37"
+    }
+   ],
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-11-30T07:01:24+00:00"
+ },
+ {
+  "id": 57989,
+  "title": "İşgücü İstatistikleri",
+  "period": "Ekim 2026",
+  "date": "2026-11-30T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/57989",
+  "headline": "Mevsim etkisinden arındırılmış işsizlik oranı %8,3 seviyesinde gerçekleşti",
+  "next_release": "30 Aralık 2026",
+  "charts": [
+   {
+    "title": "İşsizlik oranı, Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Toplam",
+      "data": [
+       8.4,
+       8.6,
+       8.5,
+       8.2,
+       8.0,
+       8.7,
+       8.4,
+       8.7,
+       8.1,
+       8.6,
+       8.5,
+       8.4,
+       8.6,
+       7.8,
+       8.1,
+       8.4,
+       8.1,
+       8.2,
+       8.1,
+       7.7,
+       8.2,
+       7.8,
+       8.4,
+       8.3
+      ]
+     },
+     {
+      "label": "Erkek",
+      "data": [
+       6.8,
+       7.1,
+       6.6,
+       6.8,
+       6.6,
+       7.1,
+       6.5,
+       7.2,
+       6.5,
+       6.9,
+       7.3,
+       7.0,
+       7.0,
+       6.4,
+       6.7,
+       6.9,
+       6.8,
+       6.8,
+       6.9,
+       6.5,
+       6.9,
+       6.7,
+       6.9,
+       6.8
+      ]
+     },
+     {
+      "label": "Kadın",
+      "data": [
+       11.4,
+       11.5,
+       12.0,
+       10.8,
+       10.7,
+       11.5,
+       12.0,
+       11.6,
+       11.1,
+       11.9,
+       11.0,
+       11.2,
+       11.7,
+       10.5,
+       10.9,
+       11.4,
+       10.6,
+       10.9,
+       10.5,
+       9.9,
+       10.7,
+       10.2,
+       11.3,
+       11.1
+      ]
+     }
+    ]
+   },
+   {
+    "title": "İstihdam oranı, Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Toplam",
+      "data": [
+       49.5,
+       49.5,
+       49.4,
+       48.9,
+       49.6,
+       48.9,
+       48.9,
+       49.0,
+       48.9,
+       49.0,
+       48.9,
+       49.0,
+       48.8,
+       48.9,
+       48.1,
+       48.4,
+       48.8,
+       48.2,
+       48.6,
+       48.9,
+       48.3,
+       48.4,
+       48.3,
+       48.5
+      ]
+     },
+     {
+      "label": "Erkek",
+      "data": [
+       67.2,
+       66.7,
+       66.6,
+       66.1,
+       67.2,
+       65.9,
+       66.3,
+       66.4,
+       65.9,
+       66.4,
+       66.4,
+       66.2,
+       66.5,
+       66.5,
+       65.3,
+       65.9,
+       66.1,
+       65.3,
+       66.2,
+       66.2,
+       65.5,
+       65.9,
+       65.8,
+       65.8
+      ]
+     },
+     {
+      "label": "Kadın",
+      "data": [
+       32.2,
+       32.7,
+       32.6,
+       32.0,
+       32.4,
+       32.3,
+       31.8,
+       32.1,
+       32.2,
+       31.9,
+       31.8,
+       32.1,
+       31.5,
+       31.8,
+       31.3,
+       31.3,
+       31.8,
+       31.4,
+       31.5,
+       32.0,
+       31.5,
+       31.4,
+       31.2,
+       31.6
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Mevsim etkisinden arındırılmış işsizlik oranı Ekim 2026'da %8,3 oldu",
+   "ozet": "Mevsim etkisinden arındırılmış işsizlik oranı 2026 yılı Ekim ayında bir önceki aya göre 0,1 puan azalarak %8,3 seviyesinde gerçekleşti. İşsiz sayısı 29 bin kişi azalarak 2 milyon 937 bin kişi olurken, istihdam edilenlerin sayısı 131 bin kişi artışla 32 milyon 582 bin kişiye ulaştı. Genç nüfusta işsizlik oranı 0,5 puan azalışla %14,4'e gerilerken, atıl işgücü oranı 0,4 puan artarak %31,6 oldu.",
+   "one_cikanlar": [
+    "İşsizlik oranı 0,1 puan azalarak %8,3 seviyesine geriledi.",
+    "İstihdam oranı 0,2 puan artışla %48,5'e, işgücüne katılma oranı %52,8'e yükseldi.",
+    "15-24 yaş grubundaki genç işsizlik oranı 0,5 puan azalarak %14,4 oldu.",
+    "Atıl işgücü oranı bir önceki aya göre 0,4 puan artarak %31,6 olarak gerçekleşti."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "İşsizlik Oranı",
+     "deger": "%8,3",
+     "degisim": "-0,1 puan"
+    },
+    {
+     "etiket": "İşsiz Sayısı",
+     "deger": "2 milyon 937 bin kişi",
+     "degisim": "-29 bin kişi"
+    },
+    {
+     "etiket": "İstihdam Oranı",
+     "deger": "%48,5",
+     "degisim": "0,2 puan"
+    },
+    {
+     "etiket": "İşgücüne Katılma Oranı",
+     "deger": "%52,8",
+     "degisim": "0,1 puan"
+    },
+    {
+     "etiket": "Genç Nüfusta İşsizlik Oranı",
+     "deger": "%14,4",
+     "degisim": "-0,5 puan"
+    },
+    {
+     "etiket": "Atıl İşgücü Oranı",
+     "deger": "%31,6",
+     "degisim": "0,4 puan"
+    }
+   ],
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-11-30T07:01:37+00:00"
+ },
+ {
   "id": 58126,
   "title": "Ekonomik Güven Endeksi",
   "period": "Kasım 2026",
