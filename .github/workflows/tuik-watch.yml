@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "once | test-push | burst | refresh-extras"
+        description: "once | test-push | burst | refresh-extras | resummarize"
         default: once
       press_id:
         description: "test-push için bülten no (boşsa feed'deki son bülten)"
@@ -67,5 +67,6 @@ jobs:
                          python watcher/tuik_watcher.py test-push
                        fi ;;
             refresh-extras) python watcher/tuik_watcher.py refresh-extras ;;
+            resummarize) python watcher/tuik_watcher.py resummarize --id "${{ github.event.inputs.press_id }}" ;;
             *)         python watcher/tuik_watcher.py once ;;
           esac
