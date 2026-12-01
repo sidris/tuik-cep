@@ -82,8 +82,9 @@ def _e(s: Any) -> str:
 def format_message(item: dict) -> str:
     ai = item.get("ai") or {}
     lines = [f"<b>TÜİK • {_e(item['title'])} — {_e(item['period'])}</b>"]
-    if item.get("headline"):
-        lines.append(f"<i>{_e(item['headline'])}</i>")
+    head = item.get("headline") or ai.get("baslik")
+    if head:
+        lines.append(f"<i>{_e(head)}</i>")
     if ai.get("ozet"):
         lines += ["", _e(ai["ozet"])]
     if ai.get("one_cikanlar"):
@@ -94,6 +95,8 @@ def format_message(item: dict) -> str:
         for f in ai["rakamlar"]:
             ch = f" ({_e(f['degisim'])})" if f.get("degisim") else ""
             lines.append(f"{_e(f['etiket'])}: <b>{_e(f['deger'])}</b>{ch}")
+    if ai.get("yorum"):
+        lines += ["", f"<b>Kısa değerlendirme (AI):</b> <i>{_e(ai['yorum'])}</i>"]
     if ai.get("dogrulanamayan"):
         lines += ["", "⚠ Özetteki bazı rakamlar bülten metninde birebir bulunamadı."]
     tail = [f'<a href="{_e(item["url"])}">TÜİK bülteni</a>']
@@ -161,8 +164,9 @@ def build_pdf(item: dict) -> bytes:
     kicker = e(item.get("period", "")).upper() + (f" · {_fmt_date(item.get('date'))}" if item.get("date") else "")
     story += [Paragraph(kicker, s_kick), Paragraph(e(item["title"]), s_h1)]
 
-    if item.get("headline"):
-        hb = Table([[Paragraph("TÜİK manşeti", s_small)], [Paragraph(e(item["headline"]), s_head)]], colWidths=["100%"])
+    head_label, head = ("TÜİK manşeti", item.get("headline")) if item.get("headline") else ("Öne çıkan", ai.get("baslik"))
+    if head:
+        hb = Table([[Paragraph(head_label, s_small)], [Paragraph(e(head), s_head)]], colWidths=["100%"])
         hb.setStyle(TableStyle([("LINEBEFORE", (0, 0), (0, -1), 2.5, RED), ("LEFTPADDING", (0, 0), (-1, -1), 10),
                                 ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
         story += [hb, Spacer(1, 4)]
@@ -177,11 +181,20 @@ def build_pdf(item: dict) -> bytes:
             story.append(Paragraph("TEMEL RAKAMLAR", s_h2))
             rows = [[Paragraph(e(f["etiket"]), s_cell), Paragraph(e(f["deger"]), s_num), Paragraph(e(f.get("degisim")), s_chg)]
                     for f in ai["rakamlar"]]
-            t = Table(rows, colWidths=["50%", "18%", "32%"])
+            t = Table(rows, colWidths=["42%", "24%", "34%"])
             t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                    ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
                                    ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 2)]))
             story.append(t)
+        if ai.get("yorum"):
+            story.append(Paragraph("KISA DEĞERLENDİRME (AI)", s_h2))
+            yb = Table([[Paragraph(e(ai["yorum"]), st("yorum", fontSize=10.5, leading=15.5))]], colWidths=["100%"])
+            yb.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F6F5F2")),
+                                    ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                                    ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+            story.append(yb)
+            story.append(Paragraph("Bu değerlendirme yalnızca bültendeki verilere dayanır; tahmin veya kurum görüşü içermez.",
+                                   st("yn", fontSize=8, color=MUTED, leading=11, spaceBefore=3)))
         if ai.get("dogrulanamayan"):
             story.append(Paragraph("Not: Özetteki bazı rakamlar bülten metninde birebir bulunamadı; kesin değerler için TÜİK bültenine bakınız.",
                                    st("w", fontSize=9, color=colors.HexColor("#9A5B00"), leading=12, spaceBefore=8)))

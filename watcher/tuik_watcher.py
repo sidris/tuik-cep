@@ -141,6 +141,9 @@ def html_to_text(content: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+NOT_HEADLINE_RE = re.compile(r"sonraki haber bülten|yayımlanma tarihi|yayımlanacaktır|bilgi için|iletişim|kaynak:")
+
+
 def extract_headline(content: str, title: str, period: str) -> str:
     """TÜİK bültenlerinde 2. kalın satır genelde ana bulgu cümlesidir."""
     soup = BeautifulSoup(content or "", "lxml")
@@ -154,13 +157,18 @@ def extract_headline(content: str, title: str, period: str) -> str:
             continue  # "Başlık, Dönem" satırı
         if s.find_parent("table"):
             continue
+        if NOT_HEADLINE_RE.search(low):
+            continue  # "bir sonraki bülten ... tarihi" gibi künye satırları
         return txt
     return ""
 
 
 def extract_next_release(text: str) -> str | None:
-    m = re.search(r"bir sonraki haber bülteninin yayımlanma tarihi\s*:\s*([^\n]+)", text, re.I)
-    return m.group(1).strip() if m else None
+    m = re.search(r"bir sonraki haber bülteninin yayımlanma tarihi\s*:?\s*([^\n]+)", text, re.I)
+    if not m:
+        return None
+    val = re.sub(r"\s*['’]?\s*d[ıi]r\s*\.?\s*$", "", m.group(1).strip()).rstrip(". ")
+    return val or None
 
 
 NUM_RE = re.compile(r"[-−–+]?\d+(?:[.,]\d+)*")
@@ -180,17 +188,22 @@ PROMPT = """Sen Türkiye ekonomisini izleyen bir analist için TÜİK haber bül
 Aşağıdaki TÜİK bülteni metnine DAYANARAK kısa bir Türkçe özet hazırla.
 
 Kurallar:
-- YALNIZCA verilen metindeki bilgileri kullan. Metinde olmayan rakam, yorum, tahmin veya neden ekleme.
+- YALNIZCA verilen metindeki bilgileri kullan. Metinde olmayan rakam, tahmin veya neden ekleme ("yorum" alanı için aşağıdaki kurala uy).
 - Rakamları metinde yazdığı gibi, virgüllü Türkçe biçimde aynen aktar (ör. %31,51). Yuvarlama yapma.
 - "Önceki bülten" bölümü verilmişse, yalnızca oradaki rakamlarla kıyas yap; yoksa kıyası metnin kendisinden yap.
 - Kısa, net, haber ajansı dili kullan.
+- "baslik" alanı bültenin ana bulgusunu söylesin (ör. "GSYH III. çeyrekte yıllık %3,0 büyüdü"); yayım tarihi vb. künye bilgisi yazma.
+- "rakamlar" içinde "degisim" alanına neyin değişimi olduğunu da yaz (ör. "önceki çeyrek: %2,3", "cari fiyatlarla yıllık: %32,8"); yalnızca çıplak sayı yazma.
+- "yorum": en fazla 2 cümlelik kısa değerlendirme. YALNIZCA bültendeki verilere dayanarak hangi kalemlerin sonucu sürüklediğini/frenlediğini ve eğilimin önceki döneme göre nasıl değiştiğini söyle.
+  Tahmin, beklenti, gelecek dönem, para politikası, faiz veya piyasa yorumu YAPMA. Metinde olmayan rakam kullanma. Söylenecek anlamlı bir şey yoksa boş bırak.
 
 Şu JSON nesnesini döndür:
 {{
   "baslik": "bildirim satırı, en fazla 110 karakter, en önemli rakamı içersin",
   "ozet": "2-4 cümlelik özet",
   "one_cikanlar": ["en fazla 4 kısa madde"],
-  "rakamlar": [{{"etiket": "kısa ad", "deger": "metindeki değer", "degisim": "varsa değişim, yoksa boş"}}]
+  "rakamlar": [{{"etiket": "kısa ad", "deger": "metindeki değer", "degisim": "varsa neyin değişimi olduğuyla birlikte, yoksa boş"}}],
+  "yorum": "en fazla 2 cümle veya boş"
 }}
 "rakamlar" en fazla 6 öğe olsun.
 
@@ -248,7 +261,35 @@ def verify_ai(ai: dict, source_text: str) -> dict:
     free_text = " ".join([ai["baslik"], ai["ozet"], *ai["one_cikanlar"]])
     unverified = sorted(numbers_in(free_text) - src)
     ai["dogrulanamayan"] = unverified
+    # Kısa değerlendirme: bültende olmayan rakam ya da tahmin/politika dili varsa tamamen düşür.
+    yorum = " ".join(str(ai.get("yorum") or "").split())
+    if yorum and (numbers_in(yorum) - src or YORUM_BLOCK_RE.search(tr_lower(yorum)) or len(yorum) > 400):
+        log("AI yorumu kurallara uymadığı için atlandı:", yorum[:120])
+        yorum = ""
+    ai["yorum"] = yorum
+    for f in ai["rakamlar"]:
+        f["deger"] = compact_amount(f["deger"])
     return ai
+
+
+YORUM_BLOCK_RE = re.compile(
+    r"faiz|para politika|merkez bankas|tcmb|ppk|beklen|tahmin|öngör|muhtemel|olası|gelecek dönem|önümüzdeki|"
+    r"piyasa|kur |dezenflasyon|sıkılaş|gevşe|yatırımcı|tavsiye")
+
+_UNITS = {"trilyon": 1e12, "milyar": 1e9, "milyon": 1e6, "bin": 1e3}
+_AMOUNT_RE = re.compile(r"(\d+(?:,\d+)?)\s+(trilyon|milyar|milyon|bin)((?:\s+\d+(?:,\d+)?\s+(?:trilyon|milyar|milyon|bin))+)")
+
+
+def compact_amount(s: str) -> str:
+    """'23 trilyon 285 milyar 985 milyon TL' -> '23,29 trilyon TL' (yalnızca çok parçalı tutarlarda)."""
+    def sub(m: re.Match) -> str:
+        parts = re.findall(r"(\d+(?:,\d+)?)\s+(trilyon|milyar|milyon|bin)", m.group(0))
+        total = sum(float(n.replace(",", ".")) * _UNITS[u] for n, u in parts)
+        unit = parts[0][1]
+        val = total / _UNITS[unit]
+        dec = 2 if val < 100 else 1
+        return f"{val:.{dec}f}".replace(".", ",") + f" {unit}"
+    return _AMOUNT_RE.sub(sub, s or "")
 
 
 # ---------------------------------------------------------------- push
@@ -518,6 +559,8 @@ def main() -> None:
     sub.add_parser("refresh-extras")
     s = sub.add_parser("summarize")
     s.add_argument("--id", type=int, required=True)
+    rs = sub.add_parser("resummarize")
+    rs.add_argument("--id", type=int, required=True)
     args = ap.parse_args()
 
     if args.cmd == "once":
@@ -530,6 +573,21 @@ def main() -> None:
         burst(args.until_utc, args.interval)
     elif args.cmd == "refresh-extras":
         refresh_extras()
+    elif args.cmd == "resummarize":
+        # Bildirim GÖNDERMEDEN özeti yeniden üret ve feed'i güncelle (uygulamada düzelmiş hali görünür).
+        feed = load_json(FEED_PATH, [])
+        old = next((x for x in feed if x["id"] == args.id), None)
+        item = build_item({"id": args.id})
+        if old:
+            item["detected_at"] = old.get("detected_at", item["detected_at"])
+        idx = next((i for i, x in enumerate(feed) if x["id"] == args.id), None)
+        if idx is None:
+            feed = upsert_feed(feed, item)
+        else:
+            feed[idx] = item
+        save_json(FEED_PATH, feed)
+        git_commit(f"TÜİK Cep: özet yenilendi {item['title']}")
+        print(json.dumps(item, ensure_ascii=False, indent=2))
     elif args.cmd == "summarize":
         print(json.dumps(build_item({"id": args.id}), ensure_ascii=False, indent=2))
     elif args.cmd == "test-push":
