@@ -161,3 +161,36 @@ def test_calendar():
     cal = extras.update_calendar(cal, "Güven", "26 Ekim 2026", 2, today)
     cal = extras.update_calendar(cal, "TÜFE", "03 Kasım 2026", 3, today)
     assert [(c["title"], c["date"]) for c in cal] == [("Güven", "2026-10-26"), ("TÜFE", "2026-11-03")]
+
+
+def test_headline_skips_next_release_line():
+    content = ("<p><strong>Dönemsel Gayrisafi Yurt İçi Hasıla, III. Çeyrek: Temmuz-Eylül, 2026</strong></p>"
+               "<p><strong>Bu konu ile ilgili bir sonraki haber bülteninin yayımlanma tarihi 1 Mart 2027’dır.</strong></p>"
+               "<p><strong>GSYH üçüncü çeyrekte %3,0 arttı</strong></p>")
+    assert w.extract_headline(content, "Dönemsel Gayrisafi Yurt İçi Hasıla", "III. Çeyrek: Temmuz-Eylül, 2026") == "GSYH üçüncü çeyrekte %3,0 arttı"
+    assert w.extract_next_release("Bu konu ile ilgili bir sonraki haber bülteninin yayımlanma tarihi 1 Mart 2027’dır.") == "1 Mart 2027"
+
+
+def test_compact_amount_and_yorum_filter():
+    assert w.compact_amount("23 trilyon 285 milyar 985 milyon TL") == "23,29 trilyon TL"
+    assert w.compact_amount("491 milyar 803 milyon") == "491,8 milyar"
+    assert w.compact_amount("%3,0") == "%3,0"
+    src = "GSYH %3,0 arttı. Tarım %19,0 arttı. İnşaat %2,0 azaldı."
+    ok = w.verify_ai({"baslik": "", "ozet": "", "rakamlar": [], "yorum": "Büyümeyi tarım (%19,0) sürükledi; inşaat zayıf kaldı."}, src)
+    assert ok["yorum"].startswith("Büyümeyi tarım")
+    bad = w.verify_ai({"baslik": "", "ozet": "", "rakamlar": [], "yorum": "Bu tablo faiz indirimlerini destekler."}, src)
+    assert bad["yorum"] == ""
+    bad2 = w.verify_ai({"baslik": "", "ozet": "", "rakamlar": [], "yorum": "Tarım %25,0 büyüdü."}, src)
+    assert bad2["yorum"] == ""
+
+
+def test_pdf_and_message_with_yorum_no_headline():
+    import telegram_pdf as tp
+    item = {"id": 1, "title": "Dönemsel Gayrisafi Yurt İçi Hasıla", "period": "III. Çeyrek", "date": "2026-12-01T10:00:00",
+            "url": "https://x", "headline": "", "next_release": "1 Mart 2027",
+            "ai": {"baslik": "GSYH yıllık %3,0 büyüdü", "ozet": "o", "one_cikanlar": ["a"], "yorum": "Tarım sürükledi.",
+                   "rakamlar": [{"etiket": "Cari GSYH", "deger": "23,29 trilyon TL", "degisim": "cari fiyatlarla yıllık: %32,8"}],
+                   "dogrulanamayan": [], "model": "m"}}
+    msg = tp.format_message(item)
+    assert "GSYH yıllık %3,0 büyüdü" in msg and "Kısa değerlendirme (AI)" in msg
+    assert tp.build_pdf(item)[:4] == b"%PDF"
