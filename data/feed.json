@@ -1,5 +1,60 @@
 [
  {
+  "id": 58214,
+  "title": "Dönemsel Gayrisafi Yurt İçi Hasıla",
+  "period": "III. Çeyrek: Temmuz-Eylül 2026",
+  "date": "2026-12-01T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58214",
+  "headline": "Bu konu ile ilgili bir sonraki haber bülteninin yayımlanma tarihi 1 Mart 2027’dır.",
+  "next_release": null,
+  "charts": [],
+  "ai": {
+   "baslik": "TÜİK: Türkiye ekonomisi 2026 yılının üçüncü çeyreğinde %3,0 büyüdü",
+   "ozet": "Gayrisafi Yurt İçi Hasıla (GSYH) 2026 yılı üçüncü çeyreğinde zincirlenmiş hacim endeksi olarak bir önceki yılın aynı çeyreğine göre %3,0 arttı. İkinci çeyrekte %2,3 olan yıllık büyümenin ardından mevsim ve takvim etkilerinden arındırılmış çeyreklik büyüme ise %0,6 olarak gerçekleşti. Üretim yöntemiyle GSYH cari fiyatlarla 23 trilyon 285 milyar 985 milyon TL (491 milyar 803 milyon ABD doları) oldu.",
+   "one_cikanlar": [
+    "Tarım sektörü toplam katma değeri %19,0 ile en güçlü sektör büyümesini kaydetti.",
+    "Yerleşik hanehalklarının nihai tüketim harcamaları %2,9 arttı.",
+    "İnşaat sektörü %2,0, gayrisafi sabit sermaye oluşumu ise %1,0 azaldı.",
+    "Mal ve hizmet ihracatı %0,6, ithalatı ise %4,9 daraldı."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "GSYH Büyümesi (Yıllık)",
+     "deger": "%3,0",
+     "degisim": "Önceki çeyrek: %2,3"
+    },
+    {
+     "etiket": "GSYH Büyümesi (Çeyreklik)",
+     "deger": "%0,6",
+     "degisim": "Önceki çeyrek: %1,1"
+    },
+    {
+     "etiket": "Cari GSYH (TL)",
+     "deger": "23 trilyon 285 milyar 985 milyon TL",
+     "degisim": "%32,8"
+    },
+    {
+     "etiket": "Cari GSYH (ABD Doları)",
+     "deger": "491 milyar 803 milyon",
+     "degisim": ""
+    },
+    {
+     "etiket": "Hanehalkı Tüketimi",
+     "deger": "%2,9",
+     "degisim": "Önceki çeyrek: %3,5"
+    },
+    {
+     "etiket": "Tarım Sektörü Katma Değeri",
+     "deger": "%19,0",
+     "degisim": "Önceki çeyrek: %13,3"
+    }
+   ],
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-01T07:00:55+00:00"
+ },
+ {
   "id": 58241,
   "title": "Dış Ticaret İstatistikleri",
   "period": "Ekim 2026",
