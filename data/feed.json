@@ -1,5 +1,236 @@
 [
  {
+  "id": 58299,
+  "title": "Tüketici Fiyat Endeksi",
+  "period": "Kasım 2026",
+  "date": "2026-12-03T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58299",
+  "headline": "Tüketici fiyat endeksi (TÜFE) yıllık %30,08 arttı, aylık %1,11 arttı",
+  "next_release": "04 Ocak 2027",
+  "charts": [
+   {
+    "title": "TÜFE yıllık değişim oranları (%), Kasım 2026",
+    "type": "line",
+    "labels": [
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11"
+    ],
+    "series": [
+     {
+      "label": "TÜFE yıllık değişim oranları (%)",
+      "data": [
+       44.38,
+       42.12,
+       39.05,
+       38.1,
+       37.86,
+       35.41,
+       35.05,
+       33.52,
+       32.95,
+       33.29,
+       32.87,
+       31.07,
+       30.89,
+       30.65,
+       31.53,
+       30.87,
+       32.37,
+       32.61,
+       32.11,
+       31.75,
+       31.51,
+       29.73,
+       29.77,
+       30.08
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "TÜFE Kasım ayında aylık %1,11 arttı, yıllık enflasyon %30,08 oldu",
+   "ozet": "Tüketici Fiyat Endeksi (TÜFE) Kasım 2026'da bir önceki aya göre %1,11 artarken, yıllık enflasyon %30,08 olarak gerçekleşti. Yıllık artışta en yüksek ağırlığa sahip gruplardan gıda ve alkolsüz içecekler 7,62 yüzde puan ile en büyük katkıyı yaptı. Endeks genelinde kapsanan 174 alt sınıftan 119'unda fiyat artışı kaydedildi.",
+   "one_cikanlar": [
+    "Aylık TÜFE artışı %1,11, yıllık TÜFE artışı %30,08 oldu.",
+    "Gıda ve alkolsüz içecekler yıllık %31,50 artarak genel endekse 7,62 yüzde puan katkı verdi.",
+    "Konut yıllık %39,82, ulaştırma ise yıllık %35,03 artış gösterdi.",
+    "Özel kapsamlı TÜFE (B) göstergesi yıllık %28,17, aylık %1,04 yükseldi."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "TÜFE (Aylık)",
+     "deger": "%1,11",
+     "degisim": "önceki ay: %2,58"
+    },
+    {
+     "etiket": "TÜFE (Yıllık)",
+     "deger": "%30,08",
+     "degisim": "önceki ay: %29,77"
+    },
+    {
+     "etiket": "TÜFE (12 Aylık Ortalama)",
+     "deger": "%31,13",
+     "degisim": "önceki ay: %31,23"
+    },
+    {
+     "etiket": "Gıda ve Alkolsüz İçecekler (Yıllık)",
+     "deger": "%31,50",
+     "degisim": "önceki ay: %27,73"
+    },
+    {
+     "etiket": "Ulaştırma (Yıllık)",
+     "deger": "%35,03",
+     "degisim": "önceki ay: %36,39"
+    },
+    {
+     "etiket": "Konut (Yıllık)",
+     "deger": "%39,82",
+     "degisim": "önceki ay: %40,24"
+    }
+   ],
+   "yorum": "Ekim ayında %2,58 olan aylık TÜFE artışı Kasım'da %1,11'e gerilerken, yıllık enflasyon %29,77'den %30,08'e yükseldi. Yıllık enflasyondaki yükselişi gıda grubu sürüklerken, ulaştırma ve konut gruplarında yıllık artış oranları önceki aya göre yavaşladı.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-03T07:01:03+00:00"
+ },
+ {
+  "id": 58036,
+  "title": "Yurt İçi Üretici Fiyat Endeksi",
+  "period": "Kasım 2026",
+  "date": "2026-12-03T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58036",
+  "headline": "Yurt İçi Üretici Fiyat Endeksi (Yİ-ÜFE) yıllık %28,00 arttı, aylık %1,31 arttı",
+  "next_release": "04 Ocak 2027",
+  "charts": [
+   {
+    "title": "Yİ-ÜFE yıllık değişim oranı(%), Kasım 2026",
+    "type": "line",
+    "labels": [
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11"
+    ],
+    "series": [
+     {
+      "label": "Yİ-ÜFE yıllık değişim oranı(%)",
+      "data": [
+       28.52,
+       27.2,
+       25.21,
+       23.5,
+       22.5,
+       23.13,
+       24.45,
+       24.19,
+       25.16,
+       26.59,
+       27.0,
+       27.23,
+       27.67,
+       27.17,
+       27.56,
+       28.08,
+       28.59,
+       28.93,
+       28.09,
+       27.83,
+       27.95,
+       27.38,
+       27.41,
+       28.0
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Yurt İçi Üretici Fiyat Endeksi Kasım 2026'da yıllık %28,00 arttı",
+   "ozet": "Yurt İçi Üretici Fiyat Endeksi (Yİ-ÜFE) Kasım 2026'da bir önceki aya göre %1,31, bir önceki yılın aynı ayına göre %28,00 artış gösterdi. Önceki aya göre %1,65 olan aylık artış oranı Kasım ayında gerilerken, yıllık artış oranı Ekim ayındaki %27,41 seviyesinden yükseldi. Sanayinin dört sektöründen madencilik ve taş ocakçılığı yıllık %37,49 ile en yüksek artışın görüldüğü sektör oldu.",
+   "one_cikanlar": [
+    "Yİ-ÜFE aylık %1,31 arttı",
+    "Yİ-ÜFE yıllık %28,00 arttı",
+    "Madencilik ve taş ocakçılığı yıllık %37,49 arttı",
+    "Enerji sektörü aylık bazda %0,35 azaldı"
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Yİ-ÜFE Yıllık Değişim",
+     "deger": "%28,00",
+     "degisim": "bir önceki yılın aynı ayına göre"
+    },
+    {
+     "etiket": "Yİ-ÜFE Aylık Değişim",
+     "deger": "%1,31",
+     "degisim": "bir önceki aya göre"
+    },
+    {
+     "etiket": "Madencilik ve Taş Ocakçılığı",
+     "deger": "%37,49",
+     "degisim": "yıllık değişim"
+    },
+    {
+     "etiket": "Enerji",
+     "deger": "%33,60",
+     "degisim": "yıllık değişim"
+    },
+    {
+     "etiket": "Enerji Aylık",
+     "deger": "%0,35",
+     "degisim": "aylık azalış"
+    }
+   ],
+   "yorum": "Aylık artış oranı önceki aya kıyasla yavaşlarken, yıllık artış oranı sınırlı bir yükseliş kaydetti. Enerji grubunda yaşanan aylık bazdaki azalış endeksteki artışı frenleyen unsurlar arasında yer aldı.",
+   "model": "gemini-3.5-flash-lite",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-03T07:01:22+00:00"
+ },
+ {
   "id": 58214,
   "title": "Dönemsel Gayrisafi Yurt İçi Hasıla",
   "period": "III. Çeyrek: Temmuz-Eylül 2026",
