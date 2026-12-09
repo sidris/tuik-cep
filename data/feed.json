@@ -1,5 +1,240 @@
 [
  {
+  "id": 58207,
+  "title": "İnşaat Maliyet Endeksi",
+  "period": "Ekim 2026",
+  "date": "2026-12-09T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58207",
+  "headline": "İnşaat maliyet endeksi yıllık %31,91 arttı, aylık %1,84 arttı",
+  "next_release": "11 Ocak 2027",
+  "charts": [
+   {
+    "title": "İnşaat maliyet endeksi yıllık değişim oranı(%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "İnşaat maliyet endeksi yıllık değişim oranı(%)",
+      "data": [
+       35.93,
+       34.27,
+       26.61,
+       23.94,
+       23.23,
+       22.69,
+       22.4,
+       23.58,
+       22.98,
+       22.82,
+       23.18,
+       22.57,
+       23.93,
+       24.5,
+       25.38,
+       25.72,
+       27.24,
+       28.58,
+       29.84,
+       28.66,
+       28.33,
+       29.59,
+       30.8,
+       31.91
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Bina inşaatı maliyet endeksi yıllık değişim oranı(%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Bina inşaatı maliyet endeksi yıllık değişim oranı(%)",
+      "data": [
+       36.72,
+       34.67,
+       27.09,
+       24.44,
+       23.6,
+       23.14,
+       22.46,
+       23.21,
+       22.81,
+       22.53,
+       22.75,
+       22.29,
+       23.5,
+       24.55,
+       25.57,
+       25.72,
+       26.26,
+       27.11,
+       28.56,
+       28.54,
+       28.37,
+       28.94,
+       29.29,
+       30.09
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "İnşaat maliyet endeksi Ekim 2026'da yıllık %31,91, aylık %1,84 arttı",
+   "ozet": "İnşaat maliyet endeksi 2026 yılı Ekim ayında bir önceki aya göre %1,84, bir önceki yılın aynı ayına göre %31,91 arttı. Yıllık bazda malzeme endeksi %32,76, işçilik endeksi %30,34 yükseliş kaydetti. Bina inşaatı maliyeti yıllık %30,09 artarken, bina dışı yapılar için maliyet artışı yıllık %37,79 oldu.",
+   "one_cikanlar": [
+    "İnşaat maliyet endeksi aylık %1,84, yıllık %31,91 arttı.",
+    "Yıllık artışta malzeme maliyetleri (%32,76), işçilik maliyetlerinin (%30,34) üzerinde gerçekleşti.",
+    "Bina dışı yapılarda yıllık maliyet artışı %37,79 ile genel endeksin üzerinde seyretti.",
+    "Bina inşaatı maliyet endeksi aylık %1,58, yıllık %30,09 yükseldi."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "İnşaat Maliyet Endeksi (Yıllık)",
+     "deger": "%31,91",
+     "degisim": "önceki ay: %30,80"
+    },
+    {
+     "etiket": "İnşaat Maliyet Endeksi (Aylık)",
+     "deger": "%1,84",
+     "degisim": "önceki ay: %1,81"
+    },
+    {
+     "etiket": "Malzeme Endeksi (Yıllık)",
+     "deger": "%32,76",
+     "degisim": "önceki ay: %31,31"
+    },
+    {
+     "etiket": "İşçilik Endeksi (Yıllık)",
+     "deger": "%30,34",
+     "degisim": "önceki ay: %29,84"
+    },
+    {
+     "etiket": "Bina İnşaatı Maliyet Endeksi (Yıllık)",
+     "deger": "%30,09",
+     "degisim": "önceki ay: %29,29"
+    },
+    {
+     "etiket": "Bina Dışı Yapılar Maliyet Endeksi (Yıllık)",
+     "deger": "%37,79",
+     "degisim": "önceki ay: %35,66"
+    }
+   ],
+   "yorum": "Eylül ayında %30,80 olan yıllık artışın Ekim'de %31,91'e çıkmasında, malzeme endeksindeki ivmelenme ve özellikle yıllık %40,96 artan bina dışı malzeme kalemi sürükleyici oldu. Ayrıca önceki ay aylık bazda %0,23 azalan işçilik endeksinin bu ay %0,97 artışa dönmesi maliyetlerdeki yükselişi destekledi.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-09T07:01:25+00:00"
+ },
+ {
+  "id": 58162,
+  "title": "İl Bazında Gayrisafi Yurt İçi Hasıla",
+  "period": "2025",
+  "date": "2026-12-09T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58162",
+  "headline": "Gayrisafi Yurt İçi Hasıladan 2025 yılında en yüksek payı %29,2 ile İstanbul aldı",
+  "next_release": "08 Aralık 2027",
+  "charts": [],
+  "ai": {
+   "baslik": "GSYH 2025 yılında %3,7 büyüdü; İstanbul %29,2 pay ile ilk sıradaki yerini korudu",
+   "ozet": "Cari fiyatlarla Gayrisafi Yurt İçi Hasıla'dan 2025 yılında en yüksek payı %29,2 ile İstanbul alırken, Ankara %10,2 ve İzmir %5,8 pay ile İstanbul'u takip etti. Kişi başına GSYH'de 1 milyon 142 bin 649 TL ile İstanbul ilk sırada yer alırken, 11 il Türkiye ortalamasının üzerinde gerçekleşti. Zincirlenmiş hacim endeksiyle Türkiye GSYH'si 2025'te %3,7 büyürken, büyümeye en fazla katkıyı %0,99 ile Ankara sağladı.",
+   "one_cikanlar": [
+    "En yüksek paya sahip ilk beş il toplam GSYH'nin %52,7'sini oluşturdu.",
+    "Kişi başına GSYH'de İstanbul 1 milyon 142 bin 649 TL ile birinci, Şanlıurfa 264 bin 510 TL ile son sırada yer aldı.",
+    "23 il Türkiye ortalamasının üzerinde büyürken, en yüksek artış %26,6 ile Kırıkkale'de görüldü.",
+    "Türkiye genelindeki %3,7'lik büyümeye en yüksek pozitif katkıyı Ankara (%0,99) ve İstanbul (%0,98) sağladı."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "İstanbul GSYH payı",
+     "deger": "%29,2",
+     "degisim": "2024 yılı: %29,2"
+    },
+    {
+     "etiket": "Ankara GSYH payı",
+     "deger": "%10,2",
+     "degisim": "2024 yılı: %10,5"
+    },
+    {
+     "etiket": "İzmir GSYH payı",
+     "deger": "%5,8",
+     "degisim": "2024 yılı: %5,7"
+    },
+    {
+     "etiket": "Türkiye GSYH büyümesi",
+     "deger": "%3,7",
+     "degisim": "bir önceki yıla göre zincirlenmiş hacimle artış"
+    },
+    {
+     "etiket": "Ankara büyüme katkısı",
+     "deger": "%0,99",
+     "degisim": "toplam büyümeye katkı"
+    },
+    {
+     "etiket": "İstanbul kişi başına GSYH",
+     "deger": "1,14 milyon 649 TL",
+     "degisim": "2024 yılı: 802 bin 669 TL"
+    }
+   ],
+   "yorum": "Türkiye genelindeki %3,7'lik büyümeyi sırasıyla %0,99 ve %0,98 katkı sağlayan Ankara ve İstanbul sürüklerken, Mersin (%0,04) ve Gaziantep (%0,03) büyümeyi en çok frenleyen iller oldu. İstanbul'un Türkiye GSYH'si içindeki payı bir önceki yıla göre %29,2 ile sabit kaldı.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-09T07:01:08+00:00"
+ },
+ {
   "id": 58299,
   "title": "Tüketici Fiyat Endeksi",
   "period": "Kasım 2026",
