@@ -1,15 +1,5 @@
 [
  {
-  "title": "Dış Ticaret Endeksleri",
-  "date": "2026-12-10",
-  "source_id": 58247
- },
- {
-  "title": "Sanayi Üretim Endeksi",
-  "date": "2026-12-10",
-  "source_id": 58189
- },
- {
   "title": "Ciro Endeksleri",
   "date": "2026-12-11",
   "source_id": 58280
@@ -90,9 +80,19 @@
   "source_id": 58036
  },
  {
+  "title": "Sanayi Üretim Endeksi",
+  "date": "2027-01-08",
+  "source_id": 58190
+ },
+ {
   "title": "İnşaat Maliyet Endeksi",
   "date": "2027-01-11",
   "source_id": 58207
+ },
+ {
+  "title": "Dış Ticaret Endeksleri",
+  "date": "2027-01-13",
+  "source_id": 58248
  },
  {
   "title": "İl Bazında Gayrisafi Yurt İçi Hasıla",

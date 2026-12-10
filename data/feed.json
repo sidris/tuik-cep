@@ -1,5 +1,421 @@
 [
  {
+  "id": 58248,
+  "title": "Dış Ticaret Endeksleri",
+  "period": "Ekim 2026",
+  "date": "2026-12-10T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58248",
+  "headline": "İhracat birim değer endeksi %6,0 arttı",
+  "next_release": "13 Ocak 2027",
+  "charts": [
+   {
+    "title": "İthalat birim değer ve miktar endeksleri, Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Birim değer endeksi",
+      "data": [
+       133.7,
+       131.3,
+       127.8,
+       133.3,
+       132.7,
+       133.8,
+       133.1,
+       133.1,
+       132.0,
+       132.9,
+       136.0,
+       138.5,
+       136.9,
+       137.7,
+       135.8,
+       140.0,
+       141.1,
+       148.9,
+       152.0,
+       150.2,
+       148.9,
+       151.1,
+       153.3,
+       159.1
+      ]
+     },
+     {
+      "label": "Miktar endeksi",
+      "data": [
+       124.9,
+       137.8,
+       126.0,
+       120.2,
+       129.5,
+       138.1,
+       132.7,
+       121.1,
+       133.6,
+       109.8,
+       121.7,
+       127.8,
+       125.2,
+       145.7,
+       118.7,
+       120.7,
+       131.9,
+       127.9,
+       103.7,
+       132.0,
+       124.4,
+       106.7,
+       114.0,
+       115.0
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Mevsim ve takvim etkilerinden arındırılmış dış ticaret miktar endeksleri, Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "İhracat",
+      "data": [
+       150.6,
+       153.3,
+       157.5,
+       154.0,
+       161.6,
+       141.5,
+       157.5,
+       148.1,
+       151.3,
+       146.1,
+       135.1,
+       136.9,
+       141.8,
+       146.7,
+       139.1,
+       139.0,
+       132.6,
+       146.2,
+       148.2,
+       139.9,
+       143.8,
+       145.4,
+       145.5,
+       145.0
+      ]
+     },
+     {
+      "label": "İthalat",
+      "data": [
+       125.4,
+       127.1,
+       129.8,
+       126.7,
+       130.3,
+       137.4,
+       128.7,
+       128.9,
+       123.3,
+       115.2,
+       121.6,
+       127.8,
+       129.6,
+       130.1,
+       126.1,
+       127.2,
+       130.4,
+       123.3,
+       116.0,
+       125.7,
+       114.9,
+       112.1,
+       114.0,
+       118.7
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Ekimde ihracat miktar endeksi %1,9 artarken ithalat miktar endeksi %10,0 azaldı",
+   "ozet": "2026 yılı Ekim ayında ihracat birim değer endeksi yıllık %6,0, ihracat miktar endeksi ise %1,9 arttı. Aynı dönemde ithalat birim değer endeksi %14,9 artış gösterirken ithalat miktar endeksi %10,0 azaldı. Dış ticaret haddi geçen yılın aynı ayına göre 7,0 puan azalarak 84,1 oldu.",
+   "one_cikanlar": [
+    "İhracat birim değer endeksi yıllık %6,0 artarken miktar endeksi %1,9 arttı",
+    "İthalat birim değer endeksi %14,9 arttı, ithalat miktar endeksi %10,0 geriledi",
+    "Birim değer endekslerinde en yüksek artış ihracatta %72,1, ithalatta %68,6 ile yakıtlarda gerçekleşti",
+    "Dış ticaret haddi 91,1'den 84,1'e geriledi"
+   ],
+   "rakamlar": [
+    {
+     "etiket": "İhracat birim değer endeksi",
+     "deger": "133,8",
+     "degisim": "yıllık: %6,0"
+    },
+    {
+     "etiket": "İhracat miktar endeksi",
+     "deger": "153,7",
+     "degisim": "yıllık: %1,9"
+    },
+    {
+     "etiket": "İthalat birim değer endeksi",
+     "deger": "159,1",
+     "degisim": "yıllık: %14,9"
+    },
+    {
+     "etiket": "İthalat miktar endeksi",
+     "deger": "115,0",
+     "degisim": "yıllık: -%10,0"
+    },
+    {
+     "etiket": "Dış ticaret haddi",
+     "deger": "84,1",
+     "degisim": "yıllık: -7,0 puan"
+    },
+    {
+     "etiket": "Arındırılmış ihracat miktar endeksi",
+     "deger": "145,0",
+     "degisim": "önceki aya göre: -%0,4"
+    }
+   ],
+   "yorum": "Eylül ayında %7,8 olan ihracat miktar artışı Ekim'de %1,9'a gerilerken, ithalat miktarındaki yıllık daralma %6,3'ten %10,0'a çıktı. Birim değer artışlarında her iki tarafta da en güçlü sürükleyici yakıtlar grubu oldu.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-10T07:01:07+00:00"
+ },
+ {
+  "id": 58190,
+  "title": "Sanayi Üretim Endeksi",
+  "period": "Ekim 2026",
+  "date": "2026-12-10T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58190",
+  "headline": "Sanayi üretimi yıllık %2,6 arttı",
+  "next_release": "08 Ocak 2027",
+  "charts": [
+   {
+    "title": "Sanayi üretim endeksi yıllık değişimleri (%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Sanayi üretim endeksi yıllık değişimleri(%)",
+      "data": [
+       1.7,
+       7.0,
+       1.1,
+       -2.0,
+       2.3,
+       2.9,
+       4.8,
+       8.2,
+       4.9,
+       7.1,
+       3.0,
+       2.1,
+       2.2,
+       -2.1,
+       -1.9,
+       2.2,
+       -1.2,
+       6.1,
+       -0.1,
+       -1.3,
+       -0.2,
+       -1.8,
+       2.7,
+       2.6
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Sanayi üretim endeksi aylık değişimleri (%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Sanayi üretim endeksi aylık değişimleri(%)",
+      "data": [
+       2.6,
+       5.2,
+       -2.3,
+       -2.0,
+       3.6,
+       -4.4,
+       3.9,
+       0.5,
+       -1.4,
+       0.4,
+       -2.2,
+       -0.8,
+       2.5,
+       1.2,
+       -2.9,
+       2.7,
+       -0.9,
+       3.7,
+       -3.1,
+       0.1,
+       -0.9,
+       -0.9,
+       2.2,
+       -0.5
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Sanayi üretimi Ekim'de yıllık %2,6 arttı, aylık %0,5 azaldı",
+   "ozet": "Sanayi üretim endeksi 2026 yılı Ekim ayında bir önceki yılın aynı ayına göre %2,6 artarken, bir önceki aya göre %0,5 azalış kaydetti. Yıllık bazda imalat sanayi %2,9, elektrik, gaz ve buhar sektörü %3,2 artış gösterirken madencilik ve taş ocakçılığı sektörü %2,7 azaldı. Aylık bazda ise tüm ana alt sektörlerde daralma yaşandı.",
+   "one_cikanlar": [
+    "Sanayi üretimi yıllık %2,6 arttı",
+    "Sanayi üretimi aylık %0,5 azaldı",
+    "Yıllık bazda en yüksek artış %3,2 ile elektrik, gaz ve buhar sektöründe gerçekleşti",
+    "Aylık bazda en sert düşüş %3,3 ile madencilik ve taş ocakçılığında kaydedildi"
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Toplam Sanayi (Yıllık)",
+     "deger": "%2,6",
+     "degisim": "önceki ay yıllık: %2,6"
+    },
+    {
+     "etiket": "Toplam Sanayi (Aylık)",
+     "deger": "%-0,5",
+     "degisim": "önceki ay aylık: %2,1"
+    },
+    {
+     "etiket": "İmalat Sanayi (Yıllık)",
+     "deger": "%2,9",
+     "degisim": "önceki ay yıllık: %2,6"
+    },
+    {
+     "etiket": "Madencilik ve Taş Ocakçılığı (Yıllık)",
+     "deger": "%-2,7",
+     "degisim": "önceki ay yıllık: %1,2"
+    },
+    {
+     "etiket": "Elektrik, Gaz, Buhar (Yıllık)",
+     "deger": "%3,2",
+     "degisim": "önceki ay yıllık: %4,0"
+    },
+    {
+     "etiket": "İmalat Sanayi (Aylık)",
+     "deger": "%-0,2",
+     "degisim": "önceki ay aylık: %2,3"
+    }
+   ],
+   "yorum": "Eylül ayında aylık %2,1 artan sanayi üretimi, Ekim ayında başta madencilikteki %3,3 ve elektrik/gazdaki %1,6'lık düşüşlerin etkisiyle aylık bazda negatife döndü. Yıllık büyüme Eylül ayındaki %2,6 seviyesini korurken, madencilikteki %2,7'lik gerilemeye karşın imalat sanayisinin %2,9 artması yıllık performansı sürükledi.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-10T07:00:57+00:00"
+ },
+ {
   "id": 58207,
   "title": "İnşaat Maliyet Endeksi",
   "period": "Ekim 2026",
