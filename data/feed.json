@@ -1,5 +1,363 @@
 [
  {
+  "id": 58281,
+  "title": "Ciro Endeksleri",
+  "period": "Ekim 2026",
+  "date": "2026-12-11T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58281",
+  "headline": "Toplam ciro yıllık %29,0 arttı",
+  "next_release": "11 Ocak 2027",
+  "charts": [
+   {
+    "title": "Toplam ciro yıllık değişim oranı(%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Toplam ciro yıllık değişim oranı(%)",
+      "data": [
+       43.1,
+       43.3,
+       36.1,
+       32.2,
+       33.7,
+       34.0,
+       41.8,
+       45.7,
+       39.3,
+       37.3,
+       38.2,
+       35.4,
+       37.0,
+       35.4,
+       35.6,
+       34.6,
+       34.9,
+       35.7,
+       32.7,
+       26.0,
+       30.4,
+       32.0,
+       28.6,
+       29.0
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Toplam ciro aylık değişim oranı(%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Toplam ciro aylık değişim oranı(%)",
+      "data": [
+       2.2,
+       4.8,
+       1.7,
+       3.0,
+       3.6,
+       0.9,
+       5.4,
+       3.9,
+       -1.5,
+       1.9,
+       4.8,
+       0.7,
+       3.1,
+       3.3,
+       2.0,
+       1.9,
+       4.0,
+       1.5,
+       2.6,
+       -0.4,
+       1.6,
+       3.0,
+       2.4,
+       1.1
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Toplam ciro endeksi Ekim 2026'da yıllık %29,0, aylık %1,1 arttı",
+   "ozet": "Sanayi, inşaat, ticaret ve hizmet sektörleri toplamında ciro endeksi 2026 yılı Ekim ayında yıllık %29,0, aylık %1,1 yükseldi. Yıllık bazda en güçlü artış %34,5 ile hizmet ve %33,5 ile sanayi sektörlerinde gerçekleşti. Aylık bazda ise hizmet cirosu %3,0 artışla öne çıkarken inşaat sektörü cirosu %0,2 azaldı.",
+   "one_cikanlar": [
+    "Toplam ciro yıllık %29,0 artarak önceki ayki %28,5'lik artışın üzerine çıktı.",
+    "Aylık ciro artışı Eylül ayındaki %2,4 seviyesinden %1,1'e yavaşladı.",
+    "Yıllık artışta hizmet sektörü (%34,5) ve sanayi sektörü (%33,5) başı çekti.",
+    "İnşaat sektörü aylık bazda %0,2 daralan tek sektör oldu."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Toplam Ciro (Yıllık)",
+     "deger": "%29,0",
+     "degisim": "önceki ay yıllık: %28,5"
+    },
+    {
+     "etiket": "Toplam Ciro (Aylık)",
+     "deger": "%1,1",
+     "degisim": "önceki ay aylık: %2,4"
+    },
+    {
+     "etiket": "Sanayi Cirosu (Yıllık)",
+     "deger": "%33,5",
+     "degisim": "önceki ay yıllık: %33,4"
+    },
+    {
+     "etiket": "Hizmet Cirosu (Yıllık)",
+     "deger": "%34,5",
+     "degisim": "önceki ay yıllık: %34,8"
+    },
+    {
+     "etiket": "İnşaat Cirosu (Aylık)",
+     "deger": "-%0,2",
+     "degisim": "önceki ay aylık: %1,8"
+    },
+    {
+     "etiket": "Hizmet Cirosu (Aylık)",
+     "deger": "%3,0",
+     "degisim": "önceki ay aylık: %2,6"
+    }
+   ],
+   "yorum": "Yıllık ciro artışını hizmet ve sanayi sektörleri sürüklemeye devam ederken, toplam cironun yıllık büyüme temposu Eylül ayına kıyasla sınırlı yükseldi. Aylık bazda ise inşaat cirosundaki %0,2'lik düşüş ve sanayi ile ticaretteki artışların yavaşlaması toplam ciro büyüme hızını frenledi.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-11T07:01:15+00:00"
+ },
+ {
+  "id": 58268,
+  "title": "Ticaret Satış Hacim Endeksi",
+  "period": "Ekim 2026",
+  "date": "2026-12-11T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58268",
+  "headline": "Ticaret satış hacmi yıllık %4,3 azaldı, perakende satış hacmi yıllık %5,6 arttı",
+  "next_release": "11 Ocak 2027",
+  "charts": [
+   {
+    "title": "Ticaret satış hacmi yıllık değişim oranı (%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Ticaret satış hacmi yıllık değişim oranı (%)",
+      "data": [
+       9.8,
+       10.9,
+       6.0,
+       6.8,
+       11.4,
+       10.6,
+       18.2,
+       22.9,
+       12.0,
+       7.6,
+       10.6,
+       7.0,
+       7.0,
+       4.4,
+       8.0,
+       4.4,
+       2.4,
+       0.4,
+       -1.5,
+       -4.5,
+       -0.5,
+       0.9,
+       -5.4,
+       -4.3
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Ticaret satış hacmi aylık değişim oranı (%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Ticaret satış hacmi aylık değişim oranı (%)",
+      "data": [
+       0.6,
+       3.9,
+       -3.1,
+       2.2,
+       3.6,
+       -1.3,
+       2.9,
+       4.8,
+       -6.6,
+       -1.0,
+       5.8,
+       -3.9,
+       0.3,
+       1.0,
+       -0.1,
+       -0.7,
+       1.8,
+       -2.8,
+       0.5,
+       1.7,
+       -2.6,
+       0.3,
+       -0.7,
+       -2.2
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Ticaret satış hacmi Ekim'de yıllık %4,3, aylık %2,2 azaldı",
+   "ozet": "Ticaret satış hacmi 2026 yılı Ekim ayında bir önceki yılın aynı ayına göre %4,3, bir önceki aya göre ise %2,2 azaldı. Yıllık bazda motorlu kara taşıtları satışları %12,7 ve toptan ticaret satışları %7,6 gerilerken perakende ticaret satış hacmi %5,6 artış kaydetti. Aylık görünümde ise ticaretin tüm alt sektörlerinde düşüş görüldü.",
+   "one_cikanlar": [
+    "Ticaret satış hacmi yıllık %4,3 azaldı",
+    "Ticaret satış hacminde aylık düşüş %2,2 oldu",
+    "Perakende satış hacmi yıllık %5,6 arttı, aylık %0,4 azaldı",
+    "Motorlu kara taşıtları satış hacmi yıllık %12,7 daraldı"
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Ticaret Satış Hacmi",
+     "deger": "%4,3 azaldı",
+     "degisim": "yıllık (Eylül: %5,6 azaldı)"
+    },
+    {
+     "etiket": "Ticaret Satış Hacmi",
+     "deger": "%2,2 azaldı",
+     "degisim": "aylık (Eylül: %0,7 azaldı)"
+    },
+    {
+     "etiket": "Perakende Satış Hacmi",
+     "deger": "%5,6 arttı",
+     "degisim": "yıllık (Eylül: %7,7 arttı)"
+    },
+    {
+     "etiket": "Perakende Satış Hacmi",
+     "deger": "%0,4 azaldı",
+     "degisim": "aylık (Eylül: %0,1 arttı)"
+    },
+    {
+     "etiket": "Motorlu Kara Taşıtları Satış Hacmi",
+     "deger": "%12,7 azaldı",
+     "degisim": "yıllık (Eylül: %9,6 azaldı)"
+    },
+    {
+     "etiket": "Toptan Ticaret Satış Hacmi",
+     "deger": "%7,6 azaldı",
+     "degisim": "yıllık (Eylül: %10,9 azaldı)"
+    }
+   ],
+   "yorum": "Yıllık bazda motorlu kara taşıtları (%12,7 azalış) ve toptan ticaret (%7,6 azalış) toplam ticaret hacmini aşağı çekerken perakende ticaretteki %5,6'lık artış düşüşü sınırlandırdı. Aylık bazda ise bir önceki ay artış kaydeden motorlu kara taşıtları ve perakende ticaret kalemlerinin daralmaya geçmesiyle ticaret satış hacmindeki aylık düşüş %0,7'den %2,2'ye hızlandı.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "detected_at": "2026-12-11T07:00:57+00:00"
+ },
+ {
   "id": 58248,
   "title": "Dış Ticaret Endeksleri",
   "period": "Ekim 2026",

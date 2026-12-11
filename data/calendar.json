@@ -1,15 +1,5 @@
 [
  {
-  "title": "Ciro Endeksleri",
-  "date": "2026-12-11",
-  "source_id": 58280
- },
- {
-  "title": "Ticaret Satış Hacim Endeksi",
-  "date": "2026-12-11",
-  "source_id": 58267
- },
- {
   "title": "Hizmet Üretim Endeksi",
   "date": "2026-12-15",
   "source_id": 58337
@@ -83,6 +73,16 @@
   "title": "Sanayi Üretim Endeksi",
   "date": "2027-01-08",
   "source_id": 58190
+ },
+ {
+  "title": "Ciro Endeksleri",
+  "date": "2027-01-11",
+  "source_id": 58281
+ },
+ {
+  "title": "Ticaret Satış Hacim Endeksi",
+  "date": "2027-01-11",
+  "source_id": 58268
  },
  {
   "title": "İnşaat Maliyet Endeksi",
