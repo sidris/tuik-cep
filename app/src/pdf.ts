@@ -61,12 +61,12 @@ export function buildHtml(it: PdfItem): string {
   * { box-sizing: border-box; }
   body { font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif; color: #16181D; font-size: 11pt; line-height: 1.5; margin: 0; }
   .page { padding: 48px 44px; }
-  .brand { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #C8102E; padding-bottom: 6px; margin-bottom: 18px; }
-  .brand b { color: #C8102E; font-size: 10pt; letter-spacing: .5px; }
+  .brand { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #D50032; padding-bottom: 6px; margin-bottom: 18px; }
+  .brand b { color: #D50032; font-size: 10pt; letter-spacing: .5px; }
   .brand span { color: #6B6F78; font-size: 9pt; }
-  .kicker { color: #C8102E; font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+  .kicker { color: #D50032; font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
   h1 { font-size: 19pt; line-height: 1.25; margin: 4px 0 14px; }
-  .headline { border-left: 3px solid #C8102E; padding: 4px 0 4px 12px; margin: 0 0 18px; }
+  .headline { border-left: 3px solid #D50032; padding: 4px 0 4px 12px; margin: 0 0 18px; }
   .headline small { display: block; color: #6B6F78; font-size: 8.5pt; font-weight: 600; margin-bottom: 2px; }
   .headline p { margin: 0; font-weight: 600; font-size: 12pt; }
   h2 { font-size: 9pt; color: #6B6F78; text-transform: uppercase; letter-spacing: .5px; margin: 20px 0 6px; }
@@ -79,7 +79,7 @@ export function buildHtml(it: PdfItem): string {
   td.muted { color: #6B6F78; font-weight: 400; }
   .warn { color: #9A5B00; font-size: 9.5pt; margin-top: 10px; }
   .meta { margin-top: 20px; font-size: 10pt; }
-  .meta a { color: #C8102E; word-break: break-all; }
+  .meta a { color: #D50032; word-break: break-all; }
   .foot { margin-top: 26px; padding-top: 8px; border-top: 1px solid #E4E2DD; color: #6B6F78; font-size: 8.5pt; }
 </style></head><body><div class="page">
   <div class="brand"><b>TÜİK BÜLTEN ÖZETİ</b><span>${esc(created)}</span></div>

@@ -1,0 +1,98 @@
+import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
+
+type P = { size?: number; color: string; stroke?: number };
+const base = (size = 24) => ({ width: size, height: size, viewBox: '0 0 24 24' });
+
+export const IconSpark = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinejoin="round">
+    <Path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z" />
+    <Path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+  </Svg>
+);
+
+export const IconDoc = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M6 3.5h8.5L19 8v12.5H6z" />
+    <Polyline points="14,3.5 14,8.5 19,8.5" />
+    <Line x1="9" y1="12.5" x2="16" y2="12.5" />
+    <Line x1="9" y1="16" x2="14" y2="16" />
+  </Svg>
+);
+
+export const IconCalendar = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+    <Line x1="3.5" y1="10" x2="20.5" y2="10" />
+    <Line x1="8" y1="3" x2="8" y2="7" />
+    <Line x1="16" y1="3" x2="16" y2="7" />
+  </Svg>
+);
+
+export const IconSliders = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round">
+    <Line x1="4" y1="7" x2="20" y2="7" />
+    <Line x1="4" y1="17" x2="20" y2="17" />
+    <Circle cx="9" cy="7" r="2.3" fill="none" />
+    <Circle cx="15" cy="17" r="2.3" fill="none" />
+  </Svg>
+);
+
+export const IconBars = ({ size, color, stroke = 2 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round">
+    <Line x1="6" y1="20" x2="6" y2="13" />
+    <Line x1="12" y1="20" x2="12" y2="6" />
+    <Line x1="18" y1="20" x2="18" y2="10" />
+    <Circle cx="12" cy="3" r="0.6" fill={color} />
+  </Svg>
+);
+
+export const IconExchange = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Polyline points="16,3.5 19.5,7 16,10.5" />
+    <Line x1="4.5" y1="7" x2="19.5" y2="7" />
+    <Polyline points="8,13.5 4.5,17 8,20.5" />
+    <Line x1="19.5" y1="17" x2="4.5" y2="17" />
+  </Svg>
+);
+
+export const IconGauge = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round">
+    <Path d="M4 17a8 8 0 1 1 16 0" />
+    <Line x1="12" y1="17" x2="16" y2="11" />
+    <Circle cx="12" cy="17" r="1.2" fill={color} />
+  </Svg>
+);
+
+export const IconArrowUp = ({ size, color, stroke = 2 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Line x1="12" y1="19" x2="12" y2="5" />
+    <Polyline points="6,11 12,5 18,11" />
+  </Svg>
+);
+
+export const IconChevronLeft = ({ size, color, stroke = 2 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Polyline points="15,5 8,12 15,19" />
+  </Svg>
+);
+
+export const IconSearch = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round">
+    <Circle cx="11" cy="11" r="6.5" />
+    <Line x1="16" y1="16" x2="20" y2="20" />
+  </Svg>
+);
+
+const STAR = 'M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.6l-5.1 2.7 1-5.7-4.1-4 5.7-.8z';
+export const IconStar = ({ size, color, stroke = 1.8, filled }: P & { filled?: boolean }) => (
+  <Svg {...base(size)} fill={filled ? color : 'none'} stroke={color} strokeWidth={stroke} strokeLinejoin="round">
+    <Path d={STAR} />
+  </Svg>
+);
+
+export const IconPlus = ({ size, color, stroke = 2 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round">
+    <Line x1="12" y1="5" x2="12" y2="19" />
+    <Line x1="5" y1="12" x2="19" y2="12" />
+  </Svg>
+);

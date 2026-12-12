@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
+import { F } from './theme';
 
 export type ChartData = {
   title: string;
@@ -18,7 +19,7 @@ const fmt = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 2 
 
 export function MiniChart({ chart, c }: { chart: ChartData; c: Colors }) {
   const [w, setW] = useState(0);
-  const palette = [c.accent, '#3B7BC4', c.muted];
+  const palette = [c.accent, '#2F6FD0', c.muted];
   const all = chart.series.flatMap((s) => s.data).filter((v): v is number => v != null);
   if (all.length < 2) return null;
   let min = Math.min(...all);
@@ -37,10 +38,10 @@ export function MiniChart({ chart, c }: { chart: ChartData; c: Colors }) {
 
   return (
     <View>
-      {!!chart.title && <Text style={{ color: c.muted, fontSize: 12, marginBottom: 6 }}>{chart.title}</Text>}
+      {!!chart.title && <Text style={{ color: c.muted, fontSize: 13, marginBottom: 8, fontFamily: F.sb }}>{chart.title}</Text>}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 2 }}>
-        <Text style={{ color: c.muted, fontSize: 11, fontVariant: ['tabular-nums'] }}>en yüksek {fmt(Math.max(...all))}</Text>
-        {last != null && <Text style={{ color: c.accent, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] }}>son: {fmt(last)}</Text>}
+        <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m, fontVariant: ['tabular-nums'] }}>en yüksek {fmt(Math.max(...all))}</Text>
+        {last != null && <Text style={{ color: c.accent, fontSize: 14, fontFamily: F.b, fontVariant: ['tabular-nums'] }}>son: {fmt(last)}</Text>}
       </View>
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H }}>
         {w > 0 && (
@@ -80,16 +81,16 @@ export function MiniChart({ chart, c }: { chart: ChartData; c: Colors }) {
         )}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
-        <Text style={{ color: c.muted, fontSize: 11 }}>{chart.labels[0]}</Text>
-        <Text style={{ color: c.muted, fontSize: 11 }}>en düşük {fmt(Math.min(...all))}</Text>
-        <Text style={{ color: c.muted, fontSize: 11 }}>{chart.labels[n - 1]}</Text>
+        <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>{chart.labels[0]}</Text>
+        <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>en düşük {fmt(Math.min(...all))}</Text>
+        <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>{chart.labels[n - 1]}</Text>
       </View>
       {chart.series.length > 1 && chart.type === 'line' && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 8 }}>
           {chart.series.map((s, si) => (
             <View key={si} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <View style={{ width: 12, height: 3, borderRadius: 2, backgroundColor: palette[si % palette.length] }} />
-              <Text style={{ color: c.text, fontSize: 12 }}>{s.label}</Text>
+              <Text style={{ color: c.text, fontSize: 12, fontFamily: F.m }}>{s.label}</Text>
             </View>
           ))}
         </View>

@@ -3,8 +3,8 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
-  KeyboardAvoidingView,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,41 +12,34 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { MiniChart, type ChartData } from './Chart';
+import { F, type Colors } from './theme';
+import { IconArrowUp, IconBars, IconDoc, IconExchange, IconGauge, IconPlus, IconSpark } from './Icons';
 
-type Colors = { bg: string; card: string; text: string; muted: string; line: string; accent: string; accentSoft: string; warn: string };
 type Msg = { id: string; role: 'user' | 'bot'; text: string; charts?: ChartData[]; warn?: boolean; error?: boolean };
 
 const CHAT_URL: string = Constants.expoConfig?.extra?.chatUrl ?? '';
 const K_MSGS = 'ask-msgs-v1';
 const K_SESSION = 'ask-session-v1';
-const EXAMPLES = [
-  'Son 1 yılda yıllık TÜFE nasıl seyretti?',
-  'Dolar kuru bu ay ne kadar değişti?',
-  'TCMB rezervleri son 8 haftada nasıl değişti?',
-  'Bugünkü TÜİK bülteninde ne var?',
-  'Yıllık TÜFE ile Yİ-ÜFE son 12 ayda nasıl seyretti?',
+
+const CARDS = [
+  { Icon: IconBars, title: 'Enflasyon', sub: 'Son 1 yılda TÜFE', q: 'Son 1 yılda yıllık TÜFE nasıl seyretti?' },
+  { Icon: IconExchange, title: 'Kurlar', sub: 'Bu ay dolar ve euro', q: 'Dolar ve euro kurları bu ay nasıl değişti?' },
+  { Icon: IconDoc, title: 'Bültenler', sub: 'Bugün ne açıklandı?', q: 'Bugünkü TÜİK bülteninde ne var?' },
+  { Icon: IconGauge, title: 'Beklentiler', sub: 'Yıl sonu TÜFE beklentisi', q: 'Piyasa katılımcılarının yıl sonu TÜFE beklentisi son 6 ayda nasıl değişti?' },
 ];
 
 const newId = () => Math.random().toString(36).slice(2, 12);
-// Android'in alt gezinme çubuğu (edge-to-edge) için alt boşluk
-const BOTTOM_INSET = initialWindowMetrics?.insets.bottom ?? 0;
 
-export function AskScreen({ c, token, tokenErr }: { c: Colors; token: string | null; tokenErr: string | null }) {
+export function AskScreen({ c, token, tokenErr, name }: { c: Colors; token: string | null; tokenErr: string | null; name: string }) {
   const s = makeStyles(c);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [session, setSession] = useState<string>(newId());
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [kbPad, setKbPad] = useState(0);
   const listRef = useRef<FlatList<Msg>>(null);
-  const [kbOpen, setKbOpen] = useState(false);
-
-  useEffect(() => {
-    const a = Keyboard.addListener('keyboardDidShow', () => setKbOpen(true));
-    const b = Keyboard.addListener('keyboardDidHide', () => setKbOpen(false));
-    return () => { a.remove(); b.remove(); };
-  }, []);
+  const inputRef = useRef<View>(null);
 
   useEffect(() => {
     (async () => {
@@ -59,6 +52,22 @@ export function AskScreen({ c, token, tokenErr }: { c: Colors; token: string | n
       } catch {}
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Klavye: yazı kutusu klavyenin altında kalıyorsa aradaki fark kadar yukarı it
+  // (pencere yeniden boyutlansa da boyutlanmasa da doğru çalışır).
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      const kbTop = e.endCoordinates.screenY;
+      requestAnimationFrame(() =>
+        inputRef.current?.measureInWindow((_x, y, _w, h) => {
+          const overlap = y + h - kbTop;
+          if (overlap > 0) setKbPad((p) => p + overlap + 6);
+        }),
+      );
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKbPad(0));
+    return () => { show.remove(); hide.remove(); };
   }, []);
 
   const persist = (next: Msg[]) => {
@@ -120,97 +129,137 @@ export function AskScreen({ c, token, tokenErr }: { c: Colors; token: string | n
         <Text style={s.userText}>{item.text}</Text>
       </View>
     ) : (
-      <View style={[s.botBubble, item.error && { borderColor: c.accent }]}>
-        <Text selectable style={[s.botText, item.error && { color: c.accent }]}>{item.text}</Text>
-        {(item.charts ?? []).map((ch, i) => (
-          <View key={i} style={s.chartBox}>
-            <MiniChart chart={ch} c={c} />
-          </View>
-        ))}
-        {item.warn && <Text style={s.warn}>⚠ Yanıttaki bazı rakamlar veriyle birebir eşleştirilemedi; kontrol etmeni öneririm.</Text>}
+      <View style={s.botRow}>
+        <View style={s.botAvatar}>
+          <IconSpark size={16} color={c.accent} />
+        </View>
+        <View style={[s.botBubble, item.error && { backgroundColor: c.accentSoft }]}>
+          <Text selectable style={[s.botText, item.error && { color: c.accent }]}>{item.text}</Text>
+          {(item.charts ?? []).map((ch, i) => (
+            <View key={i} style={s.chartBox}>
+              <MiniChart chart={ch} c={c} />
+            </View>
+          ))}
+          {item.warn && <Text style={s.warn}>Yanıttaki bazı rakamlar veriyle birebir eşleştirilemedi; kontrol etmeni öneririm.</Text>}
+        </View>
       </View>
     );
 
+  const empty = msgs.length === 0;
+
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-      <View style={s.topRow}>
-        <Text style={s.hint}>EVDS ve TÜİK bültenlerinden yanıtlar</Text>
-        {msgs.length > 0 && (
-          <Pressable onPress={reset} hitSlop={10}>
-            <Text style={s.link}>Yeni sohbet</Text>
-          </Pressable>
-        )}
-      </View>
-      <FlatList
-        ref={listRef}
-        data={msgs}
-        keyExtractor={(m) => m.id}
-        renderItem={renderItem}
-        contentContainerStyle={{ padding: 16, paddingBottom: 12, flexGrow: 1 }}
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-        ListEmptyComponent={
-          <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-            <Text style={s.emptyTitle}>Ne sormak istersin?</Text>
-            <Text style={s.hint}>Türkiye ekonomisi verilerini sor; rakamlar TCMB EVDS’den ve TÜİK bültenlerinden gelir, sorguladığın serinin grafiği de çizilir.</Text>
-            <View style={{ marginTop: 14, gap: 8 }}>
-              {EXAMPLES.map((q) => (
-                <Pressable key={q} style={({ pressed }) => [s.chip, pressed && { opacity: 0.7 }]} onPress={() => send(q)}>
-                  <Text style={s.chipText}>{q}</Text>
-                </Pressable>
-              ))}
-            </View>
+    <View style={{ flex: 1, paddingBottom: kbPad }}>
+      {empty ? (
+        <ScrollView contentContainerStyle={s.homeWrap} keyboardShouldPersistTaps="handled">
+          <View style={{ flex: 1 }} />
+          <Text style={s.hello}>Merhaba{name ? ` ${name}` : ''}</Text>
+          <Text style={s.helloSub}>Neye bakalım?</Text>
+          <View style={s.grid}>
+            {CARDS.map(({ Icon, title, sub, q }) => (
+              <Pressable key={title} style={({ pressed }) => [s.card, pressed && { opacity: 0.75 }]} onPress={() => send(q)}>
+                <View style={s.cardTop}>
+                  <Icon size={26} color={c.text} />
+                  <View style={s.cardGo}>
+                    <IconArrowUp size={18} color={c.accent} />
+                  </View>
+                </View>
+                <View>
+                  <Text style={s.cardTitle}>{title}</Text>
+                  <Text style={s.cardSub} numberOfLines={1}>{sub}</Text>
+                </View>
+              </Pressable>
+            ))}
           </View>
-        }
-        ListFooterComponent={
-          busy ? (
-            <View style={[s.botBubble, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-              <ActivityIndicator color={c.accent} />
-              <Text style={[s.botText, { color: c.muted }]}>Veriler getiriliyor…</Text>
-            </View>
-          ) : null
-        }
-      />
-      <View style={[s.inputRow, { paddingBottom: 10 + (kbOpen ? 0 : BOTTOM_INSET) }]}>
-        <TextInput
-          style={s.input}
-          value={input}
-          onChangeText={setInput}
-          placeholder="Bir soru yaz…"
-          placeholderTextColor={c.muted}
-          multiline
-          maxLength={1000}
-          editable={!busy}
-          onSubmitEditing={() => send(input)}
-        />
-        <Pressable
-          style={[s.sendBtn, (!input.trim() || busy) && { opacity: 0.4 }]}
-          disabled={!input.trim() || busy}
-          onPress={() => send(input)}
-        >
-          <Text style={s.sendText}>↑</Text>
-        </Pressable>
+        </ScrollView>
+      ) : (
+        <>
+          <View style={s.chatTop}>
+            <Text style={s.chatTitle}>Asistan</Text>
+            <Pressable onPress={reset} hitSlop={10} style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.7 }]}>
+              <IconPlus size={16} color={c.text} />
+              <Text style={s.newText}>Yeni sohbet</Text>
+            </Pressable>
+          </View>
+          <FlatList
+            ref={listRef}
+            data={msgs}
+            keyExtractor={(m) => m.id}
+            renderItem={renderItem}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 }}
+            keyboardShouldPersistTaps="handled"
+            onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+            ListFooterComponent={
+              busy ? (
+                <View style={s.botRow}>
+                  <View style={s.botAvatar}>
+                    <IconSpark size={16} color={c.accent} />
+                  </View>
+                  <View style={[s.botBubble, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                    <ActivityIndicator color={c.accent} />
+                    <Text style={[s.botText, { color: c.muted }]}>Veriler getiriliyor…</Text>
+                  </View>
+                </View>
+              ) : null
+            }
+          />
+        </>
+      )}
+
+      <View ref={inputRef} style={s.inputWrap} collapsable={false}>
+        <View style={s.inputPill}>
+          <TextInput
+            style={s.input}
+            value={input}
+            onChangeText={setInput}
+            placeholder="TÜİK Cep'e sor"
+            placeholderTextColor={c.faint}
+            multiline
+            maxLength={1000}
+            editable={!busy}
+          />
+          <Pressable
+            style={[s.sendBtn, (!input.trim() || busy) && { opacity: 0.35 }]}
+            disabled={!input.trim() || busy}
+            onPress={() => send(input)}
+            hitSlop={6}
+          >
+            <IconArrowUp size={20} color={c.onAccent} stroke={2.4} />
+          </Pressable>
+        </View>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
-    topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10 },
-    hint: { color: c.muted, fontSize: 13, lineHeight: 18 },
-    link: { color: c.accent, fontSize: 14, fontWeight: '700' },
-    emptyTitle: { color: c.text, fontSize: 22, fontWeight: '800', marginBottom: 6 },
-    chip: { backgroundColor: c.card, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingVertical: 12, paddingHorizontal: 14 },
-    chipText: { color: c.text, fontSize: 15 },
-    userBubble: { alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.accent, borderRadius: 16, borderBottomRightRadius: 4, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 10 },
-    userText: { color: '#FFFFFF', fontSize: 15, lineHeight: 21 },
-    botBubble: { alignSelf: 'stretch', backgroundColor: c.card, borderRadius: 16, borderBottomLeftRadius: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, padding: 14, marginBottom: 10 },
-    botText: { color: c.text, fontSize: 15, lineHeight: 22 },
-    chartBox: { marginTop: 14, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
-    warn: { color: c.warn, fontSize: 12, marginTop: 10, lineHeight: 17 },
-    inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, backgroundColor: c.bg },
-    input: { flex: 1, maxHeight: 120, backgroundColor: c.card, borderRadius: 20, borderWidth: 1, borderColor: c.line, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, color: c.text, fontSize: 15 },
-    sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
-    sendText: { color: '#FFFFFF', fontSize: 20, fontWeight: '800' },
+    homeWrap: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 12 },
+    hello: { color: c.accent, fontFamily: F.xb, fontSize: 38, letterSpacing: -0.8, lineHeight: 46 },
+    helloSub: { color: c.muted, fontFamily: F.m, fontSize: 19, marginTop: 4, marginBottom: 26 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+    card: { width: '48.5%', height: 150, backgroundColor: c.surface, borderRadius: 26, padding: 18, justifyContent: 'space-between' },
+    cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+    cardGo: { width: 34, height: 34, borderRadius: 17, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
+    cardTitle: { color: c.text, fontFamily: F.b, fontSize: 18, letterSpacing: -0.2 },
+    cardSub: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 4 },
+    chatTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 },
+    chatTitle: { color: c.text, fontFamily: F.xb, fontSize: 22, letterSpacing: -0.4 },
+    newBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
+    newText: { color: c.text, fontFamily: F.sb, fontSize: 13 },
+    userBubble: { alignSelf: 'flex-end', maxWidth: '84%', backgroundColor: c.accent, borderRadius: 22, borderBottomRightRadius: 6, paddingVertical: 11, paddingHorizontal: 16, marginBottom: 14 },
+    userText: { color: c.onAccent, fontFamily: F.sb, fontSize: 15, lineHeight: 21 },
+    botRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 16 },
+    botAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+    botBubble: { flex: 1, backgroundColor: c.surface, borderRadius: 22, borderTopLeftRadius: 6, padding: 16 },
+    botText: { color: c.text, fontFamily: F.m, fontSize: 15, lineHeight: 23 },
+    chartBox: { marginTop: 14, padding: 14, backgroundColor: c.raised, borderRadius: 18 },
+    warn: { color: c.warn, fontFamily: F.m, fontSize: 12, marginTop: 10, lineHeight: 17 },
+    inputWrap: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, backgroundColor: c.bg },
+    inputPill: {
+      flexDirection: 'row', alignItems: 'flex-end', gap: 8, backgroundColor: c.raised, borderRadius: 30,
+      borderWidth: 1, borderColor: c.line, paddingLeft: 20, paddingRight: 7, paddingVertical: 7,
+      shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    },
+    input: { flex: 1, maxHeight: 120, color: c.text, fontFamily: F.m, fontSize: 16, paddingTop: 10, paddingBottom: 10 },
+    sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
   });
