@@ -95,6 +95,10 @@ def format_message(item: dict) -> str:
         for f in ai["rakamlar"]:
             ch = f" ({_e(f['degisim'])})" if f.get("degisim") else ""
             lines.append(f"{_e(f['etiket'])}: <b>{_e(f['deger'])}</b>{ch}")
+    bk = item.get("beklenti") or {}
+    if bk.get("beklenen"):
+        g = f" · Gerçekleşen: <b>{_e(bk['gerceklesen'])}</b> ({_e(bk.get('fark', ''))})" if bk.get("gerceklesen") else ""
+        lines += ["", f"<b>Beklenti:</b> {_e(bk['etiket'])} {_e(bk['beklenen'])}{g}", f"<i>{_e(bk['kaynak'])}</i>"]
     if ai.get("yorum"):
         lines += ["", f"<b>Kısa değerlendirme (AI):</b> <i>{_e(ai['yorum'])}</i>"]
     if ai.get("dogrulanamayan"):
@@ -139,7 +143,7 @@ def build_pdf(item: dict) -> bytes:
                                     TableStyle)
 
     reg, bold = _fonts()
-    RED, INK, MUTED, LINE = colors.HexColor("#C8102E"), colors.HexColor("#16181D"), colors.HexColor("#6B6F78"), colors.HexColor("#E4E2DD")
+    RED, INK, MUTED, LINE = colors.HexColor("#D50032"), colors.HexColor("#16181D"), colors.HexColor("#6B6F78"), colors.HexColor("#E4E2DD")
     st = lambda name, **kw: ParagraphStyle(name, fontName=kw.pop("font", reg), textColor=kw.pop("color", INK), **kw)  # noqa: E731
     s_brand = st("brand", font=bold, fontSize=9, color=RED, leading=12)
     s_kick = st("kick", font=bold, fontSize=8.5, color=RED, leading=11, spaceBefore=4)
@@ -186,6 +190,15 @@ def build_pdf(item: dict) -> bytes:
                                    ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
                                    ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 2)]))
             story.append(t)
+        bk = item.get("beklenti") or {}
+        if bk.get("beklenen"):
+            story.append(Paragraph("BEKLENTİ VE GERÇEKLEŞME", s_h2))
+            row = [[Paragraph(f"{e(bk['etiket'])} beklentisi", s_cell), Paragraph(e(bk["beklenen"]), s_num),
+                    Paragraph(f"Gerçekleşen {e(bk.get('gerceklesen', '—'))} · {e(bk.get('fark', ''))}", s_chg)]]
+            bt = Table(row, colWidths=["42%", "24%", "34%"])
+            bt.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE), ("TOPPADDING", (0, 0), (-1, -1), 5),
+                                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5), ("LEFTPADDING", (0, 0), (-1, -1), 2)]))
+            story += [bt, Paragraph(e(bk["kaynak"]), st("bk", fontSize=8, color=MUTED, leading=11, spaceBefore=3))]
         if ai.get("yorum"):
             story.append(Paragraph("KISA DEĞERLENDİRME (AI)", s_h2))
             yb = Table([[Paragraph(e(ai["yorum"]), st("yorum", fontSize=10.5, leading=15.5))]], colWidths=["100%"])

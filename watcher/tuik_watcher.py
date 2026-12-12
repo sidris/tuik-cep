@@ -387,6 +387,13 @@ def build_item(meta: dict, with_ai: bool = True) -> dict:
     if ai:
         ai = verify_ai(ai, text + "\n" + (prev_text or ""))
 
+    beklenti = None
+    if with_ai and tr_lower(title).startswith("tüketici fiyat endeksi"):
+        try:
+            beklenti = tufe_expectation(press.get("date") or meta.get("date"), headline or (ai or {}).get("ozet", ""))
+        except Exception as e:  # noqa: BLE001
+            log("beklenti alınamadı:", e)
+
     return {
         "id": pid,
         "title": title,
@@ -397,6 +404,7 @@ def build_item(meta: dict, with_ai: bool = True) -> dict:
         "next_release": extract_next_release(text),
         "charts": _safe_charts(content),
         "ai": ai,
+        "beklenti": beklenti,
         "detected_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
     }
 
@@ -447,11 +455,72 @@ def refresh_extras(days: int = 45) -> None:
     git_commit("TÜİK Cep: grafikler ve yayın takvimi")
 
 
+# ---------------------------------------------------------------- EVDS: TÜFE beklentisi
+
+EVDS_BASES = ["https://evds3.tcmb.gov.tr/igmevdsms-dis/", "https://evds2.tcmb.gov.tr/service/evds/"]
+AY_ADLARI = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+
+
+def evds_series(code: str, start: dt.date, end: dt.date) -> list[tuple[str, float]]:
+    key = os.environ.get("EVDS_API_KEY", "").strip()
+    if not key:
+        return []
+    q = f"series={code}&startDate={start:%d-%m-%Y}&endDate={end:%d-%m-%Y}&type=json"
+    for base in EVDS_BASES:
+        try:
+            r = requests.get(base + q, headers={"key": key, "Accept": "application/json"}, timeout=20)
+            if r.status_code != 200 or r.text.lstrip().startswith("<"):
+                continue
+            out = []
+            for it in r.json().get("items") or []:
+                col = next((k for k in it if k not in ("Tarih", "UNIXTIME", "YEARWEEK")), None)
+                v = it.get(col) if col else None
+                if v not in (None, ""):
+                    out.append((str(it.get("Tarih")), float(v)))
+            return out
+        except Exception as e:  # noqa: BLE001
+            log("EVDS hatası:", base, e)
+    return []
+
+
+def _fmt_pct(x: float) -> str:
+    return "%" + f"{x:.2f}".replace(".", ",")
+
+
+def tufe_expectation(release_date: str | None, text: str) -> dict | None:
+    """TÜFE bülteni için Piyasa Katılımcıları Anketi'ndeki aylık TÜFE beklentisini getir ve gerçekleşenle karşılaştır."""
+    d = dt.date.fromisoformat(str(release_date)[:10]) if release_date else dt.date.today()
+    data_month = (d.replace(day=1) - dt.timedelta(days=1)).replace(day=1)  # açıklanan ay
+    rows = evds_series("TP.PKAUO.S01.A.U", data_month, d)
+    exp = None
+    for t, v in rows:
+        m = re.match(r"(\d{4})-(\d{1,2})", t)
+        if m and (int(m[1]), int(m[2])) == (data_month.year, data_month.month):
+            exp = v
+    if exp is None:
+        return None
+    out = {
+        "etiket": "Aylık TÜFE",
+        "beklenen": _fmt_pct(exp),
+        "kaynak": f"TCMB Piyasa Katılımcıları Anketi ({AY_ADLARI[data_month.month - 1]} {data_month.year})",
+    }
+    m = re.search(r"aylık\s*%\s*(-?\d+(?:,\d+)?)", text or "", re.I)
+    if m:
+        act = float(m[1].replace(",", "."))
+        diff = act - exp
+        out["gerceklesen"] = _fmt_pct(act)
+        out["fark"] = f"{'+' if diff >= 0 else '−'}{abs(diff):.2f}".replace(".", ",") + " puan"
+    return out
+
+
 def notify(item: dict, state: dict) -> None:
     short = item["title"]
     title = f"TÜİK • {short} — {item['period']}"
     ai = item.get("ai") or {}
     body = ai.get("baslik") or item.get("headline") or "Yeni bülten yayımlandı"
+    bk = item.get("beklenti") or {}
+    if bk.get("beklenen"):
+        body += f" · Beklenti: aylık {bk['beklenen']}"
     send_push(title, body, {"id": item["id"], "url": item["url"]})
     if not env_flag("DRY_RUN"):
         try:
