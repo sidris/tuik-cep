@@ -220,6 +220,85 @@ export async function runTool(env, name, args) {
   throw new Error(`Bilinmeyen araç: ${name}`);
 }
 
+// ------------------------------------------------------------ grafikler
+
+const AY = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const FORMUL_ETIKET = { "1": "aylık/dönemsel %", "3": "yıllık %", "8": "hareketli toplam", "2": "fark", "4": "yıllık fark" };
+const CHART_MAX_POINTS = 60;
+
+export function fmtLabel(t) {
+  t = String(t || "");
+  let m = t.match(/^(\d{4})-(\d{1,2})$/); // aylık
+  if (m) return `${AY[Number(m[2]) - 1] || m[2]} ${m[1].slice(2)}`;
+  m = t.match(/^(\d{4})-Q(\d)$/); // çeyreklik
+  if (m) return `Ç${m[2]} ${m[1].slice(2)}`;
+  m = t.match(/^(\d{2})-(\d{2})-(\d{4})$/); // günlük/haftalık
+  if (m) return `${m[1]}.${m[2]}.${m[3].slice(2)}`;
+  return t;
+}
+
+export function shortName(code, names) {
+  if (names[code]) return names[code];
+  const cat = CATALOG.find(([c]) => c === code);
+  if (cat) return cat[1].split(/[(,.]/)[0].trim();
+  return code;
+}
+
+export function buildCharts(outputs) {
+  const names = {};
+  for (const o of outputs) for (const s of (o && o.seriler) || []) if (s.kod && s.ad) names[s.kod] = String(s.ad).slice(0, 60);
+  const series = [];
+  for (const o of outputs) {
+    if (!o || !o.seri_kodu || !Array.isArray(o.rows)) continue;
+    const rows = o.rows.filter((r) => typeof r[1] === "number").slice(-CHART_MAX_POINTS);
+    if (rows.length < 4) continue;
+    const f = FORMUL_ETIKET[String(o.formul)] || "";
+    const label = shortName(o.seri_kodu, names) + (f ? ` · ${f}` : "");
+    if (series.some((s) => s.label === label)) continue;
+    series.push({ label, dates: rows.map((r) => r[0]), data: rows.map((r) => r[1]), formul: String(o.formul), code: o.seri_kodu });
+  }
+  // Aynı tarihlere sahip serileri tek grafikte birleştir (en fazla 3)
+  const charts = [];
+  for (const s of series) {
+    const key = s.dates.join("|");
+    const c = charts.find((c) => c._key === key && c.series.length < 3);
+    if (c) c.series.push({ label: s.label, data: s.data });
+    else charts.push({ _key: key, title: s.label, type: s.formul === "1" ? "bar" : "line", labels: s.dates.map(fmtLabel), series: [{ label: s.label, data: s.data }], kaynak: s.code });
+    if (charts.length >= 3 && !c) break;
+  }
+  return charts.map(({ _key, ...c }) => ({ ...c, title: c.series.length > 1 ? c.series.map((x) => x.label.split(" · ")[0]).join(" / ") : c.title }));
+}
+
+// Telegram için grafik resmi (QuickChart; yalnızca grafik verisi gönderilir)
+export async function chartPng(chart) {
+  const colors = ["#C8102E", "#3B7BC4", "#6B6F78"];
+  const config = {
+    type: chart.type === "bar" ? "bar" : "line",
+    data: {
+      labels: chart.labels,
+      datasets: chart.series.map((s, i) => ({
+        label: s.label, data: s.data, borderColor: colors[i], backgroundColor: chart.type === "bar" ? colors[i] : "transparent",
+        borderWidth: 2.5, pointRadius: chart.labels.length > 30 ? 0 : 2.5, tension: 0.2, fill: false,
+      })),
+    },
+    options: {
+      plugins: {
+        title: { display: true, text: chart.title, font: { size: 16 } },
+        legend: { display: chart.series.length > 1, position: "bottom" },
+        subtitle: { display: true, text: `Kaynak: TCMB EVDS (${chart.kaynak || ""})`, position: "bottom", font: { size: 10 } },
+      },
+      scales: { x: { ticks: { maxTicksLimit: 12 } } },
+    },
+  };
+  const r = await fetch("https://quickchart.io/chart", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chart: config, width: 900, height: 500, format: "png", version: "4", backgroundColor: "white", devicePixelRatio: 2 }),
+  });
+  if (!r.ok) throw new Error(`grafik HTTP ${r.status}`);
+  return await r.arrayBuffer();
+}
+
 // ------------------------------------------------------------ Gemini döngüsü
 
 export function systemPrompt(today) {
@@ -313,7 +392,7 @@ export async function answerQuestion(env, history, question, now = new Date()) {
     if (!calls.length) {
       const text = res.content.parts.map((p) => p.text || "").join("").trim();
       const bad = verifyNumbers(text, outputs);
-      return { text: text || "Bir yanıt üretemedim, soruyu farklı sorar mısın?", unverified: bad, model, contents };
+      return { text: text || "Bir yanıt üretemedim, soruyu farklı sorar mısın?", unverified: bad, model, contents, charts: buildCharts(outputs) };
     }
     const responses = [];
     for (const p of calls) {
@@ -328,7 +407,7 @@ export async function answerQuestion(env, history, question, now = new Date()) {
     }
     contents.push({ role: "user", parts: responses });
   }
-  return { text: "Bu soru için veriyi toparlayamadım; daha dar bir soru dener misin?", unverified: [], model, contents };
+  return { text: "Bu soru için veriyi toparlayamadım; daha dar bir soru dener misin?", unverified: [], model, contents, charts: [] };
 }
 
 // ------------------------------------------------------------ sohbet geçmişi (KV)
@@ -401,10 +480,11 @@ async function handleTelegram(env, update) {
     return;
   }
   await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
-  let reply;
+  let reply, charts = [];
   try {
     const history = await loadHistory(env, key);
     const res = await answerQuestion(env, history, text.slice(0, 1000));
+    charts = res.charts || [];
     await saveHistory(env, key, res.contents);
     reply = escapeHtml(res.text);
     if (res.unverified.length) reply += "\n\n⚠ <i>Yanıttaki bazı rakamlar veriyle birebir eşleştirilemedi; kontrol etmeni öneririm.</i>";
@@ -416,6 +496,47 @@ async function handleTelegram(env, update) {
     chat_id: msg.chat.id, text: reply.slice(0, 4000), parse_mode: "HTML",
     reply_to_message_id: msg.message_id, link_preview_options: { is_disabled: true },
   });
+  for (const ch of charts.slice(0, 2)) {
+    try {
+      const png = await chartPng(ch);
+      const fd = new FormData();
+      fd.append("chat_id", String(msg.chat.id));
+      fd.append("photo", new Blob([png], { type: "image/png" }), "grafik.png");
+      await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: fd });
+    } catch (e) {
+      console.log("grafik hatası", e && e.message);
+    }
+  }
+}
+
+// ------------------------------------------------------------ uygulama (Sor sekmesi)
+
+export function deviceAllowed(env, device) {
+  const list = String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return !!device && list.includes(String(device).trim());
+}
+
+async function handleAppChat(env, request) {
+  const device = request.headers.get("x-device") || "";
+  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ hata: "Geçersiz istek" }, { status: 400 });
+  }
+  const soru = String(body.soru || "").trim().slice(0, 1000);
+  const oturum = String(body.oturum || "varsayilan").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "varsayilan";
+  if (!soru) return Response.json({ hata: "Soru boş" }, { status: 400 });
+  const key = `app:${oturum}`;
+  try {
+    const res = await answerQuestion(env, await loadHistory(env, key), soru);
+    await saveHistory(env, key, res.contents);
+    return Response.json({ yanit: res.text, grafikler: res.charts || [], dogrulanamayan: res.unverified, model: res.model });
+  } catch (e) {
+    console.log("app hata", e && e.stack);
+    return Response.json({ hata: "Şu an yanıt veremiyorum (veri kaynağına ulaşılamadı). Birazdan tekrar dener misin?" }, { status: 502 });
+  }
 }
 
 // ------------------------------------------------------------ giriş noktası
@@ -450,11 +571,21 @@ export default {
         out.yanit = res.text;
         out.dogrulanamayan = res.unverified;
         out.model = res.model;
+        out.grafikler = (res.charts || []).map((c) => ({ baslik: c.title, nokta: c.labels.length, seri: c.series.length }));
+        if (res.charts && res.charts[0]) {
+          try {
+            out.grafik_png_bayt = (await chartPng(res.charts[0])).byteLength;
+          } catch (e) {
+            out.grafik_hata = String(e.message || e);
+          }
+        }
       } catch (e) {
         out.soru_hata = String(e.message || e);
       }
       return Response.json(out);
     }
+
+    if (url.pathname === "/chat" && request.method === "POST") return handleAppChat(env, request);
 
     if (url.pathname === "/health") return new Response("ok");
     return new Response("TÜİK Cep bot", { status: 404 });
