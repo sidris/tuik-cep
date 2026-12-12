@@ -187,3 +187,127 @@ assert.ok(fch[0].dates[0].startsWith("20"));
 const tk = await rt2(fenv, "merkez_bankasi_takvimi", {});
 assert.ok(tk.gelecek_toplantilar.length > 5);
 console.log("FRED, PPK, alarm ve zamanlama testleri geçti");
+
+// ------------------------------------------------------------ v1.7: çizici, PPK, Mini App, bildirim kutusu, haftalık, kart
+import { chartPng, chartConfig, parsePpkPage, ppkText, checkPpk, verifyInitData, buildWeekly, logInbox, buildPpk } from "../worker.js";
+{
+  const cfg = chartConfig({ title: "TÜFE", type: "line", labels: ["a", "b"], series: [{ label: "TÜFE", data: [1, 2] }], birim: "%" });
+  assert.equal(cfg.data.datasets[0].backgroundColor, "__GRADIENT__");
+  assert.deepEqual(cfg.options.plugins.title.text, ["TÜFE", "%2"]);
+  let sentBody = null;
+  globalThis.fetch = async (u, o) => { sentBody = JSON.parse(o.body); return new Response(new Uint8Array([137, 80, 78, 71])); };
+  await chartPng({ title: "TÜFE", type: "line", labels: ["a", "b"], series: [{ label: "TÜFE", data: [1, 2] }] });
+  assert.match(sentBody.chart, /getGradientFillHelper\("vertical"/);
+}
+
+// PPK sayfası
+const sabit = `<div>Para Politikası Kurulu (Kurul), politika faizi olan bir hafta vadeli repo ihale faiz oranının yüzde 36&rsquo;da sabit tutulmasına karar vermiştir.</div><a>Faiz Oranlarına İlişkin Basın Duyurusu</a> <span>21</span> <span>1</span>`;
+assert.deepEqual(parsePpkPage(sabit), { faiz: 36, onceki: null, yon: "sabit", gun: 21, ay: 1 });
+const indir = `politika faizi olan bir hafta vadeli repo ihale faiz oranının yüzde 36&rsquo;dan yüzde 34,5&rsquo;e indirilmesine karar vermiştir. Faiz Oranlarına İlişkin Basın Duyurusu 21 1`;
+const pi = parsePpkPage(indir);
+assert.deepEqual([pi.faiz, pi.onceki, pi.yon], [34.5, 36, "indirim"]);
+assert.equal(ppkText(pi), "TCMB politika faizini %36'dan %34,5'a indirdi.");
+{
+  const kv2 = new Map();
+  const KV2 = { get: async (k, t) => kv2.get(k) ?? null, put: async (k, v) => { kv2.set(k, v); }, delete: async (k) => { kv2.delete(k); } };
+  const sent = [];
+  globalThis.fetch = async (u, o = {}) => { u = String(u); sent.push(u); if (u.includes("exp.host") || u.includes("api.telegram.org")) return Response.json({ ok: true, data: [] }); throw new Error(u); };
+  const penv = { CHAT: KV2, EXPO_PUSH_TOKENS: "ExponentPushToken[a]", ALLOWED_TG_IDS: "1", TELEGRAM_BOT_TOKEN: "t" };
+  assert.equal((await checkPpk(penv, new Date("2027-01-20T12:00:00Z"))).durum, "bugün PPK yok");
+  assert.equal((await checkPpk(penv, new Date("2027-01-21T11:00:00Z"), { fetchHtml: async () => sabit })).durum, "karar saati gelmedi");
+  assert.equal((await checkPpk(penv, new Date("2027-01-21T11:10:00Z"), { fetchHtml: async () => sabit.replace("<span>21</span>", "<span>10</span>").replace("<span>1</span>", "<span>12</span>") })).durum, "sayfa henüz güncellenmedi");
+  const ok = await checkPpk(penv, new Date("2027-01-21T11:10:00Z"), { fetchHtml: async () => indir });
+  assert.equal(ok.durum, "bildirildi");
+  assert.ok(sent.some((u) => u.includes("exp.host")) && sent.some((u) => u.includes("sendMessage")));
+  assert.equal((await checkPpk(penv, new Date("2027-01-21T11:20:00Z"), { fetchHtml: async () => indir })).durum, "zaten bildirildi");
+  globalThis.fetch = async () => Response.json({ items: [] });
+  const pp = await buildPpk({ ...penv, EVDS_API_KEY: "k" }, new Date("2027-01-22T08:00:00Z"));
+  assert.equal(pp.faiz, 34.5);
+  assert.equal(pp.degisim, -150);
+  const inbox = JSON.parse(kv2.get("bildirimler-v1"));
+  assert.equal(inbox[0].tur, "ppk");
+  // bildirim kutusu uç noktası: cihaza özel kayıtlar yalnızca o cihaza
+  await logInbox(penv, { tur: "alarm", cihaz: "ExponentPushToken[b]", baslik: "x" });
+  const ib = await (await worker.fetch(new Request("https://x/bildirimler", { headers: { "x-device": "ExponentPushToken[a]" } }), penv, {})).json();
+  assert.equal(ib.bildirimler.length, 1);
+}
+
+// Mini App initData doğrulama
+{
+  const crypto = globalThis.crypto;
+  const enc = new TextEncoder();
+  const hm = async (k, m) => crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", typeof k === "string" ? enc.encode(k) : k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), enc.encode(m));
+  const token = "123:ABC";
+  const fields = { auth_date: String(Math.floor(Date.now() / 1000)), query_id: "q1", user: JSON.stringify({ id: 896831703, first_name: "Sefa" }) };
+  const check = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join("\n");
+  const h = [...new Uint8Array(await hm(await hm("WebAppData", token), check))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const init = new URLSearchParams({ ...fields, hash: h }).toString();
+  const menv = { TELEGRAM_BOT_TOKEN: token, ALLOWED_TG_IDS: "896831703" };
+  assert.equal((await verifyInitData(menv, init)).id, 896831703);
+  assert.equal(await verifyInitData({ ...menv, ALLOWED_TG_IDS: "1" }, init), null);
+  assert.equal(await verifyInitData(menv, init.replace("Sefa", "Ali")), null);
+  const page = await worker.fetch(new Request("https://x/mini"), menv, {});
+  assert.match(await page.text(), /telegram-web-app\.js/);
+  assert.equal((await worker.fetch(new Request("https://x/mini/api/gostergeler"), menv, {})).status, 403);
+  const kv3 = new Map([["grafik:abc", JSON.stringify({ title: "T", labels: ["a", "b"], series: [{ label: "x", data: [1, 2] }] })]]);
+  const gr = await worker.fetch(new Request("https://x/mini/api/grafik?c=abc", { headers: { "x-init-data": init } }), { ...menv, CHAT: { get: async (k) => kv3.get(k) ?? null } }, {});
+  assert.equal((await gr.json()).title, "T");
+  // Mini sayfanın betiği sözdizimsel olarak geçerli mi?
+  const html = await (await worker.fetch(new Request("https://x/mini"), menv, {})).text();
+  new Function(html.split("<script>")[1].split("</script>")[0]);
+}
+
+// Haftalık özet ve veri kartı
+{
+  const kv4 = new Map();
+  const KV4 = { get: async (k) => kv4.get(k) ?? null, put: async (k, v) => { kv4.set(k, v); }, delete: async (k) => kv4.delete(k) };
+  const photos = [];
+  globalThis.fetch = async (u, o = {}) => {
+    u = String(u);
+    if (u.includes("feed.json")) return Response.json([{ id: 9, title: "Sanayi Üretim Endeksi", period: "Ekim 2026", date: "2026-12-10T10:00:00", ai: { ozet: "o", rakamlar: [{ etiket: "Yıllık", deger: "%2,1" }] } }]);
+    if (u.includes("calendar.json")) return Response.json([{ title: "Tüketici Fiyat Endeksi", date: "2026-12-14" }, { title: "Konut Satış İstatistikleri", date: "2026-12-16" }]);
+    if (u.includes("stlouisfed")) { const id = new URL(u).searchParams.get("series_id"); return Response.json({ observations: Array.from({ length: 40 }, (_, i) => ({ date: new Date(Date.UTC(2026, 10, 1) + i * 86400000).toISOString().slice(0, 10), value: String((id === "DGS10" ? 4.5 : 90) + i * 0.01) })) }); }
+    if (u.includes("evds")) { const code = new URL(u.replace("igmevdsms-dis/", "igmevdsms-dis/?")).searchParams.get("series"); return Response.json({ items: Array.from({ length: 40 }, (_, i) => { const d = new Date(Date.UTC(2026, 10, 1) + i * 86400000); return { Tarih: `${String(d.getUTCDate()).padStart(2, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-2026`, [code.replace(/\./g, "_")]: String(50 + i * 0.1) }; }) }); }
+    if (u.includes("sendPhoto")) { photos.push(o.body); return Response.json({ ok: true }); }
+    if (u.includes("exp.host")) return Response.json({ data: [] });
+    throw new Error("beklenmeyen " + u);
+  };
+  const wenv = { EVDS_API_KEY: "k", FRED_API_KEY: "f", CHAT: KV4, ALLOWED_TG_IDS: "1", TELEGRAM_BOT_TOKEN: "t", EXPO_PUSH_TOKENS: "ExponentPushToken[a]" };
+  const w = await buildWeekly(wenv, new Date("2026-12-11T15:00:00Z"));
+  assert.equal(w.aralik, "7–11 Aralık 2026");
+  assert.equal(w.gostergeler.length, 6);
+  assert.deepEqual(w.aciklananlar, ["Sanayi Üretim Endeksi (Ekim 2026)"]);
+  assert.ok(w.gelecek.some((x) => x.includes("TÜFE")) && w.gelecek.some((x) => x.includes("ECB")));
+  const sec = await webhookSecret("t");
+  assert.equal((await worker.fetch(new Request("https://x/haftalik-veri"), wenv, {})).status, 403);
+  const wd = await (await worker.fetch(new Request("https://x/haftalik-veri?gonder=1&t=2026-12-11T15:00:00Z", { headers: { "x-kart": sec } }), wenv, {})).json();
+  assert.equal(wd.aralik, "7–11 Aralık 2026");
+  const inb = JSON.parse(kv4.get("bildirimler-v1"));
+  assert.equal(inb[0].tur, "haftalik");
+  assert.equal(inb[0].veri.gostergeler.length, wd.gostergeler.length);
+}
+console.log("v1.7 testleri geçti: grafik, PPK, Mini App, bildirimler, haftalık");
+
+// Uzun aralık: grafik tüm aralığı taşır, tablo ve Telegram metni üretilir
+import { buildTable, tableText, thin } from "../worker.js";
+{
+  const rows = [];
+  for (let i = 0; i < 24; i++) rows.push([`${2025 + Math.floor(i / 12)}-${(i % 12) + 1}`, 30 + i * 0.1]);
+  const ch = buildCharts([{ seri_kodu: "TP.TUKFIY2025.GENEL", formul: "3", rows }]);
+  assert.equal(ch[0].labels.length, 24);
+  assert.equal(ch[0].dates[0], "2025-01-01");
+  assert.equal(ch[0].tablo.satirlar.length, 24);
+  assert.equal(ch[0].tablo.satirlar[0][0], "Ara 26");
+  const d = [];
+  for (let i = 0; i < 730; i++) { const t = new Date(Date.UTC(2024, 11, 2) + i * 86400000); d.push([`${String(t.getUTCDate()).padStart(2, "0")}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${t.getUTCFullYear()}`, 40 + i * 0.01]); }
+  const o = { seri_kodu: "TP.DK.USD.A.YTL", formul: "duzey", rows: d.slice(-120) };
+  Object.defineProperty(o, "_tum", { value: d, enumerable: false });
+  assert.ok(!JSON.stringify(o).includes("_tum"), "tüm gözlemler modele gönderilmez");
+  const c2 = buildCharts([o]);
+  assert.equal(c2[0].labels.length, 400);
+  assert.equal(c2[0].dates[0], "2024-12-02");
+  assert.ok(c2[0].tablo.satirlar.length >= 24 && c2[0].tablo.basliklar[0] === "Ay (ay sonu)");
+  assert.match(tableText(c2[0].tablo, 3), /satır daha/);
+  assert.equal(thin([1, 2, 3], 5).length, 3);
+}
+console.log("tablo testleri geçti");
