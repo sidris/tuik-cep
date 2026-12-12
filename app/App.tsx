@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -20,9 +20,20 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
+import {
+  useFonts,
+  Manrope_400Regular,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from '@expo-google-fonts/manrope';
 import { sharePdf } from './src/pdf';
 import { MiniChart, type ChartData } from './src/Chart';
 import { AskScreen } from './src/Ask';
+import { ACCENT, F, darkColors, lightColors, type Colors } from './src/theme';
+import { IconCalendar, IconChevronLeft, IconDoc, IconSearch, IconSliders, IconSpark, IconStar } from './src/Icons';
 
 // ---------------------------------------------------------------- tipler
 
@@ -32,6 +43,7 @@ type AI = {
   ozet: string;
   one_cikanlar: string[];
   rakamlar: Figure[];
+  yorum?: string;
   dogrulanamayan?: string[];
   model?: string;
 };
@@ -48,12 +60,16 @@ type Item = {
   charts?: ChartData[];
 };
 type CalEntry = { title: string; date: string; source_id?: number | null };
+type Tab = 'ask' | 'feed' | 'calendar' | 'settings';
 
 const DEFAULT_REPO: string = Constants.expoConfig?.extra?.githubRepo ?? '';
+const APP_VERSION: string = Constants.expoConfig?.version ?? '';
 const K_FEED = 'feed-cache-v1';
 const K_REPO = 'github-repo-v1';
 const K_FAV = 'favorites-v1';
 const K_CAL = 'calendar-cache-v1';
+const K_NAME = 'user-name-v1';
+const BOTTOM_INSET = initialWindowMetrics?.insets.bottom ?? 0;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -102,7 +118,7 @@ async function registerForPush(): Promise<string> {
       name: 'TÜİK bültenleri',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 200, 120, 200],
-      lightColor: '#C8102E',
+      lightColor: ACCENT,
     });
   }
   if (!Device.isDevice) throw new Error('Push bildirimleri yalnızca gerçek cihazda çalışır.');
@@ -130,6 +146,7 @@ function shortTitle(t: string): string {
 // ---------------------------------------------------------------- uygulama
 
 export default function App() {
+  const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
   const dark = useColorScheme() === 'dark';
   const c = dark ? darkColors : lightColors;
   const s = useMemo(() => makeStyles(c), [c]);
@@ -138,17 +155,19 @@ export default function App() {
   const [feed, setFeed] = useState<Item[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [screen, setScreen] = useState<'list' | 'detail' | 'settings'>('list');
   const [selected, setSelected] = useState<Item | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [tokenErr, setTokenErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfErr, setPdfErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<'feed' | 'calendar' | 'fav' | 'ask'>('feed');
+  const [tab, setTab] = useState<Tab>('ask');
+  const [onlyFav, setOnlyFav] = useState(false);
   const [query, setQuery] = useState('');
   const [favs, setFavs] = useState<number[]>([]);
   const [calendar, setCalendar] = useState<CalEntry[]>([]);
+  const [name, setName] = useState('Sefa');
+  const [savedNote, setSavedNote] = useState(false);
 
   const toggleFav = useCallback((id: number) => {
     setFavs((prev) => {
@@ -190,7 +209,6 @@ export default function App() {
         headline: 'Özet henüz senkronize olmadı; birkaç dakika sonra yenile.', next_release: null, ai: null, detected_at: '' };
     }
     setSelected(item);
-    setScreen('detail');
   }, [feed, load]);
 
   // İlk açılış: önbellek, ayarlar, push kaydı, feed
@@ -203,6 +221,8 @@ export default function App() {
         if (fv) setFavs(JSON.parse(fv));
         const cal = await AsyncStorage.getItem(K_CAL);
         if (cal) setCalendar(JSON.parse(cal));
+        const nm = await AsyncStorage.getItem(K_NAME);
+        if (nm !== null) setName(nm);
       } catch {}
       let r = DEFAULT_REPO;
       try {
@@ -238,96 +258,50 @@ export default function App() {
     return () => sub.remove();
   }, [load]);
 
-  // Android geri tuşu
+  // Android geri tuşu: detaydan çık, sonra Asistan sekmesine dön
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen !== 'list') {
-        setScreen('list');
-        return true;
-      }
+      if (selected) { setSelected(null); return true; }
+      if (tab !== 'ask') { setTab('ask'); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [screen]);
+  }, [selected, tab]);
 
-  // ------------------------------------------------------------ ekranlar
-
-  const header = (title: string, left?: { label: string; onPress: () => void }, right?: { label: string; onPress: () => void }) => (
-    <View style={s.header}>
-      <View style={s.headerSide}>
-        {left && (
-          <Pressable onPress={left.onPress} hitSlop={12}>
-            <Text style={s.headerBtn}>{left.label}</Text>
-          </Pressable>
-        )}
-      </View>
-      <Text style={s.headerTitle} numberOfLines={1}>{title}</Text>
-      <View style={[s.headerSide, { alignItems: 'flex-end' }]}>
-        {right && (
-          <Pressable onPress={right.onPress} hitSlop={12}>
-            <Text style={s.headerBtn}>{right.label}</Text>
-          </Pressable>
-        )}
-      </View>
-    </View>
-  );
-
-  if (screen === 'settings') {
+  if (!fontsLoaded) {
     return (
-      <View style={s.root}>
-        <StatusBar style={dark ? 'light' : 'dark'} />
-        {header('Ayarlar', { label: '‹ Geri', onPress: () => setScreen('list') })}
-        <ScrollView contentContainerStyle={s.pad}>
-          <Text style={s.label}>Push token</Text>
-          <Text style={s.help}>Bunu GitHub'da repo → Settings → Secrets → Actions → EXPO_PUSH_TOKENS olarak kaydet.</Text>
-          <View style={s.card}>
-            {token ? <Text selectable style={s.mono}>{token}</Text> : <Text style={s.err}>{tokenErr ?? 'Alınıyor…'}</Text>}
-          </View>
-          {token && (
-            <Pressable style={s.primaryBtn} onPress={async () => { await Clipboard.setStringAsync(token); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
-              <Text style={s.primaryBtnText}>{copied ? 'Kopyalandı ✓' : 'Token\'ı kopyala'}</Text>
-            </Pressable>
-          )}
-          {!token && (
-            <Pressable style={s.secondaryBtn} onPress={() => { setTokenErr(null); registerForPush().then(setToken).catch((e) => setTokenErr(e?.message ?? String(e))); }}>
-              <Text style={s.secondaryBtnText}>Tekrar dene</Text>
-            </Pressable>
-          )}
-
-          <Text style={[s.label, { marginTop: 28 }]}>GitHub reposu</Text>
-          <Text style={s.help}>Bültenlerin okunduğu repo (kullanici/repo).</Text>
-          <TextInput
-            style={s.input}
-            value={repo}
-            onChangeText={setRepo}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="kullanici/tuik-cep"
-            placeholderTextColor={c.muted}
-          />
-          <Pressable style={s.secondaryBtn} onPress={async () => { await AsyncStorage.setItem(K_REPO, repo.trim()); await load(repo.trim()); setScreen('list'); }}>
-            <Text style={s.secondaryBtnText}>Kaydet ve yenile</Text>
-          </Pressable>
-        </ScrollView>
+      <View style={[s.root, { alignItems: 'center', justifyContent: 'center' }]}>
+        <ActivityIndicator color={c.accent} />
       </View>
     );
   }
 
-  if (screen === 'detail' && selected) {
+  // ------------------------------------------------------------ bülten detayı
+
+  if (selected) {
     const it = selected;
     const ai = it.ai;
+    const fav = favs.includes(it.id);
+    const head = it.headline || ai?.baslik || '';
     return (
       <View style={s.root}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        {header(shortTitle(it.title), { label: '‹ Geri', onPress: () => setScreen('list') },
-          { label: favs.includes(it.id) ? '★ Favori' : '☆ Favori', onPress: () => toggleFav(it.id) })}
-        <ScrollView contentContainerStyle={s.pad}>
-          <Text style={s.kicker}>{it.period}{it.date ? ` · ${fmtDate(it.date)}` : ''}</Text>
+        <View style={s.detailBar}>
+          <Pressable style={s.circleBtn} onPress={() => setSelected(null)} hitSlop={8}>
+            <IconChevronLeft size={22} color={c.text} />
+          </Pressable>
+          <Pressable style={s.circleBtn} onPress={() => toggleFav(it.id)} hitSlop={8}>
+            <IconStar size={20} color={fav ? c.accent : c.text} filled={fav} />
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 + BOTTOM_INSET }}>
+          <Text style={s.kicker}>{it.period}{it.date ? `  ·  ${fmtDate(it.date)}` : ''}</Text>
           <Text style={s.h1}>{it.title}</Text>
-          {!!it.headline && (
-            <View style={s.quote}>
-              <Text style={s.quoteLabel}>TÜİK manşeti</Text>
-              <Text style={s.quoteText}>{it.headline}</Text>
+
+          {!!head && (
+            <View style={s.heroCard}>
+              <Text style={s.heroLabel}>{it.headline ? 'TÜİK manşeti' : 'Öne çıkan'}</Text>
+              <Text style={s.heroText}>{head}</Text>
             </View>
           )}
 
@@ -335,7 +309,7 @@ export default function App() {
             <>
               <Text style={s.section}>Seri</Text>
               {it.charts!.map((ch, i) => (
-                <View key={i} style={[s.card, i > 0 && { marginTop: 12 }]}>
+                <View key={i} style={[s.panel, i > 0 && { marginTop: 12 }]}>
                   <MiniChart chart={ch} c={c} />
                 </View>
               ))}
@@ -347,10 +321,10 @@ export default function App() {
               <Text style={s.section}>AI özeti</Text>
               <Text style={s.body}>{ai.ozet}</Text>
               {ai.one_cikanlar?.length > 0 && (
-                <View style={{ marginTop: 12 }}>
+                <View style={{ marginTop: 14, gap: 10 }}>
                   {ai.one_cikanlar.map((b, i) => (
                     <View key={i} style={s.bulletRow}>
-                      <Text style={s.bulletDot}>•</Text>
+                      <View style={s.bulletDot} />
                       <Text style={[s.body, { flex: 1 }]}>{b}</Text>
                     </View>
                   ))}
@@ -359,11 +333,11 @@ export default function App() {
               {ai.rakamlar?.length > 0 && (
                 <>
                   <Text style={s.section}>Temel rakamlar</Text>
-                  <View style={s.card}>
+                  <View style={s.panel}>
                     {ai.rakamlar.map((f, i) => (
                       <View key={i} style={[s.figRow, i > 0 && s.figDivider]}>
                         <Text style={s.figLabel}>{f.etiket}</Text>
-                        <View style={{ alignItems: 'flex-end' }}>
+                        <View style={{ alignItems: 'flex-end', maxWidth: '55%' }}>
                           <Text style={s.figValue}>{f.deger}</Text>
                           {!!f.degisim && <Text style={s.figChange}>{f.degisim}</Text>}
                         </View>
@@ -372,19 +346,33 @@ export default function App() {
                   </View>
                 </>
               )}
+              {!!ai.yorum && (
+                <>
+                  <Text style={s.section}>Kısa değerlendirme (AI)</Text>
+                  <View style={[s.panel, { backgroundColor: c.accentSoft }]}>
+                    <Text style={s.body}>{ai.yorum}</Text>
+                  </View>
+                  <Text style={s.meta}>Yalnızca bültendeki verilere dayanır; tahmin veya kurum görüşü içermez.</Text>
+                </>
+              )}
               {(ai.dogrulanamayan?.length ?? 0) > 0 && (
-                <Text style={s.warn}>⚠ Özetteki bazı rakamlar bülten metninde birebir bulunamadı; TÜİK metnine bakarak kontrol et.</Text>
+                <Text style={s.warn}>Özetteki bazı rakamlar bülten metninde birebir bulunamadı; TÜİK metnine bakarak kontrol et.</Text>
               )}
               <Text style={s.meta}>Rakamlar TÜİK metniyle otomatik karşılaştırıldı · {ai.model ?? 'Gemini'}</Text>
             </>
           ) : (
-            <Text style={[s.body, { marginTop: 16, color: c.muted }]}>Bu bülten için AI özeti yok.</Text>
+            <Text style={[s.body, { marginTop: 18, color: c.muted }]}>Bu bülten için AI özeti yok.</Text>
           )}
 
-          {!!it.next_release && <Text style={s.next}>Sonraki yayım: {it.next_release}</Text>}
+          {!!it.next_release && (
+            <View style={s.nextRow}>
+              <IconCalendar size={18} color={c.muted} />
+              <Text style={s.nextText}>Sonraki yayım: {it.next_release}</Text>
+            </View>
+          )}
 
           <Pressable
-            style={[s.primaryBtn, { marginTop: 24 }, pdfBusy && { opacity: 0.6 }]}
+            style={({ pressed }) => [s.primaryBtn, (pdfBusy || pressed) && { opacity: 0.75 }]}
             disabled={pdfBusy}
             onPress={async () => {
               setPdfErr(null);
@@ -392,10 +380,10 @@ export default function App() {
               try { await sharePdf(it); } catch (e: any) { setPdfErr(e?.message ?? String(e)); } finally { setPdfBusy(false); }
             }}
           >
-            {pdfBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.primaryBtnText}>PDF olarak paylaş</Text>}
+            {pdfBusy ? <ActivityIndicator color={c.onAccent} /> : <Text style={s.primaryBtnText}>PDF olarak paylaş</Text>}
           </Pressable>
           {pdfErr && <Text style={[s.err, { marginTop: 8 }]}>{pdfErr}</Text>}
-          <Pressable style={s.secondaryBtn} onPress={() => Linking.openURL(it.url)}>
+          <Pressable style={({ pressed }) => [s.secondaryBtn, pressed && { opacity: 0.75 }]} onPress={() => Linking.openURL(it.url)}>
             <Text style={s.secondaryBtnText}>TÜİK'te aç</Text>
           </Pressable>
         </ScrollView>
@@ -403,156 +391,271 @@ export default function App() {
     );
   }
 
-  const q = trLower(query.trim());
-  const base = tab === 'fav' ? feed.filter((x) => favs.includes(x.id)) : feed;
-  const shown = q
-    ? base.filter((x) => trLower(`${x.title} ${x.period} ${x.headline} ${x.ai?.ozet ?? ''}`).includes(q))
-    : base;
+  // ------------------------------------------------------------ sekmeler
 
-  const tabs: { key: typeof tab; label: string }[] = [
-    { key: 'feed', label: 'Bültenler' },
-    { key: 'calendar', label: 'Takvim' },
-    { key: 'fav', label: `Favoriler${favs.length ? ` (${favs.length})` : ''}` },
-    { key: 'ask', label: 'Sor' },
+  const q = trLower(query.trim());
+  const base = onlyFav ? feed.filter((x) => favs.includes(x.id)) : feed;
+  const shown = q ? base.filter((x) => trLower(`${x.title} ${x.period} ${x.headline} ${x.ai?.ozet ?? ''}`).includes(q)) : base;
+
+  const pageHeader = (title: string, sub: string) => (
+    <View style={s.pageHead}>
+      <Text style={s.pageTitle}>{title}</Text>
+      <Text style={s.pageSub}>{sub}</Text>
+    </View>
+  );
+
+  let body: ReactNode = null;
+
+  if (tab === 'ask') {
+    body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} />;
+  } else if (tab === 'feed') {
+    body = (
+      <FlatList
+        data={shown}
+        keyExtractor={(x) => String(x.id)}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} colors={[c.accent]} tintColor={c.accent} />}
+        ListHeaderComponent={
+          <>
+            {pageHeader('Bültenler', 'TÜİK haber bültenleri ve AI özetleri')}
+            <View style={s.searchPill}>
+              <IconSearch size={20} color={c.faint} />
+              <TextInput
+                style={s.searchInput}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Ara: TÜFE, işsizlik, konut…"
+                placeholderTextColor={c.faint}
+                autoCorrect={false}
+              />
+            </View>
+            <View style={s.chips}>
+              {[
+                { k: false, l: 'Tümü' },
+                { k: true, l: `Favoriler${favs.length ? ` · ${favs.length}` : ''}` },
+              ].map((o) => (
+                <Pressable key={String(o.k)} onPress={() => setOnlyFav(o.k)} style={[s.chip, onlyFav === o.k && s.chipActive]}>
+                  <Text style={[s.chipText, onlyFav === o.k && s.chipTextActive]}>{o.l}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {error && <Text style={[s.err, { marginBottom: 12 }]}>{error}</Text>}
+          </>
+        }
+        ListEmptyComponent={loading ? <ActivityIndicator style={{ marginTop: 40 }} color={c.accent} /> : (
+          <Text style={s.emptyText}>
+            {q ? 'Eşleşen bülten yok.' : onlyFav ? 'Henüz favori yok. Bülten kartındaki yıldıza dokun.' : 'Henüz bülten yok. Aşağı çekip yenile.'}
+          </Text>
+        )}
+        renderItem={({ item }) => {
+          const fav = favs.includes(item.id);
+          return (
+            <Pressable style={({ pressed }) => [s.feedCard, pressed && { opacity: 0.8 }]} onPress={() => setSelected(item)}>
+              <View style={s.rowBetween}>
+                <Text style={s.kicker} numberOfLines={1}>{item.period}</Text>
+                <Pressable onPress={() => toggleFav(item.id)} hitSlop={12}>
+                  <IconStar size={20} color={fav ? c.accent : c.faint} filled={fav} />
+                </Pressable>
+              </View>
+              <Text style={s.cardTitle}>{shortTitle(item.title)}</Text>
+              <Text style={s.cardBody} numberOfLines={3}>{item.ai?.baslik || item.headline}</Text>
+              <View style={[s.rowBetween, { marginTop: 14, alignItems: 'center' }]}>
+                <Text style={s.cardDate}>{fmtDate(item.date)}</Text>
+                {item.ai && (
+                  <View style={s.badge}>
+                    <IconSpark size={12} color={c.accent} stroke={2} />
+                    <Text style={s.badgeText}>AI özeti</Text>
+                  </View>
+                )}
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+    );
+  } else if (tab === 'calendar') {
+    body = (
+      <FlatList
+        data={calendar}
+        keyExtractor={(x) => `${x.date}-${x.title}`}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} colors={[c.accent]} tintColor={c.accent} />}
+        ListHeaderComponent={pageHeader('Takvim', 'Takip ettiğin göstergelerin sonraki yayım tarihleri · genellikle 10:00')}
+        ListEmptyComponent={<Text style={s.emptyText}>Takvim henüz oluşmadı. Aşağı çekip yenile.</Text>}
+        renderItem={({ item, index }) => {
+          const d = dayInfo(item.date);
+          const newDay = index === 0 || calendar[index - 1].date !== item.date;
+          const soon = d.diff <= 1;
+          return (
+            <View>
+              {newDay && (
+                <View style={[s.rowBetween, { marginTop: index === 0 ? 0 : 22, marginBottom: 10, alignItems: 'center' }]}>
+                  <Text style={s.calDay}>{d.label}</Text>
+                  <View style={[s.relPill, soon && { backgroundColor: c.accent }]}>
+                    <Text style={[s.relText, soon && { color: c.onAccent }]}>{d.rel}</Text>
+                  </View>
+                </View>
+              )}
+              <View style={s.calCard}>
+                <View style={s.calDot} />
+                <Text style={s.calTitle}>{shortTitle(item.title)}</Text>
+              </View>
+            </View>
+          );
+        }}
+      />
+    );
+  } else {
+    body = (
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+        {pageHeader('Ayarlar', `TÜİK Cep ${APP_VERSION}`)}
+
+        <View style={s.panel}>
+          <Text style={s.label}>Adın</Text>
+          <Text style={s.help}>Asistan ekranındaki karşılama için.</Text>
+          <TextInput
+            style={s.input}
+            value={name}
+            onChangeText={(t) => { setName(t); AsyncStorage.setItem(K_NAME, t.trim()).catch(() => {}); }}
+            placeholder="Adın"
+            placeholderTextColor={c.faint}
+          />
+        </View>
+
+        <View style={[s.panel, { marginTop: 14 }]}>
+          <Text style={s.label}>Bildirim kimliği (push token)</Text>
+          <Text style={s.help}>GitHub’da repo → Settings → Secrets → Actions → EXPO_PUSH_TOKENS. Hem bildirimler hem Asistan bu kimlikle çalışır.</Text>
+          <View style={s.tokenBox}>
+            {token ? <Text selectable style={s.mono}>{token}</Text> : <Text style={s.err}>{tokenErr ?? 'Alınıyor…'}</Text>}
+          </View>
+          {token ? (
+            <Pressable style={({ pressed }) => [s.primaryBtn, { marginTop: 12 }, pressed && { opacity: 0.8 }]}
+              onPress={async () => { await Clipboard.setStringAsync(token); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
+              <Text style={s.primaryBtnText}>{copied ? 'Kopyalandı ✓' : 'Token’ı kopyala'}</Text>
+            </Pressable>
+          ) : (
+            <Pressable style={[s.secondaryBtn, { backgroundColor: c.raised }]} onPress={() => { setTokenErr(null); registerForPush().then(setToken).catch((e) => setTokenErr(e?.message ?? String(e))); }}>
+              <Text style={s.secondaryBtnText}>Tekrar dene</Text>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={[s.panel, { marginTop: 14 }]}>
+          <Text style={s.label}>GitHub reposu</Text>
+          <Text style={s.help}>Bültenlerin okunduğu repo (kullanici/repo).</Text>
+          <TextInput
+            style={s.input}
+            value={repo}
+            onChangeText={setRepo}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="kullanici/tuik-cep"
+            placeholderTextColor={c.faint}
+          />
+          <Pressable style={[s.secondaryBtn, { backgroundColor: c.raised }]} onPress={async () => {
+            await AsyncStorage.setItem(K_REPO, repo.trim()); await load(repo.trim());
+            setSavedNote(true); setTimeout(() => setSavedNote(false), 2000);
+          }}>
+            <Text style={s.secondaryBtnText}>{savedNote ? 'Kaydedildi ✓' : 'Kaydet ve yenile'}</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    );
+  }
+
+  const TABS: { key: Tab; label: string; Icon: typeof IconSpark }[] = [
+    { key: 'ask', label: 'Asistan', Icon: IconSpark },
+    { key: 'feed', label: 'Bültenler', Icon: IconDoc },
+    { key: 'calendar', label: 'Takvim', Icon: IconCalendar },
+    { key: 'settings', label: 'Ayarlar', Icon: IconSliders },
   ];
 
   return (
     <View style={s.root}>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      {header('TÜİK Cep', undefined, { label: 'Ayarlar', onPress: () => setScreen('settings') })}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tabs}>
-        {tabs.map((t) => (
-          <Pressable key={t.key} onPress={() => setTab(t.key)} style={[s.tab, tab === t.key && s.tabActive]}>
-            <Text style={[s.tabText, tab === t.key && s.tabTextActive]}>{t.label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-      {error && tab !== 'ask' && <Text style={[s.err, { paddingHorizontal: 16, paddingTop: 8 }]}>{error}</Text>}
-
-      {tab === 'ask' ? (
-        <AskScreen c={c} token={token} tokenErr={tokenErr} />
-      ) : tab === 'calendar' ? (
-        <FlatList
-          data={calendar}
-          keyExtractor={(x) => `${x.date}-${x.title}`}
-          contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
-          refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} colors={[c.accent]} />}
-          ListHeaderComponent={<Text style={[s.help, { marginTop: 0 }]}>Takip ettiğin göstergelerin açıklanan bir sonraki yayım tarihleri. TÜİK bültenleri genellikle 10:00'da yayımlanır.</Text>}
-          ListEmptyComponent={<Text style={[s.body, { color: c.muted, textAlign: 'center', marginTop: 40 }]}>Takvim henüz oluşmadı. Aşağı çekip yenile.</Text>}
-          renderItem={({ item, index }) => {
-            const d = dayInfo(item.date);
-            const newDay = index === 0 || calendar[index - 1].date !== item.date;
-            return (
-              <View>
-                {newDay && (
-                  <View style={[s.rowBetween, { marginTop: index === 0 ? 4 : 18, marginBottom: 8 }]}>
-                    <Text style={s.calDay}>{d.label}</Text>
-                    <Text style={[s.calRel, d.diff <= 1 && { color: c.accent }]}>{d.rel}</Text>
-                  </View>
-                )}
-                <View style={[s.card, { marginBottom: 8, paddingVertical: 12 }]}>
-                  <Text style={s.cardTitle}>{shortTitle(item.title)}</Text>
-                </View>
-              </View>
-            );
-          }}
-        />
-      ) : (
-        <FlatList
-          data={shown}
-          keyExtractor={(x) => String(x.id)}
-          contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} colors={[c.accent]} />}
-          ListHeaderComponent={
-            <TextInput
-              style={[s.input, { marginBottom: 14 }]}
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Ara: TÜFE, işsizlik, konut…"
-              placeholderTextColor={c.muted}
-              autoCorrect={false}
-              clearButtonMode="while-editing"
-            />
-          }
-          ListEmptyComponent={loading ? <ActivityIndicator style={{ marginTop: 40 }} color={c.accent} /> : (
-            <Text style={[s.body, { color: c.muted, textAlign: 'center', marginTop: 40 }]}>
-              {q ? 'Eşleşen bülten yok.' : tab === 'fav' ? 'Henüz favori yok. Bülten detayında ☆ Favori\'ye dokun.' : 'Henüz bülten yok. Aşağı çekip yenile.'}
-            </Text>
-          )}
-          renderItem={({ item }) => (
-            <Pressable style={({ pressed }) => [s.card, s.listCard, pressed && { opacity: 0.7 }]} onPress={() => { setSelected(item); setScreen('detail'); }}>
-              <View style={s.rowBetween}>
-                <Text style={s.kicker}>{item.period}</Text>
-                <Text style={s.kickerMuted}>{fmtDate(item.date)}</Text>
-              </View>
-              <View style={s.rowBetween}>
-                <Text style={[s.cardTitle, { flex: 1 }]}>{shortTitle(item.title)}</Text>
-                <Pressable onPress={() => toggleFav(item.id)} hitSlop={12} style={{ paddingLeft: 12, paddingTop: 6 }}>
-                  <Text style={{ fontSize: 20, color: favs.includes(item.id) ? c.accent : c.muted }}>{favs.includes(item.id) ? '★' : '☆'}</Text>
-                </Pressable>
-              </View>
-              <Text style={s.cardBody} numberOfLines={3}>{item.ai?.baslik || item.headline}</Text>
-              {item.ai && <Text style={s.badge}>AI özeti</Text>}
+      <View style={{ flex: 1 }}>{body}</View>
+      <View style={[s.tabBar, { paddingBottom: 8 + BOTTOM_INSET }]}>
+        {TABS.map(({ key, label, Icon }) => {
+          const active = tab === key;
+          return (
+            <Pressable key={key} style={s.tabItem} onPress={() => setTab(key)} hitSlop={4}>
+              <Icon size={24} color={active ? c.accent : c.faint} stroke={active ? 2.1 : 1.8} />
+              <Text style={[s.tabLabel, { color: active ? c.accent : c.faint }, active && { fontFamily: F.b }]}>{label}</Text>
             </Pressable>
-          )}
-        />
-      )}
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 // ---------------------------------------------------------------- stil
 
-const lightColors = { bg: '#F6F5F2', card: '#FFFFFF', text: '#16181D', muted: '#6B6F78', line: '#E4E2DD', accent: '#C8102E', accentSoft: '#FBE9EC', warn: '#9A5B00' };
-const darkColors = { bg: '#101114', card: '#1A1C21', text: '#ECEDEF', muted: '#9A9EA8', line: '#2A2D34', accent: '#FF5A6E', accentSoft: '#3A1A20', warn: '#F0B35A' };
-type Colors = typeof lightColors;
-
 const makeStyles = (c: Colors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg, paddingTop: Constants.statusBarHeight },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, height: 52, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
-  headerSide: { width: 84 },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: c.text },
-  headerBtn: { color: c.accent, fontSize: 15, fontWeight: '600' },
-  pad: { padding: 16, paddingBottom: 48 },
-  tabs: { flexDirection: 'row', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 2, gap: 6 },
-  tab: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
-  tabActive: { backgroundColor: c.accent, borderColor: c.accent },
-  tabText: { color: c.text, fontSize: 14, fontWeight: '600' },
-  tabTextActive: { color: '#FFFFFF' },
-  calDay: { color: c.text, fontSize: 15, fontWeight: '700' },
-  calRel: { color: c.muted, fontSize: 13, fontWeight: '600' },
-  card: { backgroundColor: c.card, borderRadius: 14, padding: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
-  listCard: { marginBottom: 12 },
+  pageHead: { paddingTop: 22, paddingBottom: 18 },
+  pageTitle: { color: c.text, fontFamily: F.xb, fontSize: 32, letterSpacing: -0.8 },
+  pageSub: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 4 },
+
+  tabBar: { flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, paddingTop: 10 },
+  tabItem: { flex: 1, alignItems: 'center', gap: 4 },
+  tabLabel: { fontFamily: F.sb, fontSize: 12 },
+
+  searchPill: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 18, paddingHorizontal: 16 },
+  searchInput: { flex: 1, color: c.text, fontFamily: F.m, fontSize: 15, paddingVertical: 13 },
+  chips: { flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 16 },
+  chip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: c.surface },
+  chipActive: { backgroundColor: c.text },
+  chipText: { color: c.text, fontFamily: F.sb, fontSize: 14 },
+  chipTextActive: { color: c.bg },
+
+  feedCard: { backgroundColor: c.surface, borderRadius: 24, padding: 18, marginBottom: 12 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between' },
-  kicker: { color: c.accent, fontSize: 12, fontWeight: '700', letterSpacing: 0.3, textTransform: 'uppercase' },
-  kickerMuted: { color: c.muted, fontSize: 12 },
-  cardTitle: { color: c.text, fontSize: 17, fontWeight: '700', marginTop: 6 },
-  cardBody: { color: c.text, fontSize: 15, lineHeight: 21, marginTop: 6, opacity: 0.9 },
-  badge: { alignSelf: 'flex-start', marginTop: 10, backgroundColor: c.accentSoft, color: c.accent, fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
-  h1: { color: c.text, fontSize: 24, fontWeight: '800', marginTop: 6, lineHeight: 30 },
-  quote: { marginTop: 16, borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: 12, paddingVertical: 4 },
-  quoteLabel: { color: c.muted, fontSize: 12, fontWeight: '600', marginBottom: 4 },
-  quoteText: { color: c.text, fontSize: 16, lineHeight: 23, fontWeight: '600' },
-  section: { color: c.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 24, marginBottom: 8 },
-  body: { color: c.text, fontSize: 16, lineHeight: 24 },
-  bulletRow: { flexDirection: 'row', gap: 8, marginBottom: 6 },
-  bulletDot: { color: c.accent, fontSize: 16, lineHeight: 24 },
-  figRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, gap: 12 },
+  kicker: { color: c.accent, fontFamily: F.b, fontSize: 12, letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1, marginRight: 12 },
+  cardTitle: { color: c.text, fontFamily: F.xb, fontSize: 19, marginTop: 8, letterSpacing: -0.3 },
+  cardBody: { color: c.muted, fontFamily: F.m, fontSize: 15, lineHeight: 21, marginTop: 6 },
+  cardDate: { color: c.faint, fontFamily: F.m, fontSize: 12 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c.accentSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  badgeText: { color: c.accent, fontFamily: F.b, fontSize: 11 },
+  emptyText: { color: c.muted, fontFamily: F.m, fontSize: 15, textAlign: 'center', marginTop: 40 },
+
+  calDay: { color: c.text, fontFamily: F.b, fontSize: 16 },
+  relPill: { backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  relText: { color: c.muted, fontFamily: F.b, fontSize: 12 },
+  calCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderRadius: 20, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 8 },
+  calDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent },
+  calTitle: { color: c.text, fontFamily: F.sb, fontSize: 16, flex: 1 },
+
+  detailBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 },
+  circleBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+  h1: { color: c.text, fontFamily: F.xb, fontSize: 28, lineHeight: 34, marginTop: 8, letterSpacing: -0.6 },
+  heroCard: { marginTop: 18, backgroundColor: c.surface, borderRadius: 24, padding: 18 },
+  heroLabel: { color: c.accent, fontFamily: F.b, fontSize: 12, letterSpacing: 0.3, marginBottom: 6 },
+  heroText: { color: c.text, fontFamily: F.b, fontSize: 18, lineHeight: 25 },
+  section: { color: c.faint, fontFamily: F.b, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 28, marginBottom: 10 },
+  panel: { backgroundColor: c.surface, borderRadius: 22, padding: 16 },
+  body: { color: c.text, fontFamily: F.m, fontSize: 16, lineHeight: 25 },
+  bulletRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  bulletDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.accent, marginTop: 9 },
+  figRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, gap: 12 },
   figDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
-  figLabel: { color: c.text, fontSize: 14, flex: 1 },
-  figValue: { color: c.text, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  figChange: { color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
-  warn: { color: c.warn, fontSize: 13, marginTop: 14, lineHeight: 19 },
-  meta: { color: c.muted, fontSize: 12, marginTop: 14 },
-  next: { color: c.text, fontSize: 14, marginTop: 20, fontWeight: '600' },
-  label: { color: c.text, fontSize: 15, fontWeight: '700' },
-  help: { color: c.muted, fontSize: 13, marginTop: 4, marginBottom: 10, lineHeight: 18 },
-  mono: { color: c.text, fontFamily: Platform.OS === 'android' ? 'monospace' : 'Menlo', fontSize: 13 },
-  err: { color: c.accent, fontSize: 14 },
-  input: { backgroundColor: c.card, borderRadius: 12, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 10, color: c.text, fontSize: 15 },
-  primaryBtn: { backgroundColor: c.accent, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 12 },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  secondaryBtn: { borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginTop: 12, borderWidth: 1, borderColor: c.accent },
-  secondaryBtnText: { color: c.accent, fontSize: 15, fontWeight: '700' },
+  figLabel: { color: c.text, fontFamily: F.m, fontSize: 14, flex: 1 },
+  figValue: { color: c.text, fontFamily: F.xb, fontSize: 18, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  figChange: { color: c.muted, fontFamily: F.m, fontSize: 12, textAlign: 'right', marginTop: 2, fontVariant: ['tabular-nums'] },
+  warn: { color: c.warn, fontFamily: F.m, fontSize: 13, marginTop: 14, lineHeight: 19 },
+  meta: { color: c.faint, fontFamily: F.m, fontSize: 12, marginTop: 12, lineHeight: 17 },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 24 },
+  nextText: { color: c.text, fontFamily: F.sb, fontSize: 14 },
+
+  label: { color: c.text, fontFamily: F.b, fontSize: 15 },
+  help: { color: c.muted, fontFamily: F.m, fontSize: 13, marginTop: 4, marginBottom: 12, lineHeight: 18 },
+  tokenBox: { backgroundColor: c.raised, borderRadius: 14, padding: 12 },
+  mono: { color: c.text, fontFamily: Platform.OS === 'android' ? 'monospace' : 'Menlo', fontSize: 12 },
+  err: { color: c.accent, fontFamily: F.m, fontSize: 14 },
+  input: { backgroundColor: c.raised, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: c.text, fontFamily: F.m, fontSize: 15 },
+  primaryBtn: { backgroundColor: c.accent, borderRadius: 999, paddingVertical: 16, alignItems: 'center', marginTop: 28 },
+  primaryBtnText: { color: c.onAccent, fontFamily: F.b, fontSize: 16 },
+  secondaryBtn: { borderRadius: 999, paddingVertical: 14, alignItems: 'center', marginTop: 12, backgroundColor: c.surface },
+  secondaryBtnText: { color: c.text, fontFamily: F.b, fontSize: 15 },
 });
