@@ -25,7 +25,7 @@ globalThis.fetch = async (url, opt = {}) => {
     assert.equal(body.contents.at(-2).parts[0].thoughtSignature, "abc");
     return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: "EVDS üzerinden hesaplanan yıllık TÜFE Kasım 2026'da %30,08 oldu (Eylül: %29,73). Kaynak: TP.TUKFIY2025.GENEL" }] } }] });
   }
-  if (url.includes("evds2.tcmb.gov.tr")) {
+  if (url.includes("evds3.tcmb.gov.tr")) {
     evdsUrl = url;
     assert.equal(opt.headers.key, "EVDSKEY");
     return Response.json({ totalCount: 2, items: [{ Tarih: "2026-9", "TP_TUKFIY2025_GENEL-3": "29.73151089" }, { Tarih: "2026-11", "TP_TUKFIY2025_GENEL-3": "30.08159981" }] });
@@ -34,7 +34,7 @@ globalThis.fetch = async (url, opt = {}) => {
 };
 const env = { GEMINI_API_KEY: "g", EVDS_API_KEY: "EVDSKEY", TELEGRAM_BOT_TOKEN: "t" };
 const res = await answerQuestion(env, [], "Yıllık TÜFE?");
-assert.equal(evdsUrl, "https://evds2.tcmb.gov.tr/service/evds/series=TP.TUKFIY2025.GENEL&startDate=01-06-2026&endDate=12-12-2026&type=json&formulas=3");
+assert.equal(evdsUrl, "https://evds3.tcmb.gov.tr/igmevdsms-dis/series=TP.TUKFIY2025.GENEL&startDate=01-06-2026&endDate=12-12-2026&type=json&formulas=3");
 assert.deepEqual(res.unverified, []);
 assert.match(res.text, /30,08/);
 
