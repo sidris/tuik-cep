@@ -8,6 +8,11 @@
 //   GITHUB_REPO      sidris/tuik-cep (var)
 //   CHAT             KV namespace (sohbet geçmişi)
 
+import { MINI_HTML } from "./mini.js";
+
+const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
+export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
+
 // EVDS 2025'te evds3'e taşındı; eski adres yedek olarak denenir. Çalışan adres hatırlanır.
 const EVDS_BASES = ["https://evds3.tcmb.gov.tr/igmevdsms-dis/", "https://evds2.tcmb.gov.tr/service/evds/"];
 let evdsBase = null;
@@ -226,8 +231,12 @@ export async function runTool(env, name, args) {
     let path = `series=${code}&startDate=${toEvdsDate(args.baslangic)}&endDate=${toEvdsDate(args.bitis)}&type=json`;
     if (args.formul && /^\d$/.test(String(args.formul))) path += `&formulas=${args.formul}`;
     if (args.frekans && /^\d$/.test(String(args.frekans))) path += `&frequency=${args.frekans}`;
-    const res = parseSeriesItems(await evdsFetch(env, path));
-    return { seri_kodu: code, formul: args.formul || "duzey", ...res };
+    const full = parseSeriesItems(await evdsFetch(env, path), 5000);
+    const rows = full.rows.length > 120 ? full.rows.slice(-120) : full.rows;
+    const out = { seri_kodu: code, formul: args.formul || "duzey", column: full.column, rows, total: full.total, truncated: full.rows.length > 120 };
+    // Grafik ve tablo için tüm gözlemler (modele gönderilmez: JSON'a girmez)
+    Object.defineProperty(out, "_tum", { value: full.rows, enumerable: false });
+    return out;
   }
   if (name === "evds_veri_gruplari") {
     const j = await evdsFetch(env, `datagroups/mode=2&code=${Number(args.kategori_id)}&type=json`);
@@ -252,14 +261,16 @@ export async function runTool(env, name, args) {
     const units = String(args.birim || "lin");
     const all = await fredSeries(env, code, isoDate(toEvdsDate(args.baslangic).split("-").reverse().join("-")), isoDate(toEvdsDate(args.bitis).split("-").reverse().join("-")), units);
     const rows = all.length > 120 ? all.slice(-120) : all;
-    return { seri_kodu: code, kaynak: "FRED", formul: units === "lin" ? "duzey" : units, rows, total: all.length, truncated: all.length > 120 };
+    const out = { seri_kodu: code, kaynak: "FRED", formul: units === "lin" ? "duzey" : units, rows, total: all.length, truncated: all.length > 120 };
+    Object.defineProperty(out, "_tum", { value: all, enumerable: false });
+    return out;
   }
   if (name === "merkez_bankasi_takvimi") {
     const now = Date.now();
     return {
       gelecek_toplantilar: CB_MEETINGS.filter((m) => new Date(m.zaman).getTime() > now).sort((a, b) => a.zaman.localeCompare(b.zaman))
         .map((m) => ({ banka: m.banka, karar: m.ad, tarih_saat_istanbul: new Date(new Date(m.zaman).getTime() + 3 * 3600000).toISOString().slice(0, 16).replace("T", " ") })),
-      son_ppk_kararlari: PPK_DECISIONS.slice(-6).map(([t, v]) => ({ tarih: t, politika_faizi: v })),
+      son_ppk_kararlari: (await ppkDecisions(env)).slice(-6).map(([t, v]) => ({ tarih: t, politika_faizi: v })),
     };
   }
   if (name === "tuik_bultenleri") {
@@ -285,7 +296,16 @@ export async function runTool(env, name, args) {
 
 const AY = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const FORMUL_ETIKET = { "1": "aylık/dönemsel %", "3": "yıllık %", "8": "hareketli toplam", "2": "fark", "4": "yıllık fark", pc1: "yıllık %", pch: "dönemsel %", chg: "fark", ch1: "yıllık fark" };
-const CHART_MAX_POINTS = 60;
+const CHART_MAX_POINTS = 400;
+
+// Çok uzun günlük serileri grafiği bozmadan seyrelt (ilk ve son gözlem her zaman kalır)
+export function thin(rows, max = CHART_MAX_POINTS) {
+  if (rows.length <= max) return rows;
+  const step = (rows.length - 1) / (max - 1);
+  const out = [];
+  for (let i = 0; i < max; i++) out.push(rows[Math.round(i * step)]);
+  return out;
+}
 
 export function fmtLabel(t, monthly = false) {
   t = String(t || "");
@@ -313,7 +333,7 @@ export function buildCharts(outputs) {
   const series = [];
   for (const o of outputs) {
     if (!o || !o.seri_kodu || !Array.isArray(o.rows)) continue;
-    const rows = o.rows.filter((r) => typeof r[1] === "number").slice(-CHART_MAX_POINTS);
+    const rows = thin((o._tum || o.rows).filter((r) => typeof r[1] === "number"));
     if (rows.length < 4) continue;
     const f = FORMUL_ETIKET[String(o.formul)] || "";
     const label = shortName(o.seri_kodu, names) + (f ? ` · ${f}` : "");
@@ -328,38 +348,100 @@ export function buildCharts(outputs) {
     if (c) c.series.push({ label: s.label, data: s.data });
     else {
       const monthly = s.dates.every((d) => /^\d{4}-\d{2}-01$/.test(d));
-      charts.push({ _key: key, title: s.label, type: s.formul === "1" || s.formul === "pch" || s.formul === "chg" ? "bar" : "line", labels: s.dates.map((d) => fmtLabel(d, monthly)), series: [{ label: s.label, data: s.data }], kaynak: s.code, kaynak_adi: s.kaynak, dates: s.dates.map(isoDate) });
+      const birim = ["1", "3", "pc1", "pch"].includes(s.formul) || /faiz|oran[ıi]|%/i.test(s.label) ? "%" : undefined;
+      charts.push({ _key: key, title: s.label, type: s.formul === "1" || s.formul === "pch" || s.formul === "chg" ? "bar" : "line", labels: s.dates.map((d) => fmtLabel(d, monthly)), series: [{ label: s.label, data: s.data }], kaynak: s.code, kaynak_adi: s.kaynak, dates: s.dates.map(isoDate), birim });
     }
     if (charts.length >= 3 && !c) break;
   }
-  return charts.map(({ _key, ...c }) => ({ ...c, title: c.series.length > 1 ? c.series.map((x) => x.label.split(" · ")[0]).join(" / ") : c.title }));
+  return charts.map(({ _key, ...c }) => {
+    const out = { ...c, title: c.series.length > 1 ? c.series.map((x) => x.label.split(" · ")[0]).join(" / ") : c.title };
+    out.tablo = buildTable(out);
+    return out;
+  });
+}
+
+// Grafiğin verisinden tablo: en yeni üstte. Uzun günlük serilerde ay sonu değerleri.
+export function buildTable(chart) {
+  const dates = chart.dates || [];
+  const n = dates.length;
+  if (!n) return null;
+  const monthlyData = dates.every((d) => /-01$/.test(d)) || n <= 40;
+  let idx = dates.map((_, i) => i);
+  let ayliK = false;
+  if (!monthlyData) {
+    const lastOf = new Map();
+    dates.forEach((d, i) => lastOf.set(d.slice(0, 7), i));
+    idx = [...lastOf.values()];
+    ayliK = true;
+  }
+  const single = chart.series.length === 1;
+  const pct = chart.birim === "%";
+  const f = (v) => (v == null ? "–" : `${pct ? "%" : ""}${Number(v).toLocaleString("tr-TR", { minimumFractionDigits: pct ? 2 : 0, maximumFractionDigits: Math.abs(v) >= 1000 ? 1 : pct ? 2 : 4 })}`);
+  const rows = idx.map((i, k) => {
+    const cells = [ayliK ? `${fmtLabel(dates[i], true)}` : chart.labels[i], ...chart.series.map((s) => f(s.data[i]))];
+    if (single) {
+      const prev = k > 0 ? chart.series[0].data[idx[k - 1]] : null, cur = chart.series[0].data[i];
+      if (prev == null || cur == null) cells.push("");
+      else if (pct) { const d = cur - prev; cells.push(`${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`); }
+      else { const d = ((cur - prev) / prev) * 100; cells.push(`${d > 0 ? "+" : d < 0 ? "−" : ""}%${Math.abs(d).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`); }
+    }
+    return cells;
+  }).reverse();
+  const basliklar = [ayliK ? "Ay (ay sonu)" : "Dönem", ...chart.series.map((s) => s.label.split(" · ")[0]), ...(single ? [pct ? "Fark (puan)" : "Değişim"] : [])];
+  return { basliklar, satirlar: rows, not: ayliK ? "Günlük seride her ayın son gözlemi gösteriliyor." : "" };
+}
+
+// Telegram için eş aralıklı metin tablosu (<pre>)
+export function tableText(t, max = 40) {
+  if (!t) return "";
+  const rows = [t.basliklar, ...t.satirlar.slice(0, max)];
+  const w = t.basliklar.map((_, j) => Math.min(16, Math.max(...rows.map((r) => String(r[j] ?? "").length))));
+  const line = (r) => r.map((c, j) => (j === 0 ? String(c).slice(0, w[j]).padEnd(w[j]) : String(c).slice(0, w[j]).padStart(w[j]))).join("  ");
+  return [line(rows[0]), w.map((x) => "─".repeat(x)).join("  "), ...rows.slice(1).map(line)].join("\n") + (t.satirlar.length > max ? `\n… (${t.satirlar.length - max} satır daha)` : "");
 }
 
 // Telegram için grafik resmi (QuickChart; yalnızca grafik verisi gönderilir)
-export async function chartPng(chart) {
-  const colors = ["#D50032", "#2F6FD0", "#6B6F78"];
-  const config = {
-    type: chart.type === "bar" ? "bar" : "line",
+// Telegram için grafik resmi (QuickChart, Chart.js 4). Uygulamadaki tasarıma yakın: yumuşak eğri, kırmızı dolgu, sade ızgara.
+// Not: PNG'yi Worker içinde çizmek ücretsiz plandaki 10 ms CPU sınırını aşar; bu yüzden çizim QuickChart'ta yapılır.
+export function chartConfig(chart) {
+  const colors = ["#D50032", "#2F6FD0", "#1F9D74", "#E08A00", "#7A5AE0"];
+  const multi = chart.series.length > 1;
+  const bar = chart.type === "bar";
+  const last = chart.series[0].data.filter((v) => typeof v === "number").pop();
+  const fmt = (v) => (chart.birim === "%" ? "%" : "") + Number(v).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+  return {
+    type: bar ? "bar" : "line",
     data: {
       labels: chart.labels,
-      datasets: chart.series.map((s, i) => ({
-        label: s.label, data: s.data, borderColor: colors[i], backgroundColor: chart.type === "bar" ? colors[i] : "transparent",
-        borderWidth: 2.5, pointRadius: chart.labels.length > 30 ? 0 : 2.5, tension: 0.2, fill: false,
+      datasets: chart.series.slice(0, 5).map((s, i) => ({
+        label: s.label, data: s.data, borderColor: colors[i],
+        backgroundColor: bar ? chart.labels.map((_, j) => (j === chart.labels.length - 1 ? colors[0] : "rgba(110,115,123,0.38)"))
+          : !multi ? "__GRADIENT__" : "transparent",
+        fill: !bar && !multi ? "start" : false,
+        borderWidth: i === 0 ? 4 : 3, borderRadius: bar ? 4 : 0, pointRadius: 0, tension: 0.4, cubicInterpolationMode: "monotone",
       })),
     },
     options: {
+      layout: { padding: { left: 18, right: 18, top: 10, bottom: 8 } },
       plugins: {
-        title: { display: true, text: chart.title, font: { size: 16 } },
-        legend: { display: chart.series.length > 1, position: "bottom" },
-        subtitle: { display: true, text: `Kaynak: ${chart.kaynak_adi || "TCMB EVDS"} (${chart.kaynak || ""})`, position: "bottom", font: { size: 10 } },
+        title: { display: true, text: multi || typeof last !== "number" ? chart.title : [chart.title, fmt(last)], align: "start", color: "#121417", font: { size: multi ? 22 : 26, weight: "bold" }, padding: { bottom: 14 } },
+        legend: { display: multi, position: "top", align: "start", labels: { usePointStyle: true, pointStyle: "circle", boxWidth: 10, color: "#121417", font: { size: 14 } } },
+        subtitle: { display: true, text: `Veri Merkezi · Kaynak: ${chart.kaynak_adi || "TCMB EVDS"}${chart.kaynak ? ` (${chart.kaynak})` : ""}`, position: "bottom", align: "start", color: "#A5AAB1", font: { size: 12 }, padding: { top: 12 } },
       },
-      scales: { x: { ticks: { maxTicksLimit: 12 } } },
+      scales: {
+        x: { grid: { display: false }, border: { display: false }, ticks: { color: "#6E737B", maxTicksLimit: 6, maxRotation: 0, font: { size: 13 } } },
+        y: { position: "right", grid: { color: "#E8E9E5", borderDash: [3, 6] }, border: { display: false }, ticks: { color: "#A5AAB1", maxTicksLimit: 4, font: { size: 13 } } },
+      },
     },
   };
+}
+
+export async function chartPng(chart) {
+  const json = JSON.stringify(chartConfig(chart)).replace('"__GRADIENT__"', 'getGradientFillHelper("vertical", ["rgba(213,0,50,0.28)", "rgba(213,0,50,0)"])');
   const r = await fetch("https://quickchart.io/chart", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chart: config, width: 900, height: 500, format: "png", version: "4", backgroundColor: "white", devicePixelRatio: 2 }),
+    body: JSON.stringify({ chart: json, width: 900, height: 560, format: "png", version: "4", backgroundColor: "white", devicePixelRatio: 2 }),
   });
   if (!r.ok) throw new Error(`grafik HTTP ${r.status}`);
   return await r.arrayBuffer();
@@ -380,7 +462,7 @@ KURALLAR
 - Para politikası, faiz kararı tahmini, piyasa yönü, yatırım tavsiyesi veya kurum görüşü gibi yorum YAPMA. Yalnızca veriyi ve verideki değişimi anlat.
   Piyasa Katılımcıları Anketi beklentileri birer veridir; "anket katılımcılarının beklentisi" diye aktarabilirsin.
 - Rakamları Türkçe biçimde yaz (ör. %29,73; 50,98 TL). Yuvarlarken en fazla 2 ondalık kullan.
-- Önce doğrudan cevap (1-3 cümle), sonra veriler. Kullanıcının sorduğu dönemin TÜM gözlemlerini sırayla listele (ör. 'son 1 yıl' aylık seri için 12 ayın hepsi, her biri ayrı satırda); kendi kafana göre kısaltma. Yalnızca 24'ten fazla gözlem varsa listeyi özetle: başlangıç, en yüksek, en düşük ve son değeri tarihleriyle ver. Telegram'da okunacak; tablo, başlık veya markdown kullanma.
+- Önce doğrudan cevap (1-3 cümle), sonra veriler. Gözlem sayısı 12 veya azsa dönemin TÜM gözlemlerini sırayla, her biri ayrı satırda listele. 12'den fazlaysa (ör. 'son 2 yıl') listeyi yazma; başlangıç, en yüksek, en düşük ve son değeri tarihleriyle ver ve "Tüm değerler grafiğin altındaki tabloda." de: tam tablo yanıtla birlikte ayrıca gösteriliyor. Kullanıcının istediği aralığın tamamını tek seferde çek. Telegram'da okunacak; tablo, başlık veya markdown kullanma.
 - Önceki sorudaki tarih aralığını yeni soruya taşıma; her soruda kullanıcının belirttiği aralığı kullan.
 - Kullanıcı tarih vermezse: günlük seriler son 1 ay, aylık son 12 ay, çeyreklik son 2 yıl.
 
@@ -569,7 +651,14 @@ async function handleTelegram(env, update) {
   if (text === "/start" || text === "/yardim") {
     await tg(env, "sendMessage", {
       chat_id: msg.chat.id,
-      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n\n/yeni ile sohbeti sıfırlayabilirsin.",
+      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n• ABD enflasyonu ile Fed faizi nasıl seyretti?\n\n/gostergeler ile etkileşimli göstergeleri açabilir, /yeni ile sohbeti sıfırlayabilirsin.",
+    });
+    return;
+  }
+  if (text === "/gostergeler" || text === "/göstergeler") {
+    await tg(env, "sendMessage", {
+      chat_id: msg.chat.id, text: "Göstergeleri etkileşimli grafiklerle aç:",
+      reply_markup: { inline_keyboard: [[{ text: "📈 Göstergeler", web_app: { url: `${env._origin}/mini` } }]] },
     });
     return;
   }
@@ -599,10 +688,16 @@ async function handleTelegram(env, update) {
   for (const ch of charts.slice(0, 2)) {
     try {
       const png = await chartPng(ch);
-      const fd = new FormData();
-      fd.append("chat_id", String(msg.chat.id));
-      fd.append("photo", new Blob([png], { type: "image/png" }), "grafik.png");
-      await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: fd });
+      let markup = null;
+      if (env.CHAT && env._origin) {
+        const cid = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+        await env.CHAT.put(`grafik:${cid}`, JSON.stringify(ch), { expirationTtl: 30 * 86400 });
+        markup = { inline_keyboard: [[{ text: "📈 Etkileşimli aç", web_app: { url: `${env._origin}/mini?c=${cid}` } }]] };
+      }
+      await tgPhoto(env, msg.chat.id, png, "", markup);
+      if (ch.tablo && ch.tablo.satirlar.length > 12) {
+        await tg(env, "sendMessage", { chat_id: msg.chat.id, parse_mode: "HTML", text: `<b>${escapeHtml(ch.title)}</b>\n<pre>${escapeHtml(tableText(ch.tablo))}</pre>${ch.tablo.not ? `\n<i>${escapeHtml(ch.tablo.not)}</i>` : ""}`.slice(0, 4000) });
+      }
     } catch (e) {
       console.log("grafik hatası", e && e.message);
     }
@@ -750,7 +845,7 @@ async function evdsAll(env, code, start, end, formul = "") {
 
 export async function buildPpk(env, now = new Date()) {
   const today = todayTR(now);
-  const past = PPK_DECISIONS.filter(([d]) => d <= today);
+  const past = (await ppkDecisions(env)).filter(([d]) => d <= today);
   const [sonTarih, faiz] = past[past.length - 1];
   const onceki = past.length > 1 ? past[past.length - 2][1] : null;
   const sonraki = CB_MEETINGS.filter((m) => m.banka === "TCMB" && new Date(m.zaman) > now).sort((a, b) => a.zaman.localeCompare(b.zaman))[0] || null;
@@ -771,7 +866,7 @@ export async function buildPpk(env, now = new Date()) {
   return {
     faiz, son_karar: sonTarih, degisim: onceki == null ? 0 : Math.round((faiz - onceki) * 100),
     sonraki: sonraki ? sonraki.zaman : null, beklenti, gelecek_yil_sonu_beklenti: yilSonu,
-    kararlar: PPK_DECISIONS.slice(-8).map(([t, v]) => ({ t, v })),
+    kararlar: past.slice(-8).map(([t, v]) => ({ t, v })),
     not: "Beklenti: TCMB Piyasa Katılımcıları Anketi, ilk toplantı için politika faizi beklentisi",
   };
 }
@@ -892,14 +987,15 @@ export async function checkAlarms(env, now = new Date()) {
       }))),
     });
     await saveAlarms(env, keep);
+    for (const { a, k } of fired) {
+      await logInbox(env, { tur: "alarm", cihaz: a.cihaz, baslik: `Alarm: ${a.ad}`, metin: `${fmtValue(def(a.id), a.esik)} ${a.yon === "yukari" ? "üstüne çıktı" : "altına indi"} · ${k.deger}`, tab: "ind" });
+    }
   }
   return { kontrol: list.length, tetiklenen: fired.length };
 }
 
 // ------------------------------------------------------------ sabah özeti (her iş günü 09:00)
 
-const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
-const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
 
 export async function morningBrief(env, now = new Date()) {
   const repo = env.GITHUB_REPO || "sidris/tuik-cep";
@@ -926,6 +1022,7 @@ export async function morningBrief(env, now = new Date()) {
   for (const id of ids) {
     await tg(env, "sendMessage", { chat_id: id, text: `☀️ Bugün açıklanacaklar\n${items.map((t) => `• ${t}`).join("\n")}` });
   }
+  await logInbox(env, { tur: "sabah", baslik: "Bugün açıklanacaklar", metin: body, tab: "calendar" });
   return { gonderildi: true, body };
 }
 
@@ -963,11 +1060,219 @@ async function handleAppChat(env, request) {
   }
 }
 
+
+// ------------------------------------------------------------ ortak: push, Telegram fotoğraf, bildirim kutusu
+
+const pushTokens = (env) => String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean);
+const tgIds = (env) => String(env.ALLOWED_TG_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
+
+async function pushAll(env, title, body, data = {}) {
+  const tokens = pushTokens(env);
+  if (!tokens.length) return;
+  await fetch("https://exp.host/--/api/v2/push/send", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(tokens.map((to) => ({ to, title, body, sound: "default", channelId: "tuik", data }))),
+  });
+}
+
+export async function tgPhoto(env, chatId, png, caption = "", replyMarkup = null) {
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  fd.append("photo", new Blob([png], { type: "image/png" }), "veri-merkezi.png");
+  if (caption) { fd.append("caption", caption.slice(0, 1000)); fd.append("parse_mode", "HTML"); }
+  if (replyMarkup) fd.append("reply_markup", JSON.stringify(replyMarkup));
+  const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: fd });
+  return r.json();
+}
+
+// Bildirim kutusu: sunucunun gönderdiği bildirimlerin kaydı (son 100). cihaz alanı olanlar yalnızca o cihaza görünür.
+const INBOX_KEY = "bildirimler-v1";
+export async function logInbox(env, entry) {
+  if (!env.CHAT) return;
+  const list = JSON.parse((await env.CHAT.get(INBOX_KEY)) || "[]");
+  list.unshift({ no: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, zaman: new Date().toISOString(), ...entry });
+  await env.CHAT.put(INBOX_KEY, JSON.stringify(list.slice(0, 100)));
+}
+
+async function handleInbox(env, request) {
+  const device = String(request.headers.get("x-device") || "").trim();
+  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  const list = env.CHAT ? JSON.parse((await env.CHAT.get(INBOX_KEY)) || "[]") : [];
+  return Response.json({ bildirimler: list.filter((b) => !b.cihaz || b.cihaz === device).map(({ cihaz, ...b }) => b) });
+}
+
+// ------------------------------------------------------------ Telegram Mini App (initData doğrulama)
+
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+async function hmac(key, msg) {
+  const k = await crypto.subtle.importKey("raw", typeof key === "string" ? new TextEncoder().encode(key) : key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
+}
+
+export async function verifyInitData(env, initData, now = Date.now()) {
+  if (!initData || !env.TELEGRAM_BOT_TOKEN) return null;
+  const p = new URLSearchParams(initData);
+  const hash = p.get("hash");
+  if (!hash) return null;
+  p.delete("hash");
+  const check = [...p.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("\n");
+  const secret = await hmac("WebAppData", env.TELEGRAM_BOT_TOKEN);
+  if (hex(await hmac(secret, check)) !== hash) return null;
+  const auth = Number(p.get("auth_date") || 0) * 1000;
+  if (!auth || now - auth > 7 * 86400000) return null;
+  let user;
+  try { user = JSON.parse(p.get("user") || "{}"); } catch { return null; }
+  if (!tgIds(env).includes(String(user.id))) return null;
+  return user;
+}
+
+async function handleMini(env, request, url) {
+  if (url.pathname === "/mini") return new Response(MINI_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  const user = await verifyInitData(env, request.headers.get("x-init-data") || "");
+  if (!user) return Response.json({ hata: "Yetkisiz. Bu sayfayı Telegram'daki botun içinden aç." }, { status: 403 });
+  if (url.pathname === "/mini/api/gostergeler") {
+    let body = env.CHAT ? await env.CHAT.get(IND_CACHE) : null;
+    if (!body) {
+      const data = await buildIndicators(env);
+      body = JSON.stringify(data);
+      if (env.CHAT && data.kartlar.length) await env.CHAT.put(IND_CACHE, body, { expirationTtl: 3 * 3600 });
+    }
+    return new Response(body, { headers: { "content-type": "application/json; charset=utf-8" } });
+  }
+  if (url.pathname === "/mini/api/grafik") {
+    const c = String(url.searchParams.get("c") || "").replace(/[^a-z0-9]/gi, "");
+    const v = c && env.CHAT ? await env.CHAT.get(`grafik:${c}`) : null;
+    if (!v) return Response.json({ hata: "Grafiğin süresi dolmuş; soruyu yeniden sorabilirsin." }, { status: 404 });
+    return new Response(v, { headers: { "content-type": "application/json; charset=utf-8" } });
+  }
+  return new Response("yok", { status: 404 });
+}
+
+// ------------------------------------------------------------ PPK kararını otomatik yakalama
+
+const PPK_KV = "ppk-kararlar-v1";
+export async function ppkDecisions(env) {
+  const extra = env.CHAT ? JSON.parse((await env.CHAT.get(PPK_KV)) || "[]") : [];
+  const map = new Map(PPK_DECISIONS.map(([d, v]) => [d, v]));
+  for (const [d, v] of extra) map.set(d, v);
+  return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+const decode = (s) => s.replace(/&rsquo;|&#8217;|&#39;|&apos;/g, "’").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"');
+
+// TCMB ana sayfasındaki karar metnini çözer: { gun, ay, faiz, onceki?, yon }
+export function parsePpkPage(html) {
+  const text = decode(String(html).replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+  const m = text.match(/politika faizi olan bir hafta vadeli repo ihale faiz oran[ıi]n[ıi]n (.{0,90}?)(sabit tutulmas|indirilmes|art[ıi]r[ıi]lmas|y[üu]kseltilmes)/i);
+  if (!m) return null;
+  const nums = [...m[1].matchAll(/y[üu]zde\s*(\d+(?:,\d+)?)/gi)].map((x) => Number(x[1].replace(",", ".")));
+  if (!nums.length) return null;
+  const d = text.match(/Faiz Oranlar[ıi]na İlişkin Basın Duyurusu\s+(\d{1,2})\s+(\d{1,2})/i);
+  const yon = /sabit/i.test(m[2]) ? "sabit" : /indir/i.test(m[2]) ? "indirim" : "artış";
+  return { faiz: nums[nums.length - 1], onceki: nums.length > 1 ? nums[0] : null, yon, gun: d ? Number(d[1]) : null, ay: d ? Number(d[2]) : null };
+}
+
+export function ppkText(p) {
+  const f = (v) => `%${String(v).replace(".", ",")}`;
+  if (p.yon === "sabit") return `TCMB politika faizini ${f(p.faiz)} düzeyinde sabit tuttu.`;
+  return `TCMB politika faizini ${p.onceki != null ? `${f(p.onceki)}'dan ` : ""}${f(p.faiz)}'a ${p.yon === "indirim" ? "indirdi" : "yükseltti"}.`;
+}
+
+export async function checkPpk(env, now = new Date(), { force = false, fetchHtml } = {}) {
+  const today = todayTR(now);
+  const meeting = CB_MEETINGS.find((m) => m.banka === "TCMB" && todayTR(new Date(m.zaman)) === today);
+  if (!meeting && !force) return { durum: "bugün PPK yok" };
+  if (meeting && now < new Date(new Date(meeting.zaman).getTime() + 3 * 60000) && !force) return { durum: "karar saati gelmedi" };
+  const flag = `ppk-bildirildi:${today}`;
+  if (env.CHAT && !force && (await env.CHAT.get(flag))) return { durum: "zaten bildirildi" };
+  const html = fetchHtml ? await fetchHtml() : await (await fetch("https://www.tcmb.gov.tr/", { headers: { "user-agent": "Mozilla/5.0 (VeriMerkezi bot)", "accept-language": "tr" } })).text();
+  const p = parsePpkPage(html);
+  if (!p) return { durum: "karar metni bulunamadı" };
+  const [, mm, dd] = today.split("-").map(Number);
+  if (!force && (p.gun !== dd || p.ay !== mm)) return { durum: "sayfa henüz güncellenmedi", sayfa: p };
+  if (force) return { durum: "deneme", sayfa: p, metin: ppkText(p) };
+  const extra = env.CHAT ? JSON.parse((await env.CHAT.get(PPK_KV)) || "[]") : [];
+  extra.push([today, p.faiz]);
+  if (env.CHAT) {
+    await env.CHAT.put(PPK_KV, JSON.stringify(extra.slice(-40)));
+    await env.CHAT.put(flag, "1", { expirationTtl: 3 * 86400 });
+    await env.CHAT.delete(IND_CACHE);
+  }
+  const metin = ppkText(p);
+  await pushAll(env, "PPK kararı", metin, { tab: "ind" });
+  for (const id of tgIds(env)) await tg(env, "sendMessage", { chat_id: id, text: `🏦 PPK kararı\n${metin}\n\nKaynak: TCMB` });
+  await logInbox(env, { tur: "ppk", baslik: "PPK kararı", metin, tab: "ind" });
+  return { durum: "bildirildi", metin };
+}
+
+// ------------------------------------------------------------ haftalık özet (cuma 18:00)
+
+const AY_UZUN = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const AY_KISA = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+export async function buildWeekly(env, now = new Date()) {
+  const today = todayTR(now);
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay() || 7; // 1=Pzt
+  const mon = addDays(today, 1 - dow), fri = addDays(mon, 4);
+  const nextMon = addDays(mon, 7), nextFri = addDays(mon, 11);
+  const [, m1, d1] = mon.split("-").map(Number), [y2, m2, d2] = fri.split("-").map(Number);
+  const aralik = m1 === m2 ? `${d1}–${d2} ${AY_UZUN[m2 - 1]} ${y2}` : `${d1} ${AY_UZUN[m1 - 1]} – ${d2} ${AY_UZUN[m2 - 1]} ${y2}`;
+
+  const ids = ["usd", "eur", "altin", "brent", "abd10", "rezerv"];
+  const { kartlar } = await buildIndicators(env, now, ids);
+  const gostergeler = ids.map((id) => kartlar.find((k) => k.id === id)).filter(Boolean).map((k) => {
+    const def = INDICATORS.find((d) => d.id === k.id);
+    const t = k.gecmis.t, v = k.gecmis.v;
+    const lastT = t[t.length - 1];
+    let ri = t.findIndex((x) => x >= addDays(lastT, -7));
+    if (ri < 0 || ri >= t.length - 1) ri = Math.max(0, t.length - 2);
+    const a = v[ri], b = v[v.length - 1];
+    const d = def.tip === "oran" ? Math.round((b - a) * 100) / 100 : ((b - a) / a) * 100;
+    const metin = def.tip === "oran" ? (d === 0 ? "değişmedi" : `${trNum(Math.abs(d))} puan`) : `%${trNum(Math.abs(d))}`;
+    return { ad: k.ad, deger: k.deger, degisim: metin, yon: Math.sign(Math.round(d * 100)) };
+  });
+
+  const repo = env.GITHUB_REPO || "sidris/tuik-cep";
+  const get = async (f) => { try { const r = await fetch(`https://raw.githubusercontent.com/${repo}/main/data/${f}?t=${Date.now()}`); return r.ok ? r.json() : []; } catch { return []; } };
+  const [feed, cal] = await Promise.all([get("feed.json"), get("calendar.json")]);
+  const aciklananlar = feed.filter((x) => x.date && x.date.slice(0, 10) >= mon && x.date.slice(0, 10) <= fri)
+    .map((x) => `${shortTitle(x.title)}${x.period ? ` (${x.period})` : ""}`).filter((v, i, a) => a.indexOf(v) === i);
+  const decisions = await ppkDecisions(env);
+  const kararlar = CB_MEETINGS.filter((m) => { const d = todayTR(new Date(m.zaman)); return d >= mon && d <= fri && new Date(m.zaman) <= now; }).map((m) => {
+    if (m.banka === "TCMB") { const dd = decisions.find(([d]) => d === todayTR(new Date(m.zaman))); return dd ? `TCMB PPK: politika faizi %${String(dd[1]).replace(".", ",")}` : "TCMB PPK toplantısı"; }
+    return `${m.ad} (${todayTR(new Date(m.zaman)).slice(8)} ${AY_KISA[Number(todayTR(new Date(m.zaman)).slice(5, 7)) - 1]})`;
+  });
+  const fmtD = (iso) => `${Number(iso.slice(8))} ${AY_KISA[Number(iso.slice(5, 7)) - 1]}`;
+  const gelecek = [
+    ...cal.filter((c) => c.date >= nextMon && c.date <= nextFri).map((c) => ({ d: c.date, s: `${fmtD(c.date)} · ${shortTitle(c.title)}`, major: /Tüketici Fiyat|Üretici Fiyat|Hasıla|İşgücü|Sanayi Üretim|Dış Ticaret/.test(c.title) })),
+    ...CB_MEETINGS.filter((m) => { const d = todayTR(new Date(m.zaman)); return d >= nextMon && d <= nextFri; })
+      .map((m) => { const d = todayTR(new Date(m.zaman)); const tt = new Date(new Date(m.zaman).getTime() + 3 * 3600000).toISOString().slice(11, 16); return { d, s: `${fmtD(d)} · ${m.ad} (${tt})`, major: true }; }),
+  ].sort((a, b) => (b.major - a.major) || a.d.localeCompare(b.d)).slice(0, 4).sort((a, b) => a.d.localeCompare(b.d)).map((x) => x.s);
+  return { aralik, gostergeler, aciklananlar, kararlar, gelecek, hafta: mon };
+}
+
+// Haftalık özetin görseli GitHub Actions'ta çizilip Telegram'a gönderilir (bot/haftalik.mjs).
+// Bu uç nokta veriyi verir; gonder=1 ile bildirimi ve bildirim kutusu kaydını da yapar.
+async function handleWeeklyData(env, request, url) {
+  const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN || "");
+  if (request.headers.get("x-kart") !== secret) return new Response("yetkisiz", { status: 403 });
+  const t = url.searchParams.get("t");
+  const w = await buildWeekly(env, t ? new Date(t) : new Date());
+  if (url.searchParams.get("gonder") === "1") {
+    await pushAll(env, "Haftalık özet hazır", `${w.aralik} · göstergeler, açıklanan veriler ve gelecek hafta`, { tab: "inbox" });
+    await logInbox(env, { tur: "haftalik", baslik: "Haftalık özet", metin: w.aralik, veri: w });
+  }
+  return Response.json(w);
+}
+
 // ------------------------------------------------------------ giriş noktası
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    env._origin = url.origin;
     const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN || "");
 
     if (url.pathname === "/telegram" && request.method === "POST") {
@@ -1000,6 +1305,11 @@ export default {
           out.faizler = g.faizler ? g.faizler.ulkeler.map((u) => `${u.ad}: %${u.son} (${u.tarih})`) : null;
           out.alarm = await checkAlarms(env);
           out.gosterge_bayt = JSON.stringify(g).length;
+          try { out.ppk_sayfa = await checkPpk(env, new Date(), { force: true }); } catch (e) { out.ppk_sayfa = { hata: String(e.message || e) }; }
+          try {
+            const w = await buildWeekly(env);
+            out.haftalik = { aralik: w.aralik, gosterge: w.gostergeler.length, aciklanan: w.aciklananlar.length, gelecek: w.gelecek };
+          } catch (e) { out.haftalik = { hata: String(e.message || e) }; }
         }
         out.gecmis_uzunlugu = hist.length;
         out.soru = q;
@@ -1023,17 +1333,24 @@ export default {
     if (url.pathname === "/chat" && request.method === "POST") return handleAppChat(env, request);
     if (url.pathname === "/gostergeler") return handleIndicators(env, request);
     if (url.pathname === "/alarmlar") return handleAlarms(env, request);
+    if (url.pathname === "/bildirimler") return handleInbox(env, request);
+    if (url.pathname === "/haftalik-veri") return handleWeeklyData(env, request, url);
+    if (url.pathname === "/mini" || url.pathname.startsWith("/mini/")) return handleMini(env, request, url);
 
     if (url.pathname === "/health") return new Response("ok");
     return new Response("Veri Merkezi bot", { status: 404 });
   },
 
-  // Saatlik: alarmları kontrol et; hafta içi 06:00 UTC (09:00 İstanbul) sabah özetini gönder
+  // Saat başı: alarmlar; hafta içi 06:00 UTC sabah özeti. (Haftalık özet GitHub Actions'tan tetiklenir.)
+  // 11:00–12:00 UTC arası her 10 dakikada (PPK günleri) karar kontrolü.
   async scheduled(event, env, ctx) {
     const t = new Date(event.scheduledTime || Date.now());
-    if (t.getUTCHours() === 6 && t.getUTCDay() >= 1 && t.getUTCDay() <= 5) {
-      ctx.waitUntil(morningBrief(env).then((r) => console.log("sabah özeti", JSON.stringify(r))).catch((e) => console.log("sabah özeti hatası", e && e.message)));
+    const h = t.getUTCHours(), dow = t.getUTCDay(), min = t.getUTCMinutes();
+    const run = (name, p) => ctx.waitUntil(p.then((r) => console.log(name, JSON.stringify(r))).catch((e) => console.log(name, "hatası", e && e.message)));
+    if (min === 0) {
+      if (h === 6 && dow >= 1 && dow <= 5) run("sabah özeti", morningBrief(env, t));
+      run("alarm", checkAlarms(env, t));
     }
-    ctx.waitUntil(checkAlarms(env, t).then((r) => console.log("alarm", JSON.stringify(r))).catch((e) => console.log("alarm hatası", e && e.message)));
+    if ((h === 11 || h === 12) && dow >= 1 && dow <= 5) run("ppk", checkPpk(env, t));
   },
 };

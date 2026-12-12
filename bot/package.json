@@ -2,5 +2,9 @@
   "name": "tuik-cep-bot",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node test/worker.test.mjs" }
+  "scripts": { "test": "node test/worker.test.mjs" },
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
+    "@expo-google-fonts/manrope": "0.4.3"
+  }
 }

@@ -11,9 +11,10 @@ GITHUB_REPO = "sidris/tuik-cep"
 binding = "CHAT"
 id = "__KV_ID__"
 
-# Saatlik: alarm kontrolü; hafta içi 06:00 UTC (09:00 İstanbul) sabah özeti
+# Saat başı: alarm, sabah özeti (06 UTC); PPK günleri 11 UTC'de 10 dakikada bir
 [triggers]
-crons = ["0 * * * *"]
+crons = ["0 * * * *", "10,20,30,40,50 11 * * 1-5"]
+
 
 [observability]
 enabled = true
