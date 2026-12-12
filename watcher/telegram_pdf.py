@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import html
 import io
+import json
 import os
 import re
 from pathlib import Path
@@ -239,6 +240,25 @@ def pdf_filename(item: dict) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", base).strip("_")[:90] + ".pdf"
 
 
+# ---------------------------------------------------------------- veri kartı (bot/cli.mjs ile PNG)
+
+def render_card(item: dict) -> bytes | None:
+    """Bülten için paylaşılabilir veri kartı. Node/çizici yoksa sessizce atlanır."""
+    if not (item.get("ai") or {}).get("rakamlar") and not item.get("beklenti"):
+        return None
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bot")
+    if not os.path.isdir(os.path.join(root, "node_modules", "@resvg")):
+        return None
+    try:
+        import subprocess
+        out = subprocess.run(["node", os.path.join(root, "cli.mjs"), "kart"], input=json.dumps(item, ensure_ascii=False).encode(),
+                             capture_output=True, timeout=60, check=True).stdout
+        return out if out[:4] == b"\x89PNG" else None
+    except Exception as ex:  # noqa: BLE001
+        _log("veri kartı çizilemedi:", ex)
+        return None
+
+
 # ---------------------------------------------------------------- gönder
 
 def send_item(item: dict, state: dict) -> bool:
@@ -254,6 +274,13 @@ def send_item(item: dict, state: dict) -> bool:
         pdf = build_pdf(item)
         _call("sendDocument", data={"chat_id": chat, "caption": f"{item['title']} — {item['period']} (PDF)"},
               files={"document": (pdf_filename(item), pdf, "application/pdf")})
+        card = render_card(item)
+        if card:
+            try:
+                _call("sendPhoto", data={"chat_id": chat, "caption": f"{item['title']} — veri kartı"},
+                      files={"photo": ("veri-karti.png", card, "image/png")})
+            except Exception as ex:  # noqa: BLE001
+                _log("veri kartı gönderilemedi:", ex)
         _log("gönderildi:", item["title"])
         return True
     except Exception as ex:  # noqa: BLE001
