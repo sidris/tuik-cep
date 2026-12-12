@@ -96,3 +96,41 @@ export const IconPlus = ({ size, color, stroke = 2 }: P) => (
     <Line x1="5" y1="12" x2="19" y2="12" />
   </Svg>
 );
+
+export const IconPulse = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Polyline points="3,12.5 7.5,12.5 10,6 14,18.5 16.5,12.5 21,12.5" />
+  </Svg>
+);
+
+export const IconShare = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16" />
+    <Polyline points="8.5,6.5 12,3 15.5,6.5" />
+    <Line x1="12" y1="3" x2="12" y2="14" />
+  </Svg>
+);
+
+export const IconChevronRight = ({ size, color, stroke = 2 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Polyline points="9,5 16,12 9,19" />
+  </Svg>
+);
+
+export const IconClock = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Circle cx="12" cy="12" r="8.5" />
+    <Polyline points="12,7.5 12,12 15,14" />
+  </Svg>
+);
+
+export const IconCalendarPlus = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+    <Line x1="3.5" y1="10" x2="20.5" y2="10" />
+    <Line x1="8" y1="3" x2="8" y2="7" />
+    <Line x1="16" y1="3" x2="16" y2="7" />
+    <Line x1="12" y1="12.5" x2="12" y2="18" />
+    <Line x1="9.25" y1="15.25" x2="14.75" y2="15.25" />
+  </Svg>
+);

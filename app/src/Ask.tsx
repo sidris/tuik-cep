@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { MiniChart, type ChartData } from './Chart';
+import { type ChartData } from './Chart';
+import { ShareableChart } from './ShareChart';
 import { F, type Colors } from './theme';
 import { IconArrowUp, IconBars, IconDoc, IconExchange, IconGauge, IconPlus, IconSpark } from './Icons';
 
@@ -31,7 +32,9 @@ const CARDS = [
 
 const newId = () => Math.random().toString(36).slice(2, 12);
 
-export function AskScreen({ c, token, tokenErr, name }: { c: Colors; token: string | null; tokenErr: string | null; name: string }) {
+export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }: {
+  c: Colors; token: string | null; tokenErr: string | null; name: string; pendingQ?: string | null; onPendingDone?: () => void;
+}) {
   const s = makeStyles(c);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [session, setSession] = useState<string>(newId());
@@ -69,6 +72,15 @@ export function AskScreen({ c, token, tokenErr, name }: { c: Colors; token: stri
     const hide = Keyboard.addListener('keyboardDidHide', () => setKbPad(0));
     return () => { show.remove(); hide.remove(); };
   }, []);
+
+  // Başka ekrandan gelen soru (ör. Göstergeler → "Asistan'a sor")
+  useEffect(() => {
+    if (pendingQ && token && !busy) {
+      onPendingDone?.();
+      send(pendingQ);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingQ, token]);
 
   const persist = (next: Msg[]) => {
     AsyncStorage.setItem(K_MSGS, JSON.stringify(next.slice(-40))).catch(() => {});
@@ -137,7 +149,7 @@ export function AskScreen({ c, token, tokenErr, name }: { c: Colors; token: stri
           <Text selectable style={[s.botText, item.error && { color: c.accent }]}>{item.text}</Text>
           {(item.charts ?? []).map((ch, i) => (
             <View key={i} style={s.chartBox}>
-              <MiniChart chart={ch} c={c} />
+              <ShareableChart chart={ch} c={c} />
             </View>
           ))}
           {item.warn && <Text style={s.warn}>Yanıttaki bazı rakamlar veriyle birebir eşleştirilemedi; kontrol etmeni öneririm.</Text>}
@@ -211,7 +223,7 @@ export function AskScreen({ c, token, tokenErr, name }: { c: Colors; token: stri
             style={s.input}
             value={input}
             onChangeText={setInput}
-            placeholder="TÜİK Cep'e sor"
+            placeholder="Veri Merkezi’ne sor"
             placeholderTextColor={c.faint}
             multiline
             maxLength={1000}
