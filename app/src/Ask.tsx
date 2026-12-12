@@ -14,8 +14,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
+import { ChartTable } from './ChartTable';
 import { F, type Colors } from './theme';
-import { IconArrowUp, IconBars, IconDoc, IconExchange, IconGauge, IconPlus, IconSpark } from './Icons';
+import { IconArrowUp, IconBars, IconDoc, IconExchange, IconGauge, IconMic, IconPlus, IconSpark } from './Icons';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
 type Msg = { id: string; role: 'user' | 'bot'; text: string; charts?: ChartData[]; warn?: boolean; error?: boolean };
 
@@ -72,6 +74,36 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
     const hide = Keyboard.addListener('keyboardDidHide', () => setKbPad(0));
     return () => { show.remove(); hide.remove(); };
   }, []);
+
+  // Sesle sorma (Türkçe). Ara sonuçlar kutuya yazılır, konuşma bitince soru gönderilir.
+  const [listening, setListening] = useState(false);
+  const [micErr, setMicErr] = useState<string | null>(null);
+  const finalText = useRef('');
+  useSpeechRecognitionEvent('start', () => { setListening(true); setMicErr(null); finalText.current = ''; });
+  useSpeechRecognitionEvent('end', () => {
+    setListening(false);
+    const t = finalText.current.trim();
+    if (t) { finalText.current = ''; send(t); }
+  });
+  useSpeechRecognitionEvent('result', (e) => {
+    const t = e.results?.[0]?.transcript ?? '';
+    setInput(t);
+    if (e.isFinal) finalText.current = t;
+  });
+  useSpeechRecognitionEvent('error', (e) => {
+    setListening(false);
+    if (e.error !== 'no-speech' && e.error !== 'aborted') setMicErr(e.error === 'not-allowed' ? 'Mikrofon izni verilmedi.' : 'Ses tanınamadı, tekrar dener misin?');
+  });
+  const toggleMic = async () => {
+    try {
+      if (listening) { ExpoSpeechRecognitionModule.stop(); return; }
+      const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!perm.granted) { setMicErr('Mikrofon izni verilmedi.'); return; }
+      ExpoSpeechRecognitionModule.start({ lang: 'tr-TR', interimResults: true, continuous: false, addsPunctuation: true });
+    } catch (e: any) {
+      setMicErr('Sesle sorma bu cihazda kullanılamıyor.');
+    }
+  };
 
   // Başka ekrandan gelen soru (ör. Göstergeler → "Asistan'a sor")
   useEffect(() => {
@@ -149,7 +181,8 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
           <Text selectable style={[s.botText, item.error && { color: c.accent }]}>{item.text}</Text>
           {(item.charts ?? []).map((ch, i) => (
             <View key={i} style={s.chartBox}>
-              <ShareableChart chart={ch} c={c} />
+              <ShareableChart chart={ch} c={c} defaultPeriod="T" />
+              {ch.tablo && ch.tablo.satirlar.length > 1 && <ChartTable t={ch.tablo} c={c} />}
             </View>
           ))}
           {item.warn && <Text style={s.warn}>Yanıttaki bazı rakamlar veriyle birebir eşleştirilemedi; kontrol etmeni öneririm.</Text>}
@@ -223,21 +256,34 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
             style={s.input}
             value={input}
             onChangeText={setInput}
-            placeholder="Veri Merkezi’ne sor"
-            placeholderTextColor={c.faint}
+            placeholder={listening ? 'Dinliyorum…' : 'Veri Merkezi’ne sor'}
+            placeholderTextColor={listening ? c.accent : c.faint}
             multiline
             maxLength={1000}
             editable={!busy}
           />
-          <Pressable
-            style={[s.sendBtn, (!input.trim() || busy) && { opacity: 0.35 }]}
-            disabled={!input.trim() || busy}
-            onPress={() => send(input)}
-            hitSlop={6}
-          >
-            <IconArrowUp size={20} color={c.onAccent} stroke={2.4} />
-          </Pressable>
+          {!input.trim() || listening ? (
+            <Pressable
+              style={[s.sendBtn, !listening && { backgroundColor: c.raised }, busy && { opacity: 0.35 }]}
+              disabled={busy}
+              onPress={toggleMic}
+              hitSlop={6}
+              accessibilityLabel="Sesle sor"
+            >
+              <IconMic size={20} color={listening ? c.onAccent : c.text} />
+            </Pressable>
+          ) : (
+            <Pressable
+              style={[s.sendBtn, busy && { opacity: 0.35 }]}
+              disabled={busy}
+              onPress={() => send(input)}
+              hitSlop={6}
+            >
+              <IconArrowUp size={20} color={c.onAccent} stroke={2.4} />
+            </Pressable>
+          )}
         </View>
+        {!!micErr && <Text style={{ color: c.accent, fontFamily: F.m, fontSize: 12, marginTop: 6, marginLeft: 8 }}>{micErr}</Text>}
       </View>
     </View>
   );

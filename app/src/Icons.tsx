@@ -162,3 +162,25 @@ export const IconGlobe = ({ size, color, stroke = 1.8 }: P) => (
     <Path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5s1.1-5.9 3.6-8.5z" />
   </Svg>
 );
+
+export const IconMic = ({ size, color, stroke = 1.9 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Rect x="9" y="3.5" width="6" height="11" rx="3" />
+    <Path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+    <Line x1="12" y1="18" x2="12" y2="20.5" />
+  </Svg>
+);
+
+export const IconGear = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Circle cx="12" cy="12" r="3" />
+    <Path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.5-2.4.9a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.4A7.5 7.5 0 0 0 7 6.4l-2.4-.9-2 3.5 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.5 2.4-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.4h4l.4-2.4a7.5 7.5 0 0 0 2.6-1.5l2.4.9 2-3.5z" />
+  </Svg>
+);
+
+export const IconArrowDown = ({ size, color, stroke = 2 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Line x1="12" y1="5" x2="12" y2="19" />
+    <Polyline points="6,13 12,19 18,13" />
+  </Svg>
+);

@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import Svg, { Polyline } from 'react-native-svg';
 import { fmtNum, type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
-import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconSpark } from './Icons';
+import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconSpark, IconStar } from './Icons';
 import { K_IND, trParts } from './cb';
 import { F, type Colors } from './theme';
 
@@ -110,7 +110,12 @@ export async function refreshWidget(data?: Data) {
   } catch {}
 }
 
-export function IndicatorsScreen({ c, token, onAsk }: { c: Colors; token: string | null; onAsk: (q: string) => void }) {
+export function IndicatorsScreen({
+  c, token, onAsk, favs = [], onToggleFav, onNames,
+}: {
+  c: Colors; token: string | null; onAsk: (q: string) => void;
+  favs?: string[]; onToggleFav?: (id: string) => void; onNames?: (m: Record<string, string>) => void;
+}) {
   const s = makeStyles(c);
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(false);
@@ -158,7 +163,13 @@ export function IndicatorsScreen({ c, token, onAsk }: { c: Colors; token: string
   }, []);
   useEffect(() => { if (token) load(); }, [token, load]);
 
-  const cards = (data?.kartlar ?? []).filter((k) => (k.grup ?? 'tr') === grup);
+  const cards = (data?.kartlar ?? []).filter((k) => (k.grup ?? 'tr') === grup)
+    .map((k, i) => ({ k, i, f: favs.indexOf(k.id) }))
+    .sort((a, b) => (a.f < 0 ? 1e3 + a.i : a.f) - (b.f < 0 ? 1e3 + b.i : b.f))
+    .map((x) => x.k);
+  useEffect(() => {
+    if (data?.kartlar && onNames) onNames(Object.fromEntries(data.kartlar.map((k) => [k.id, k.ad])));
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const upd = data?.guncelleme ? new Date(data.guncelleme) : null;
   const updText = upd ? `${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')} itibarıyla · ${grup === 'tr' ? 'TCMB EVDS' : 'FRED, BIS, Borsa İstanbul'}` : '';
 
@@ -323,6 +334,11 @@ export function IndicatorsScreen({ c, token, onAsk }: { c: Colors; token: string
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <Text style={[s.cardName, { flex: 1 }]} numberOfLines={1}>{k.ad}</Text>
                   {hasAlarm && <IconBell size={13} color={c.accent} />}
+                  {!cmpMode && (
+                    <Pressable onPress={() => onToggleFav?.(k.id)} hitSlop={10}>
+                      <IconStar size={15} color={favs.includes(k.id) ? c.accent : c.faint} filled={favs.includes(k.id)} />
+                    </Pressable>
+                  )}
                 </View>
                 <Text style={s.cardValue} numberOfLines={1} adjustsFontSizeToFit>{k.deger}</Text>
                 <Text style={[s.change, { color: k.degisim.yon > 0 ? c.accent : k.degisim.yon < 0 ? '#2F6FD0' : c.muted }]} numberOfLines={1}>
@@ -367,9 +383,12 @@ export function IndicatorsScreen({ c, token, onAsk }: { c: Colors; token: string
       <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)}>
         {open && (
           <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
-            <View style={s.modalBar}>
+            <View style={[s.modalBar, { justifyContent: 'space-between' }]}>
               <Pressable style={s.circleBtn} onPress={() => setOpen(null)} hitSlop={8}>
                 <IconChevronLeft size={22} color={c.text} />
+              </Pressable>
+              <Pressable style={s.circleBtn} onPress={() => onToggleFav?.(open.id)} hitSlop={8} accessibilityLabel="Favori">
+                <IconStar size={20} color={favs.includes(open.id) ? c.accent : c.text} filled={favs.includes(open.id)} />
               </Pressable>
             </View>
             <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">

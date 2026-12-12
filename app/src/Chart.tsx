@@ -13,7 +13,15 @@ export type ChartData = {
   /** '%', 'TL', '$', 'mlr $' … değer biçimi için */
   birim?: string;
   kaynak_adi?: string;
+  /** Sunucunun hazırladığı tablo (en yeni üstte) */
+  tablo?: { basliklar: string[]; satirlar: string[][]; not?: string } | null;
 };
+
+export function spanLabel(days: number) {
+  if (days >= 330) return `${Math.round(days / 365.25)}Y`;
+  if (days >= 150) return `${Math.round(days / 30.4)}A`;
+  return 'Tümü';
+}
 
 type Colors = { text: string; muted: string; line: string; accent: string; card: string; faint?: string; raised?: string; surface?: string };
 
@@ -101,7 +109,10 @@ export function MiniChart({
     const ps = PERIODS.filter((p) => p.days < spanDays * 0.9 || p.key === 'T');
     // aylık serilerde 1A anlamsız
     const monthly = dates.every((d) => d.endsWith('-01'));
-    return ps.filter((p) => !(monthly && p.days < 100)).filter((p, i, arr) => arr.length > 1 || p.key !== 'T');
+    const out = ps.filter((p) => !(monthly && p.days < 100));
+    // "Tümü" düğmesi istenen aralığın adını taşır (ör. 2Y)
+    const full = spanLabel(spanDays);
+    return out.map((p) => (p.key === 'T' && !out.some((q) => q.key !== 'T' && q.label === full) ? { ...p, label: full } : p));
   }, [dates, spanDays]);
   const [period, setPeriod] = useState<string>(defaultPeriod ?? 'T');
   useEffect(() => {
@@ -295,7 +306,7 @@ export function MiniChart({
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
         <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>{labels[0]}</Text>
         <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m, fontVariant: ['tabular-nums'] }}>
-          {all.length ? `en düşük ${fmtNum(Math.min(...all), chart.birim)} · en yüksek ${fmtNum(Math.max(...all), chart.birim)}` : ''}
+          {all.length && w >= 330 ? `en düşük ${fmtNum(Math.min(...all), chart.birim)} · en yüksek ${fmtNum(Math.max(...all), chart.birim)}` : ''}
         </Text>
         <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>{labels[n - 1]}</Text>
       </View>

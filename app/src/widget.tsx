@@ -2,18 +2,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { FlexWidget, SvgWidget, TextWidget, requestWidgetUpdate, type WidgetTaskHandlerProps } from 'react-native-android-widget';
-import { K_TOKEN } from './cb';
+import { DEFAULT_WIDGET, K_IND_FAV, K_TOKEN } from './cb';
 
 export const WIDGET_NAME = 'VeriWidget';
 const K_WIDGET = 'widget-cache-v1';
 const ACCENT = '#D50032';
 const BLUE = '#2F6FD0';
-const IDS = ['usd', 'eur', 'tufe'];
 
 type WCard = { id: string; ad: string; deger: string; degisim: { metin: string; yon: number }; kisa?: number[]; grafik?: { series: { data: (number | null)[] }[] } };
 type WData = { guncelleme: string; ppk?: { faiz: number; sonraki: string | null } | null; kartlar: WCard[] };
 
-const SHORT: Record<string, string> = { usd: 'Dolar/TL', eur: 'Euro/TL', tufe: 'Yıllık TÜFE', altin: 'Altın (ons)' };
+const SHORT: Record<string, string> = { usd: 'Dolar/TL', eur: 'Euro/TL', tufe: 'Yıllık TÜFE', altin: 'Altın (ons)', ufe: 'Yıllık Yİ-ÜFE', rezerv: 'TCMB rezervi', beklenti: 'TÜFE beklentisi' };
 
 function spark(data: number[], color: string, w = 64, h = 22) {
   if (data.length < 2) return null;
@@ -38,9 +37,9 @@ function Row({ k, dark }: { k: WCard; dark: boolean }) {
   );
 }
 
-export function VeriWidget({ data, dark = false, note }: { data: WData | null; dark?: boolean; note?: string }) {
+export function VeriWidget({ data, dark = false, note, ids = DEFAULT_WIDGET }: { data: WData | null; dark?: boolean; note?: string; ids?: string[] }) {
   const bg = dark ? '#0E0F11' : '#FFFFFF';
-  const cards = data ? IDS.map((id) => data.kartlar.find((k) => k.id === id)).filter((k): k is WCard => !!k) : [];
+  const cards = data ? ids.map((id) => data.kartlar.find((k) => k.id === id)).filter((k): k is WCard => !!k) : [];
   const t = data ? new Date(data.guncelleme) : null;
   const hhmm = t ? `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` : '';
   return (
@@ -74,10 +73,15 @@ async function cached(): Promise<WData | null> {
   try { const v = await AsyncStorage.getItem(K_WIDGET); return v ? JSON.parse(v) : null; } catch { return null; }
 }
 
-const render = (data: WData | null, note?: string) => ({ light: <VeriWidget data={data} note={note} />, dark: <VeriWidget data={data} dark note={note} /> });
+let widgetIds: string[] = DEFAULT_WIDGET;
+async function loadIds() {
+  try { const v = await AsyncStorage.getItem(K_IND_FAV); const f = v ? JSON.parse(v) : []; widgetIds = (f.length ? f : DEFAULT_WIDGET).slice(0, 3); } catch {}
+}
+const render = (data: WData | null, note?: string) => ({ light: <VeriWidget data={data} note={note} ids={widgetIds} />, dark: <VeriWidget data={data} dark note={note} ids={widgetIds} /> });
 
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   if (props.widgetAction === 'WIDGET_DELETED') return;
+  await loadIds();
   const old = await cached();
   props.renderWidget(render(old));
   try {
@@ -95,5 +99,6 @@ export async function updateWidgetFromData(full?: { guncelleme: string; ppk?: an
     data = { guncelleme: full.guncelleme, ppk: full.ppk ? { faiz: full.ppk.faiz, sonraki: full.ppk.sonraki } : null, kartlar: full.kartlar.map(({ gecmis, ...k }) => k) };
     await AsyncStorage.setItem(K_WIDGET, JSON.stringify(data)).catch(() => {});
   } else data = await cached();
+  await loadIds();
   await requestWidgetUpdate({ widgetName: WIDGET_NAME, renderWidget: () => render(data) });
 }

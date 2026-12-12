@@ -28,3 +28,6 @@ export function trParts(iso: string) {
   const p = (n: number) => String(n).padStart(2, '0');
   return { date: `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`, time: `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}` };
 }
+export const K_IND_FAV = 'indicator-favs-v1';
+export const K_INBOX_SEEN = 'inbox-seen-v1';
+export const DEFAULT_WIDGET = ['usd', 'eur', 'tufe'];

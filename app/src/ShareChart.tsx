@@ -7,7 +7,7 @@ import { IconShare } from './Icons';
 import { F, type Colors } from './theme';
 
 // Grafiği (başlık ve kaynak satırıyla birlikte) resim olarak paylaşılabilir hale getirir.
-export function ShareableChart({ chart, c, source, bg }: { chart: ChartData; c: Colors; source?: string; bg?: string }) {
+export function ShareableChart({ chart, c, source, bg, defaultPeriod }: { chart: ChartData; c: Colors; source?: string; bg?: string; defaultPeriod?: string }) {
   const ref = useRef<View>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export function ShareableChart({ chart, c, source, bg }: { chart: ChartData; c: 
   return (
     <View>
       <View ref={ref} collapsable={false} style={{ backgroundColor: bg ?? c.raised, padding: 4 }}>
-        <MiniChart chart={chart} c={c} />
+        <MiniChart chart={chart} c={c} defaultPeriod={defaultPeriod} />
         <Text style={[styles.src, { color: c.faint }]}>Veri Merkezi · {source ?? 'Kaynak: TCMB EVDS'}</Text>
       </View>
       <Pressable onPress={share} disabled={busy} hitSlop={8} style={({ pressed }) => [styles.btn, { backgroundColor: c.surface }, pressed && { opacity: 0.7 }]}>
