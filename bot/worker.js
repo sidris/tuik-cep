@@ -1,0 +1,436 @@
+// TÜİK Cep — soru-cevap botu (Cloudflare Worker)
+// Telegram'dan (ve ileride uygulamadan) gelen soruları Gemini + EVDS + TÜİK özet arşivi ile yanıtlar.
+//
+// Ortam (wrangler secret / vars):
+//   GEMINI_API_KEY, TELEGRAM_BOT_TOKEN, EVDS_API_KEY   (secret)
+//   ALLOWED_TG_IDS   virgülle ayrılmış Telegram kullanıcı kimlikleri (var)
+//   GEMINI_MODEL     (var, isteğe bağlı)
+//   GITHUB_REPO      sidris/tuik-cep (var)
+//   CHAT             KV namespace (sohbet geçmişi)
+
+const EVDS = "https://evds2.tcmb.gov.tr/service/evds/";
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent";
+const MAX_ROUNDS = 5;
+const HISTORY_TURNS = 6;
+
+// ------------------------------------------------------------ seri kataloğu (EVDS'de doğrulandı)
+export const CATALOG = [
+  ["TP.TUKFIY2025.GENEL", "TÜFE genel endeks (2025=100), aylık. Yıllık enflasyon için formula=3, aylık değişim için formula=1"],
+  ["TP.TUFE1YI.T1", "Yİ-ÜFE genel endeks (2003=100), aylık. Yıllık için formula=3, aylık için formula=1"],
+  ["TP.BISPOLFAIZ.TUR", "TCMB politika faizi (%), aylık, BIS kaynağı; ay sonu değeri, birkaç ay gecikmeli olabilir"],
+  ["TP.DK.USD.A.YTL", "ABD doları döviz alış kuru (TCMB), günlük"],
+  ["TP.DK.EUR.A.YTL", "Euro döviz alış kuru (TCMB), günlük"],
+  ["TP.AB.TOPLAM", "TCMB brüt rezervleri toplam (milyon ABD doları), haftalık (Cuma)"],
+  ["TP.AB.C1", "TCMB altın rezervi (milyon ABD doları), haftalık"],
+  ["TP.AB.C2", "TCMB döviz rezervi (milyon ABD doları), haftalık"],
+  ["TP.ODANA6.Q01", "Cari işlemler hesabı (milyon ABD doları), aylık; 12 aylık toplam için formula=8"],
+  ["TP.GSYIH50.HY.B1GQ", "GSYH zincirlenmiş hacim endeksi (harcama yöntemi), çeyreklik. Yıllık büyüme için formula=3 (TÜİK'in açıkladığı oranla ondalıkta farklılaşabilir)"],
+  ["TP.MEA.TOPLAM.TIG08", "İşsizlik oranı (%, mevsimsellikten arındırılmış), aylık"],
+  ["TP.MEA.TOPLAM.TIG06", "İşgücüne katılma oranı (%, MA), aylık"],
+  ["TP.MEA.TOPLAM.TIG07", "İstihdam oranı (%, MA), aylık"],
+  ["TP.TSANAYTKVM2021.BCD", "Sanayi üretim endeksi, toplam sanayi, takvim etkisinden arındırılmış (2021=100), aylık. Yıllık için formula=3"],
+  ["TP.KKO.MA", "İmalat sanayi kapasite kullanım oranı (%, MA), aylık"],
+  ["TP.PKAUO.S01.D.U", "Piyasa Katılımcıları Anketi: cari yıl sonu yıllık TÜFE beklentisi (%)"],
+  ["TP.PKAUO.S01.E.U", "Piyasa Katılımcıları Anketi: 12 ay sonrası yıllık TÜFE beklentisi (%)"],
+  ["TP.PKAUO.S01.I.U", "Piyasa Katılımcıları Anketi: gelecek yıl sonu yıllık TÜFE beklentisi (%)"],
+  ["TP.PKAUO.S01.A.U", "Piyasa Katılımcıları Anketi: cari ayın aylık TÜFE beklentisi (%)"],
+  ["TP.PKAUO.S04.H.U", "Piyasa Katılımcıları Anketi: cari yıl sonu politika faizi beklentisi (%)"],
+  ["TP.PKAUO.S04.D.U", "Piyasa Katılımcıları Anketi: 12 ay sonrası politika faizi beklentisi (%)"],
+  ["TP.PKAUO.S05.B.U", "Piyasa Katılımcıları Anketi: cari yıl sonu USD/TL beklentisi"],
+];
+
+export const CATEGORIES = "10 Beklenti ve eğilim anketleri; 15 Büyüme, istihdam, kamu maliyesi; 20 Fiyat endeksleri; " +
+  "25 Döviz kurları ve kıymetli madenler; 30 Merkez Bankası bilanço ve piyasa verileri; 35 Ödeme sistemleri; " +
+  "40 Ödemeler dengesi ve dış istatistikler; 45 Parasal ve finansal istatistikler; 50 Reel sektör; 55 Uluslararası (IMF, BIS, OECD)";
+
+// ------------------------------------------------------------ yardımcılar
+
+const trLower = (s) => String(s || "").replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase();
+
+export function todayTR(now = new Date()) {
+  const d = new Date(now.getTime() + 3 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+export function toEvdsDate(s) {
+  // YYYY-MM-DD | DD-MM-YYYY | YYYY-MM -> DD-MM-YYYY
+  s = String(s || "").trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  m = s.match(/^(\d{4})-(\d{2})$/);
+  if (m) return `01-${m[2]}-${m[1]}`;
+  m = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (m) return s;
+  throw new Error(`Tarih biçimi anlaşılamadı: ${s}`);
+}
+
+async function evdsFetch(env, path) {
+  const r = await fetch(EVDS + path, { headers: { key: env.EVDS_API_KEY, Accept: "application/json" } });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`EVDS HTTP ${r.status}: ${text.slice(0, 200)}`);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`EVDS yanıtı okunamadı: ${text.slice(0, 200)}`);
+  }
+}
+
+export function parseSeriesItems(json, maxRows = 120) {
+  const items = (json && json.items) || [];
+  const rows = [];
+  let col = null;
+  for (const it of items) {
+    if (!col) col = Object.keys(it).find((k) => !["Tarih", "UNIXTIME", "YEARWEEK"].includes(k));
+    const v = it[col];
+    if (v === null || v === undefined || v === "") continue;
+    const num = Number(v);
+    rows.push([it.Tarih, Number.isFinite(num) ? Math.round(num * 10000) / 10000 : v]);
+  }
+  const trimmed = rows.length > maxRows ? rows.slice(-maxRows) : rows;
+  return { column: col, rows: trimmed, total: rows.length, truncated: rows.length > maxRows };
+}
+
+// ------------------------------------------------------------ araçlar
+
+export const TOOL_DECLS = [
+  {
+    name: "evds_seri_verisi",
+    description: "EVDS'den bir serinin verisini getirir. Önce katalogdaki kodları kullan; katalogda yoksa evds_veri_gruplari/evds_seri_listesi ile bul.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        seri_kodu: { type: "STRING", description: "Ör. TP.TUKFIY2025.GENEL" },
+        baslangic: { type: "STRING", description: "YYYY-MM-DD" },
+        bitis: { type: "STRING", description: "YYYY-MM-DD" },
+        formul: { type: "STRING", description: "Boş=düzey, 1=yüzde değişim (önceki döneme göre), 3=yıllık yüzde değişim, 8=hareketli toplam" },
+        frekans: { type: "STRING", description: "Boş=orijinal, 5=aylık, 6=3 aylık, 8=yıllık" },
+      },
+      required: ["seri_kodu", "baslangic", "bitis"],
+    },
+  },
+  {
+    name: "evds_veri_gruplari",
+    description: "Bir EVDS kategorisindeki veri gruplarını anahtar kelimeyle arar. Kategoriler: " + CATEGORIES,
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        kategori_id: { type: "INTEGER" },
+        anahtar_kelimeler: { type: "STRING", description: "Virgülle ayrılmış genel terimler (ör. 'kredi,mevduat')" },
+      },
+      required: ["kategori_id"],
+    },
+  },
+  {
+    name: "evds_seri_listesi",
+    description: "Bir veri grubundaki serileri listeler (kod, ad, frekans, tarih aralığı).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        veri_grubu_kodu: { type: "STRING", description: "Ör. bie_tukfiy2025" },
+        anahtar_kelimeler: { type: "STRING" },
+      },
+      required: ["veri_grubu_kodu"],
+    },
+  },
+  {
+    name: "tuik_bultenleri",
+    description: "TÜİK Cep arşivindeki son TÜİK bülten özetlerini (başlık, dönem, tarih, özet, temel rakamlar) getirir. Bülten içeriği, manşet rakamı veya 'bugün ne açıklandı' soruları için kullan.",
+    parameters: {
+      type: "OBJECT",
+      properties: { arama: { type: "STRING", description: "Başlıkta aranacak kelime (ör. 'işgücü'); boşsa en son bültenler" } },
+    },
+  },
+];
+
+const matchesAny = (text, kw) => {
+  const words = String(kw || "").split(",").map((w) => trLower(w.trim())).filter(Boolean);
+  if (!words.length) return true;
+  const t = trLower(text);
+  return words.some((w) => t.includes(w));
+};
+
+export async function runTool(env, name, args) {
+  if (name === "evds_seri_verisi") {
+    const code = String(args.seri_kodu || "").trim();
+    if (!/^[A-Za-z0-9_.-]{3,80}$/.test(code)) throw new Error("Geçersiz seri kodu");
+    let path = `series=${code}&startDate=${toEvdsDate(args.baslangic)}&endDate=${toEvdsDate(args.bitis)}&type=json`;
+    if (args.formul && /^\d$/.test(String(args.formul))) path += `&formulas=${args.formul}`;
+    if (args.frekans && /^\d$/.test(String(args.frekans))) path += `&frequency=${args.frekans}`;
+    const res = parseSeriesItems(await evdsFetch(env, path));
+    return { seri_kodu: code, formul: args.formul || "duzey", ...res };
+  }
+  if (name === "evds_veri_gruplari") {
+    const j = await evdsFetch(env, `datagroups/mode=2&code=${Number(args.kategori_id)}&type=json`);
+    const list = (Array.isArray(j) ? j : j.items || [])
+      .filter((g) => matchesAny(`${g.DATAGROUP_NAME} ${g.DATAGROUP_NAME_ENG || ""}`, args.anahtar_kelimeler))
+      .slice(0, 25)
+      .map((g) => ({ kod: g.DATAGROUP_CODE, ad: g.DATAGROUP_NAME, frekans: g.FREQUENCY_STR, bitis: g.END_DATE }));
+    return { veri_gruplari: list };
+  }
+  if (name === "evds_seri_listesi") {
+    const code = String(args.veri_grubu_kodu || "").trim();
+    if (!/^[A-Za-z0-9_.-]{2,64}$/.test(code)) throw new Error("Geçersiz veri grubu kodu");
+    const j = await evdsFetch(env, `serieList/type=json&code=${code}`);
+    const list = (Array.isArray(j) ? j : j.items || [])
+      .filter((s) => matchesAny(s.SERIE_NAME, args.anahtar_kelimeler))
+      .slice(0, 30)
+      .map((s) => ({ kod: s.SERIE_CODE, ad: s.SERIE_NAME, frekans: s.FREQUENCY_STR, baslangic: s.START_DATE, bitis: s.END_DATE }));
+    return { seriler: list };
+  }
+  if (name === "tuik_bultenleri") {
+    const repo = env.GITHUB_REPO || "sidris/tuik-cep";
+    const r = await fetch(`https://raw.githubusercontent.com/${repo}/main/data/feed.json?t=${Date.now()}`);
+    if (!r.ok) throw new Error(`feed alınamadı: HTTP ${r.status}`);
+    const feed = await r.json();
+    const q = trLower(args.arama || "");
+    const hits = (q ? feed.filter((x) => trLower(`${x.title} ${x.period}`).includes(q)) : feed).slice(0, q ? 3 : 6);
+    return {
+      bultenler: hits.map((x) => ({
+        baslik: x.title, donem: x.period, tarih: x.date, url: x.url,
+        manset: x.headline || (x.ai && x.ai.baslik) || "",
+        ozet: x.ai ? x.ai.ozet : "", one_cikanlar: x.ai ? x.ai.one_cikanlar : [],
+        rakamlar: x.ai ? x.ai.rakamlar : [], sonraki_yayim: x.next_release,
+      })),
+    };
+  }
+  throw new Error(`Bilinmeyen araç: ${name}`);
+}
+
+// ------------------------------------------------------------ Gemini döngüsü
+
+export function systemPrompt(today) {
+  const cat = CATALOG.map(([c, d]) => `- ${c}: ${d}`).join("\n");
+  return `Sen "TÜİK Cep" asistanısın: Türkiye ekonomisi verilerini TCMB EVDS'den ve TÜİK bülten özetlerinden çekip kısa, net Türkçe yanıtlar verirsin.
+Bugün: ${today} (İstanbul).
+
+KURALLAR
+- Her rakam bir araç çıktısından gelmeli. Kendi bilginden rakam yazma; veri bulamazsan açıkça söyle.
+- Yanıtın sonunda kaynağı belirt: EVDS seri kodu ve son veri tarihi, ya da TÜİK bülteni.
+- Formülle hesaplanan değerleri (ör. yıllık değişim) "EVDS üzerinden hesaplanan" diye belirt; resmî açıklanan oranla ondalıkta fark olabilir.
+- Para politikası, faiz kararı tahmini, piyasa yönü, yatırım tavsiyesi veya kurum görüşü gibi yorum YAPMA. Yalnızca veriyi ve verideki değişimi anlat.
+  Piyasa Katılımcıları Anketi beklentileri birer veridir; "anket katılımcılarının beklentisi" diye aktarabilirsin.
+- Rakamları Türkçe biçimde yaz (ör. %29,73; 50,98 TL). Yuvarlarken en fazla 2 ondalık kullan.
+- Kısa yaz: önce doğrudan cevap (1-3 cümle), gerekirse en fazla 6 satırlık bir liste. Telegram'da okunacak; tablo, başlık veya markdown kullanma.
+- Kullanıcı tarih vermezse: günlük seriler son 1 ay, aylık son 12 ay, çeyreklik son 2 yıl.
+
+KATALOG (doğrulanmış EVDS seri kodları; önce bunları kullan)
+${cat}
+
+Katalogda olmayan bir veri için evds_veri_gruplari → evds_seri_listesi → evds_seri_verisi sırasını izle.
+Ekonomi verisi dışındaki sorulara kısaca bu botun yalnızca ekonomik veri için olduğunu söyle.`;
+}
+
+async function gemini(env, contents, today) {
+  const models = [env.GEMINI_MODEL || "gemini-3.8-flash", env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite"];
+  const body = {
+    systemInstruction: { parts: [{ text: systemPrompt(today) }] },
+    contents,
+    tools: [{ functionDeclarations: TOOL_DECLS }],
+    generationConfig: { temperature: 0.1 },
+  };
+  let lastErr;
+  for (const m of models) {
+    try {
+      const r = await fetch(GEMINI.replace("{m}", m), {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(`Gemini ${m} HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const j = await r.json();
+      const content = j.candidates && j.candidates[0] && j.candidates[0].content;
+      if (!content || !content.parts) throw new Error(`Gemini ${m} boş yanıt`);
+      return { content, model: m };
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
+}
+
+const NUM_RE = /[-−]?\d+(?:[.,]\d+)*/g;
+
+export function verifyNumbers(answer, toolOutputs) {
+  // Yanıttaki sayıları araç çıktılarıyla (yuvarlamaya izin vererek) karşılaştırır.
+  const src = [];
+  const walk = (v) => {
+    if (typeof v === "number") src.push(v);
+    else if (typeof v === "string") for (const t of v.match(NUM_RE) || []) src.push(Number(t.replace(/\./g, "").replace(",", ".")), Number(t.replace(",", ".")));
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(toolOutputs);
+  const bad = [];
+  for (const tok of answer.match(NUM_RE) || []) {
+    const clean = tok.replace("−", "-");
+    // Türkçe biçim: 1.234,56 -> 1234.56 ; 50,98 -> 50.98
+    const n = clean.includes(",") ? Number(clean.replace(/\./g, "").replace(",", ".")) : Number(clean.replace(/\.(?=\d{3}\b)/g, ""));
+    if (!Number.isFinite(n)) continue;
+    const dec = (clean.split(",")[1] || "").length;
+    if (!clean.includes(",") && Number.isInteger(n) && ((n >= 1900 && n <= 2100) || Math.abs(n) <= 31)) continue; // yıl, gün, küçük sayılar
+    const tol = 0.5 * Math.pow(10, -dec) + 1e-9;
+    const ok = src.some((s) => Number.isFinite(s) && (Math.abs(s - n) <= tol || Math.abs(Math.abs(s) - Math.abs(n)) <= tol));
+    if (!ok) bad.push(tok);
+  }
+  return bad;
+}
+
+export async function answerQuestion(env, history, question, now = new Date()) {
+  const today = todayTR(now);
+  const contents = [...history, { role: "user", parts: [{ text: question }] }];
+  const outputs = [];
+  let model = "";
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const res = await gemini(env, contents, today);
+    model = res.model;
+    contents.push({ role: "model", parts: res.content.parts });
+    const calls = res.content.parts.filter((p) => p.functionCall);
+    if (!calls.length) {
+      const text = res.content.parts.map((p) => p.text || "").join("").trim();
+      const bad = verifyNumbers(text, outputs);
+      return { text: text || "Bir yanıt üretemedim, soruyu farklı sorar mısın?", unverified: bad, model, contents };
+    }
+    const responses = [];
+    for (const p of calls) {
+      let out;
+      try {
+        out = await runTool(env, p.functionCall.name, p.functionCall.args || {});
+      } catch (e) {
+        out = { hata: String(e.message || e) };
+      }
+      outputs.push(out);
+      responses.push({ functionResponse: { name: p.functionCall.name, response: { sonuc: out } } });
+    }
+    contents.push({ role: "user", parts: responses });
+  }
+  return { text: "Bu soru için veriyi toparlayamadım; daha dar bir soru dener misin?", unverified: [], model, contents };
+}
+
+// ------------------------------------------------------------ sohbet geçmişi (KV)
+
+function compactHistory(contents) {
+  // Yalnızca kullanıcı soruları ve son model yanıtları; araç çağrıları saklanmaz.
+  const out = [];
+  for (const c of contents) {
+    const text = (c.parts || []).map((p) => p.text || "").join("").trim();
+    if (text && (c.role === "user" || c.role === "model")) out.push({ role: c.role, parts: [{ text: text.slice(0, 1500) }] });
+  }
+  return out.slice(-HISTORY_TURNS * 2);
+}
+
+async function loadHistory(env, key) {
+  if (!env.CHAT) return [];
+  try {
+    return JSON.parse((await env.CHAT.get(key)) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+async function saveHistory(env, key, contents) {
+  if (env.CHAT) await env.CHAT.put(key, JSON.stringify(compactHistory(contents)), { expirationTtl: 6 * 3600 });
+}
+
+// ------------------------------------------------------------ Telegram
+
+async function tg(env, method, payload) {
+  const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return r.json();
+}
+
+export async function webhookSecret(token) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tuik-cep-webhook:" + token));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
+}
+
+const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+async function handleTelegram(env, update) {
+  const msg = update.message;
+  if (!msg || !msg.text || msg.chat.type !== "private") return; // kanal gönderileri vb. yok sayılır
+  const uid = String(msg.from.id);
+  const allowed = String(env.ALLOWED_TG_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!allowed.includes(uid)) {
+    await tg(env, "sendMessage", {
+      chat_id: msg.chat.id,
+      text: `Bu bot özel kullanımdadır. Erişim için bot sahibine şu kimliği iletin: ${uid}`,
+    });
+    return;
+  }
+  const text = msg.text.trim();
+  const key = `tg:${uid}`;
+  if (text === "/start" || text === "/yardim") {
+    await tg(env, "sendMessage", {
+      chat_id: msg.chat.id,
+      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n\n/yeni ile sohbeti sıfırlayabilirsin.",
+    });
+    return;
+  }
+  if (text === "/yeni") {
+    if (env.CHAT) await env.CHAT.delete(key);
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, text: "Yeni sohbet başladı." });
+    return;
+  }
+  await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
+  let reply;
+  try {
+    const history = await loadHistory(env, key);
+    const res = await answerQuestion(env, history, text.slice(0, 1000));
+    await saveHistory(env, key, res.contents);
+    reply = escapeHtml(res.text);
+    if (res.unverified.length) reply += "\n\n⚠ <i>Yanıttaki bazı rakamlar veriyle birebir eşleştirilemedi; kontrol etmeni öneririm.</i>";
+  } catch (e) {
+    console.log("hata", e && e.stack);
+    reply = "Şu an yanıt veremiyorum (veri kaynağına ulaşılamadı). Birazdan tekrar dener misin?";
+  }
+  await tg(env, "sendMessage", {
+    chat_id: msg.chat.id, text: reply.slice(0, 4000), parse_mode: "HTML",
+    reply_to_message_id: msg.message_id, link_preview_options: { is_disabled: true },
+  });
+}
+
+// ------------------------------------------------------------ giriş noktası
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN || "");
+
+    if (url.pathname === "/telegram" && request.method === "POST") {
+      if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== secret) return new Response("forbidden", { status: 403 });
+      const update = await request.json();
+      ctx.waitUntil(handleTelegram(env, update).catch((e) => console.log("telegram hata", e && e.stack)));
+      return new Response("ok");
+    }
+
+    // Kurulum sonrası kontrol: EVDS bağlantısı + örnek soru (yalnızca gizli anahtarla)
+    if (url.pathname === "/selftest" && request.headers.get("x-selftest") === secret) {
+      const out = {};
+      try {
+        const end = todayTR();
+        const start = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10);
+        out.evds = await runTool(env, "evds_seri_verisi", { seri_kodu: "TP.DK.USD.A.YTL", baslangic: start, bitis: end });
+      } catch (e) {
+        out.evds_hata = String(e.message || e);
+      }
+      try {
+        const q = url.searchParams.get("q") || "Son 6 ayda yıllık TÜFE nasıl seyretti?";
+        const res = await answerQuestion(env, [], q);
+        out.soru = q;
+        out.yanit = res.text;
+        out.dogrulanamayan = res.unverified;
+        out.model = res.model;
+      } catch (e) {
+        out.soru_hata = String(e.message || e);
+      }
+      return Response.json(out);
+    }
+
+    if (url.pathname === "/health") return new Response("ok");
+    return new Response("TÜİK Cep bot", { status: 404 });
+  },
+};
