@@ -8,7 +8,9 @@
 //   GITHUB_REPO      sidris/tuik-cep (var)
 //   CHAT             KV namespace (sohbet geçmişi)
 
-const EVDS = "https://evds2.tcmb.gov.tr/service/evds/";
+// EVDS 2025'te evds3'e taşındı; eski adres yedek olarak denenir. Çalışan adres hatırlanır.
+const EVDS_BASES = ["https://evds3.tcmb.gov.tr/igmevdsms-dis/", "https://evds2.tcmb.gov.tr/service/evds/"];
+let evdsBase = null;
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent";
 const MAX_ROUNDS = 5;
 const HISTORY_TURNS = 6;
@@ -65,15 +67,37 @@ export function toEvdsDate(s) {
 }
 
 async function evdsFetch(env, path) {
-  const r = await fetch(EVDS + path, { headers: { key: env.EVDS_API_KEY, Accept: "application/json" } });
-  const text = await r.text();
-  if (!r.ok) throw new Error(`EVDS HTTP ${r.status}: ${text.slice(0, 200)}`);
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`EVDS yanıtı okunamadı: ${text.slice(0, 200)}`);
+  const bases = env.EVDS_BASE ? [env.EVDS_BASE] : evdsBase ? [evdsBase, ...EVDS_BASES.filter((b) => b !== evdsBase)] : EVDS_BASES;
+  const notes = [];
+  for (const base of bases) {
+    let r, text;
+    try {
+      r = await fetch(base + path, { headers: { key: env.EVDS_API_KEY, Accept: "application/json" } });
+      text = await r.text();
+    } catch (e) {
+      notes.push(`${base}: ${e.message}`);
+      continue;
+    }
+    if (text.trim().startsWith("<")) {
+      notes.push(`${base}: HTTP ${r.status} HTML`);
+      continue;
+    }
+    if (!r.ok) {
+      notes.push(`${base}: HTTP ${r.status} ${text.slice(0, 160)}`);
+      continue;
+    }
+    try {
+      const j = JSON.parse(text);
+      evdsBase = base;
+      return j;
+    } catch {
+      notes.push(`${base}: JSON değil`);
+    }
   }
+  throw new Error(`EVDS'ye ulaşılamadı (${notes.join(" | ")})`);
 }
+
+export const _evdsBase = () => evdsBase;
 
 export function parseSeriesItems(json, maxRows = 120) {
   const items = (json && json.items) || [];
@@ -414,6 +438,7 @@ export default {
         const end = todayTR();
         const start = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10);
         out.evds = await runTool(env, "evds_seri_verisi", { seri_kodu: "TP.DK.USD.A.YTL", baslangic: start, bitis: end });
+        out.evds_adres = evdsBase;
       } catch (e) {
         out.evds_hata = String(e.message || e);
       }
