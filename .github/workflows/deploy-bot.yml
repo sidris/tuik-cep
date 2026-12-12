@@ -1,0 +1,86 @@
+name: Botu kur
+
+on:
+  workflow_dispatch:
+    inputs:
+      soru:
+        description: "Kurulum sonrası test sorusu"
+        default: "Son 6 ayda yıllık TÜFE nasıl seyretti?"
+
+concurrency:
+  group: deploy-bot
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: bot
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Kontroller
+        run: |
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID TELEGRAM_BOT_TOKEN; do
+            test -n "${!v}" || { echo "::error::$v secret eksik"; exit 1; }
+          done
+          test -n "${{ secrets.EVDS_API_KEY }}" || { echo "::error::EVDS_API_KEY secret eksik"; exit 1; }
+          test -n "${{ secrets.GEMINI_API_KEY }}" || { echo "::error::GEMINI_API_KEY secret eksik"; exit 1; }
+      - name: Testler
+        run: node test/worker.test.mjs
+      - run: npm i -g wrangler@4 --no-audit --no-fund
+      - name: KV alanı (sohbet geçmişi)
+        run: |
+          ID=$(wrangler kv namespace list | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=JSON.parse(s);const n=a.find(x=>x.title==='tuik-cep-chat');console.log(n?n.id:'')})")
+          if [ -z "$ID" ]; then
+            wrangler kv namespace create tuik-cep-chat > kv.txt 2>&1 || cat kv.txt
+            ID=$(wrangler kv namespace list | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=JSON.parse(s);const n=a.find(x=>x.title==='tuik-cep-chat');console.log(n?n.id:'')})")
+          fi
+          test -n "$ID" || { echo "::error::KV alanı oluşturulamadı"; exit 1; }
+          sed -i "s/__KV_ID__/$ID/" wrangler.toml
+          echo "KV: $ID"
+      - name: Yayınla
+        run: |
+          wrangler deploy --var "ALLOWED_TG_IDS:${{ vars.TG_ALLOWED_IDS }}" --var "GEMINI_MODEL:${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}" 2>&1 | tee deploy.txt
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.txt | head -1)
+          test -n "$URL" || { echo "::error::Worker adresi bulunamadı. Cloudflare panelinde Workers & Pages'e bir kez girip workers.dev alt alan adını seçmen gerekebilir."; exit 1; }
+          echo "URL=$URL" >> $GITHUB_ENV
+      - name: Gizli anahtarlar
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
+        run: |
+          printf '%s' "$GEMINI_API_KEY" | wrangler secret put GEMINI_API_KEY
+          printf '%s' "$EVDS_API_KEY" | wrangler secret put EVDS_API_KEY
+          printf '%s' "$TELEGRAM_BOT_TOKEN" | wrangler secret put TELEGRAM_BOT_TOKEN
+      - name: Telegram webhook
+        run: |
+          SECRET=$(printf '%s' "tuik-cep-webhook:$TELEGRAM_BOT_TOKEN" | sha256sum | cut -c1-48)
+          curl -sS "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+            --data-urlencode "url=$URL/telegram" \
+            --data-urlencode "secret_token=$SECRET" \
+            --data-urlencode 'allowed_updates=["message"]' | tee hook.json
+          grep -q '"ok":true' hook.json
+      - name: Kurulum testi
+        run: |
+          sleep 5
+          SECRET=$(printf '%s' "tuik-cep-webhook:$TELEGRAM_BOT_TOKEN" | sha256sum | cut -c1-48)
+          Q="${{ github.event.inputs.soru || 'Son 6 ayda yıllık TÜFE nasıl seyretti?' }}"
+          curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "q=$Q" --max-time 90 | tee selftest.json
+          echo
+          node -e "const j=require('./selftest.json'); if(j.evds_hata){console.log('::error::EVDS: '+j.evds_hata);process.exit(1)} if(j.soru_hata){console.log('::error::Soru: '+j.soru_hata);process.exit(1)}"
+          {
+            echo "### Bot kuruldu: $URL"
+            echo ""
+            echo "**Test sorusu:** $Q"
+            echo ""
+            node -e "const j=require('./selftest.json');console.log(j.yanit||'')"
+          } >> $GITHUB_STEP_SUMMARY
