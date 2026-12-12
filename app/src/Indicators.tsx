@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import Svg, { Polyline } from 'react-native-svg';
 import { fmtNum, type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
-import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconSpark, IconStar } from './Icons';
+import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconPlus, IconSpark, IconStar } from './Icons';
 import { K_IND, trParts } from './cb';
 import { F, type Colors } from './theme';
 
@@ -25,13 +25,17 @@ export type Card = {
   frekans?: 'a' | 'g';
   gecmis?: Hist;
   grafik: ChartData;
+  ozel?: boolean;
 };
 type Ppk = {
   faiz: number; son_karar: string; degisim: number; sonraki: string | null;
   beklenti: { deger: number; anket: string } | null; gelecek_yil_sonu_beklenti: number | null;
   kararlar: { t: string; v: number }[]; not: string;
 };
-type Peer = { kod: string; ad: string; son: number; tarih: string; gecmis: Hist };
+type Peer = { kod: string; ad: string; son: number; tarih: string; gecmis: Hist; guncel?: boolean; not?: string };
+type Kaynak = 'evds' | 'fred';
+type Donusum = 'duzey' | 'aylik' | 'yillik';
+type Preview = { def: { ad: string; grup: 'tr' | 'dunya'; birim: string; frekans: string; not: string }; kart: { ad: string; deger: string; tarih: string; degisim: { metin: string; yon: number }; kaynakAd: string } | null };
 type Peers = { baslik: string; kaynak: string; ulkeler: Peer[] };
 type Alarm = { no: string; id: string; ad: string; esik: number; yon: 'yukari' | 'asagi'; kuruldu: string };
 type Data = { guncelleme: string; kartlar: Card[]; ppk?: Ppk | null; faizler?: Peers | null };
@@ -131,6 +135,15 @@ export function IndicatorsScreen({
   const [alarmInput, setAlarmInput] = useState('');
   const [alarmBusy, setAlarmBusy] = useState(false);
   const [alarmErr, setAlarmErr] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [fKaynak, setFKaynak] = useState<Kaynak>('evds');
+  const [fKod, setFKod] = useState('');
+  const [fDon, setFDon] = useState<Donusum>('duzey');
+  const [fAd, setFAd] = useState('');
+  const [fBirim, setFBirim] = useState('');
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [addBusy, setAddBusy] = useState(false);
+  const [addErr, setAddErr] = useState<string | null>(null);
   const now = new Date();
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
@@ -199,6 +212,37 @@ export function IndicatorsScreen({
   };
   const delAlarm = async (no: string) => {
     try { const j = await api(`/alarmlar?no=${encodeURIComponent(no)}`, { method: 'DELETE' }); setAlarms(j.alarmlar || []); } catch {}
+  };
+
+  const openAdd = () => {
+    setFKaynak(grup === 'dunya' ? 'fred' : 'evds'); setFKod(''); setFDon('duzey'); setFAd(''); setFBirim('');
+    setPreview(null); setAddErr(null); setAddOpen(true);
+  };
+  const formBody = (onizleme: boolean) => JSON.stringify({ kaynak: fKaynak, kod: fKod.trim(), donusum: fDon, ad: fAd.trim(), birim: fBirim.trim(), grup, onizleme });
+  const doPreview = async () => {
+    if (!fKod.trim()) { setAddErr('Seri kodunu yaz'); return; }
+    Keyboard.dismiss(); setAddBusy(true); setAddErr(null); setPreview(null);
+    try { setPreview(await api('/ozel-gosterge', { method: 'POST', body: formBody(true) })); }
+    catch (e: any) { setAddErr(e?.message ?? String(e)); }
+    finally { setAddBusy(false); }
+  };
+  const doAdd = async () => {
+    setAddBusy(true); setAddErr(null);
+    try {
+      const j = await api('/ozel-gosterge', { method: 'POST', body: formBody(false) });
+      setAddOpen(false);
+      if (j.eklendi?.grup) setGrup(j.eklendi.grup);
+      await load();
+    } catch (e: any) { setAddErr(e?.message ?? String(e)); }
+    finally { setAddBusy(false); }
+  };
+  const removeCustom = async (k: Card) => {
+    try {
+      await api(`/ozel-gosterge?id=${encodeURIComponent(k.id)}`, { method: 'DELETE' });
+      if (favs.includes(k.id)) onToggleFav?.(k.id);
+      setOpen(null);
+      await load();
+    } catch (e: any) { setAlarmErr(e?.message ?? String(e)); }
   };
 
   const ppk = data?.ppk;
@@ -313,7 +357,10 @@ export function IndicatorsScreen({
               const mx = Math.max(...sorted.map((u) => u.son), 1);
               return sorted.map((u) => (
                 <View key={u.kod} style={s.peerRow}>
-                  <Text style={[s.peerName, u.kod === 'TUR' && { color: c.text, fontFamily: F.b }]} numberOfLines={1}>{u.ad}</Text>
+                  <View style={{ width: 92 }}>
+                    <Text style={[s.peerName, u.kod === 'TUR' && { color: c.text, fontFamily: F.b }]} numberOfLines={1}>{u.ad}</Text>
+                    <Text style={s.peerDate} numberOfLines={1}>{u.tarih}</Text>
+                  </View>
                   <View style={s.peerTrack}>
                     <View style={[s.peerBar, { width: `${Math.max(3, (u.son / mx) * 100)}%`, backgroundColor: u.kod === 'TUR' ? c.accent : c.faint }]} />
                   </View>
@@ -321,7 +368,7 @@ export function IndicatorsScreen({
                 </View>
               ));
             })()}
-            <Text style={s.peersFoot}>Son veri: {peers.ulkeler[0]?.tarih} · dokun: 5 yıllık seyir</Text>
+            <Text style={s.peersFoot}>Dokun: 5 yıllık seyir</Text>
           </Pressable>
         )}
 
@@ -351,6 +398,13 @@ export function IndicatorsScreen({
               </Pressable>
             );
           })}
+          {!!data && !cmpMode && (
+            <Pressable style={({ pressed }) => [s.card, s.addCard, pressed && { opacity: 0.7 }]} onPress={openAdd}>
+              <View style={s.addCircle}><IconPlus size={22} color={c.accent} /></View>
+              <Text style={s.addTitle}>Gösterge ekle</Text>
+              <Text style={s.addSub}>EVDS veya FRED seri koduyla</Text>
+            </Pressable>
+          )}
         </View>
         {grup === 'dunya' && data && !cards.length && !loading && (
           <Text style={s.note}>Dünya verileri için sunucuda FRED anahtarı gerekiyor; eklendiyse aşağı çekip yenile.</Text>
@@ -425,7 +479,13 @@ export function IndicatorsScreen({
               ))}
 
               {!!open.not && <Text style={[s.note, { marginTop: 18 }]}>{open.not}</Text>}
-              <Text style={s.note}>Seri kodu: {open.kod} · {open.kaynak ?? 'TCMB EVDS'}</Text>
+              <Text style={s.note}>Seri kodu: {open.kod} · {open.kaynak ?? 'TCMB EVDS'}{open.ozel ? ' · senin eklediğin gösterge' : ''}</Text>
+              {open.ozel && (
+                <Pressable style={({ pressed }) => [s.removeBtn, pressed && { opacity: 0.7 }]} onPress={() => removeCustom(open)}>
+                  <IconClose size={16} color={c.accent} />
+                  <Text style={s.removeText}>Göstergeyi kaldır</Text>
+                </Pressable>
+              )}
               <Pressable
                 style={({ pressed }) => [s.askBtn, pressed && { opacity: 0.8 }]}
                 onPress={() => { const q = `${open.ad} son 1 yılda nasıl seyretti?`; setOpen(null); onAsk(q); }}
@@ -436,6 +496,90 @@ export function IndicatorsScreen({
             </ScrollView>
           </View>
         )}
+      </Modal>
+
+      {/* Gösterge ekle */}
+      <Modal visible={addOpen} animationType="slide" onRequestClose={() => setAddOpen(false)}>
+        <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+          <View style={s.modalBar}>
+            <Pressable style={s.circleBtn} onPress={() => setAddOpen(false)} hitSlop={8}>
+              <IconChevronLeft size={22} color={c.text} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+            <Text style={s.mName}>Gösterge ekle</Text>
+            <Text style={s.mTitle}>{grup === 'tr' ? 'Türkiye' : 'Dünya'} listesine eklenir. Yalnızca bu telefonda görünür.</Text>
+
+            <Text style={s.section}>Kaynak</Text>
+            <View style={s.seg}>
+              {([['evds', 'TCMB EVDS'], ['fred', 'FRED']] as const).map(([k, l]) => (
+                <Pressable key={k} onPress={() => { setFKaynak(k); setPreview(null); }} style={[s.segItem, fKaynak === k && s.segOn]}>
+                  <Text style={[s.segText, fKaynak === k && s.segTextOn]}>{l}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Text style={s.section}>Seri kodu</Text>
+            <TextInput
+              value={fKod}
+              onChangeText={(t) => { setFKod(t); setPreview(null); }}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              placeholder={fKaynak === 'evds' ? 'ör. TP.DK.GBP.A.YTL' : 'ör. PAYEMS'}
+              placeholderTextColor={c.faint}
+              style={s.alarmInput}
+              onSubmitEditing={doPreview}
+            />
+            <Text style={s.note}>
+              {fKaynak === 'evds'
+                ? 'evds3.tcmb.gov.tr’de seriyi açınca “Seri kodu” yazar (TP. ile başlar). TÜİK’in açık bir veri servisi yok; TÜFE, ÜFE, sanayi üretimi, işgücü gibi TÜİK verileri EVDS’de de yayımlanır, onları buradan ekleyebilirsin. Kodu bilmiyorsan Asistan’a “… için EVDS kodu ne?” diye sor.'
+                : 'fred.stlouisfed.org’da seri sayfasının adresindeki son parça koddur (ör. …/series/UNRATE → UNRATE).'}
+            </Text>
+
+            <Text style={s.section}>Gösterim</Text>
+            <View style={s.seg}>
+              {([['duzey', 'Düzey'], ['aylik', 'Dönemlik %'], ['yillik', 'Yıllık %']] as const).map(([k, l]) => (
+                <Pressable key={k} onPress={() => { setFDon(k); setPreview(null); }} style={[s.segItem, fDon === k && s.segOn]}>
+                  <Text style={[s.segText, fDon === k && s.segTextOn]}>{l}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={s.note}>Dönemlik %: bir önceki aya/çeyreğe göre değişim (ör. aylık enflasyon). Yıllık %: geçen yılın aynı dönemine göre.</Text>
+
+            <Text style={s.section}>Ad ve birim (isteğe bağlı)</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput value={fAd} onChangeText={setFAd} placeholder="Kartta görünecek ad" placeholderTextColor={c.faint} style={[s.alarmInput, { flex: 2 }]} maxLength={60} />
+              {fDon === 'duzey' && <TextInput value={fBirim} onChangeText={setFBirim} placeholder="Birim (TL, $, %)" placeholderTextColor={c.faint} style={[s.alarmInput, { flex: 1 }]} maxLength={8} />}
+            </View>
+
+            {addErr && <Text style={[s.err, { marginTop: 12 }]}>{addErr}</Text>}
+
+            {preview?.kart && (
+              <View style={[s.card, s.previewCard]}>
+                <Text style={s.cardName} numberOfLines={1}>{fAd.trim() || preview.kart.ad}</Text>
+                <Text style={s.cardValue}>{preview.kart.deger}</Text>
+                <Text style={[s.change, { color: preview.kart.degisim.yon > 0 ? c.accent : preview.kart.degisim.yon < 0 ? '#2F6FD0' : c.muted }]}>
+                  {preview.kart.degisim.yon > 0 ? '▲' : preview.kart.degisim.yon < 0 ? '▼' : '•'} {preview.kart.degisim.metin}
+                </Text>
+                <Text style={s.cardDate}>{preview.kart.tarih}{preview.def.not ? ` · ${preview.def.not}` : ''}</Text>
+              </View>
+            )}
+
+            <Pressable
+              style={({ pressed }) => [s.askBtn, (addBusy || !fKod.trim()) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}
+              disabled={addBusy || !fKod.trim()}
+              onPress={preview ? doAdd : doPreview}
+            >
+              {addBusy ? <ActivityIndicator color={c.onAccent} /> : (
+                <>
+                  <IconPlus size={18} color={c.onAccent} />
+                  <Text style={s.askText}>{preview ? 'Göstergelere ekle' : 'Kodu dene'}</Text>
+                </>
+              )}
+            </Pressable>
+            <Text style={s.hint}>Önce kod denenir ve son değer gösterilir; doğruysa ekleyebilirsin. En fazla 20 gösterge.</Text>
+          </ScrollView>
+        </View>
       </Modal>
 
       {/* Karşılaştırma */}
@@ -483,7 +627,7 @@ export function IndicatorsScreen({
                 <ShareableChart chart={peersChart} c={c} source={`Kaynak: ${peers?.kaynak ?? 'BIS'}`} />
               </View>
             )}
-            <Text style={s.note}>BIS verisi ay sonu değeridir ve birkaç ay gecikmeli gelebilir; Türkiye’nin güncel kararı Türkiye sekmesindeki PPK kartındadır.</Text>
+            <Text style={s.note}>Türkiye’nin değeri son PPK kararından, ABD’ninki Fed hedef aralığının üst sınırından, Euro Bölgesi’ninki ECB mevduat faizinden (FRED, günlük) gelir. Diğer ülkeler BIS’in ay sonu verisidir ve birkaç ay gecikmeli olabilir; her ülkenin altında son veri tarihi yazar.</Text>
           </ScrollView>
         </View>
       </Modal>
@@ -552,5 +696,13 @@ const makeStyles = (c: Colors) =>
     panel: { backgroundColor: c.raised, borderRadius: 22, padding: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
     askBtn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent, borderRadius: 999, paddingVertical: 15, marginTop: 24 },
     askText: { color: c.onAccent, fontFamily: F.b, fontSize: 16 },
+    addCard: { borderStyle: 'dashed', borderColor: c.line, backgroundColor: 'transparent', alignItems: 'flex-start', justifyContent: 'center', minHeight: 150 },
+    addCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
+    addTitle: { color: c.text, fontFamily: F.b, fontSize: 15, marginTop: 12 },
+    addSub: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 2 },
+    previewCard: { width: '100%', marginTop: 16, borderColor: c.accent },
+    removeBtn: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 999, paddingVertical: 12, marginTop: 16, borderWidth: 1.5, borderColor: c.accent },
+    removeText: { color: c.accent, fontFamily: F.b, fontSize: 14 },
+    peerDate: { color: c.faint, fontFamily: F.m, fontSize: 10 },
   });
 
