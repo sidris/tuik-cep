@@ -34,6 +34,12 @@ jobs:
           done
           test -n "${{ secrets.EVDS_API_KEY }}" || { echo "::error::EVDS_API_KEY secret eksik"; exit 1; }
           test -n "${{ secrets.GEMINI_API_KEY }}" || { echo "::error::GEMINI_API_KEY secret eksik"; exit 1; }
+      - name: Anahtarları temizle
+        run: |
+          # Secret'lara yapıştırırken gelen boşluk/satır sonlarını temizle
+          T=$(printf '%s' "$TELEGRAM_BOT_TOKEN" | tr -d '[:space:]')
+          echo "::add-mask::$T"
+          echo "TG=$T" >> $GITHUB_ENV
       - name: Testler
         run: node test/worker.test.mjs
       - run: npm i -g wrangler@4 --no-audit --no-fund
@@ -58,13 +64,13 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
         run: |
-          printf '%s' "$GEMINI_API_KEY" | wrangler secret put GEMINI_API_KEY
-          printf '%s' "$EVDS_API_KEY" | wrangler secret put EVDS_API_KEY
-          printf '%s' "$TELEGRAM_BOT_TOKEN" | wrangler secret put TELEGRAM_BOT_TOKEN
+          printf '%s' "$GEMINI_API_KEY" | tr -d '[:space:]' | wrangler secret put GEMINI_API_KEY
+          printf '%s' "$EVDS_API_KEY" | tr -d '[:space:]' | wrangler secret put EVDS_API_KEY
+          printf '%s' "$TG" | wrangler secret put TELEGRAM_BOT_TOKEN
       - name: Telegram webhook
         run: |
-          SECRET=$(printf '%s' "tuik-cep-webhook:$TELEGRAM_BOT_TOKEN" | sha256sum | cut -c1-48)
-          curl -sS "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+          SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
+          curl -sS "https://api.telegram.org/bot$TG/setWebhook" \
             --data-urlencode "url=$URL/telegram" \
             --data-urlencode "secret_token=$SECRET" \
             --data-urlencode 'allowed_updates=["message"]' | tee hook.json
@@ -72,7 +78,7 @@ jobs:
       - name: Kurulum testi
         run: |
           sleep 5
-          SECRET=$(printf '%s' "tuik-cep-webhook:$TELEGRAM_BOT_TOKEN" | sha256sum | cut -c1-48)
+          SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
           Q="${{ github.event.inputs.soru || 'Son 6 ayda yıllık TÜFE nasıl seyretti?' }}"
           curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "q=$Q" --max-time 90 | tee selftest.json
           echo
