@@ -2,7 +2,7 @@
   "expo": {
     "name": "Veri Merkezi",
     "slug": "tuik-cep",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -22,7 +22,7 @@
         "POST_NOTIFICATIONS"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 7
+      "versionCode": 8
     },
     "plugins": [
       [
@@ -37,7 +37,27 @@
         "./plugins/withAndroidLabel",
         "Veri Merkezi"
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "VeriWidget",
+              "label": "Veri Merkezi",
+              "description": "Dolar, euro, enflasyon ve politika faizi",
+              "minWidth": "250dp",
+              "minHeight": "180dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "maxResizeWidth": "500dp",
+              "maxResizeHeight": "300dp",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ]
     ],
     "extra": {
       "githubRepo": "sidris/tuik-cep",

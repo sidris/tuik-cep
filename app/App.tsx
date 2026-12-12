@@ -34,6 +34,7 @@ import { MiniChart, type ChartData } from './src/Chart';
 import { AskScreen } from './src/Ask';
 import { IndicatorsScreen } from './src/Indicators';
 import { CalendarScreen } from './src/Calendar';
+import { K_TOKEN } from './src/cb';
 import { ACCENT, F, darkColors, lightColors, type Colors } from './src/theme';
 import { IconCalendar, IconChevronLeft, IconDoc, IconPulse, IconSearch, IconSliders, IconSpark, IconStar } from './src/Icons';
 
@@ -172,6 +173,7 @@ export default function App() {
   const [savedNote, setSavedNote] = useState(false);
   const [pendingQ, setPendingQ] = useState<string | null>(null);
   const askAbout = useCallback((q: string) => { setPendingQ(q); setTab('ask'); }, []);
+  const saveToken = useCallback((t: string) => { setToken(t); AsyncStorage.setItem(K_TOKEN, t).catch(() => {}); }, []);
 
   const toggleFav = useCallback((id: number) => {
     setFavs((prev) => {
@@ -241,7 +243,7 @@ export default function App() {
         openById(p.id, p.url);
       }
     })();
-    registerForPush().then(setToken).catch((e) => setTokenErr(e?.message ?? String(e)));
+    registerForPush().then(saveToken).catch((e) => setTokenErr(e?.message ?? String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -521,7 +523,7 @@ export default function App() {
               <Text style={s.primaryBtnText}>{copied ? 'Kopyalandı ✓' : 'Token’ı kopyala'}</Text>
             </Pressable>
           ) : (
-            <Pressable style={[s.secondaryBtn, { backgroundColor: c.raised }]} onPress={() => { setTokenErr(null); registerForPush().then(setToken).catch((e) => setTokenErr(e?.message ?? String(e))); }}>
+            <Pressable style={[s.secondaryBtn, { backgroundColor: c.raised }]} onPress={() => { setTokenErr(null); registerForPush().then(saveToken).catch((e) => setTokenErr(e?.message ?? String(e))); }}>
               <Text style={s.secondaryBtnText}>Tekrar dene</Text>
             </Pressable>
           )}
