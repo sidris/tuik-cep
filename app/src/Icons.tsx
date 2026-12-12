@@ -134,3 +134,31 @@ export const IconCalendarPlus = ({ size, color, stroke = 1.8 }: P) => (
     <Line x1="9.25" y1="15.25" x2="14.75" y2="15.25" />
   </Svg>
 );
+
+export const IconBell = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z" />
+    <Path d="M10 20.5a2 2 0 0 0 4 0" />
+  </Svg>
+);
+
+export const IconClose = ({ size, color, stroke = 2 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round">
+    <Line x1="6.5" y1="6.5" x2="17.5" y2="17.5" />
+    <Line x1="17.5" y1="6.5" x2="6.5" y2="17.5" />
+  </Svg>
+);
+
+export const IconCompare = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Polyline points="3.5,16 8.5,10.5 12.5,13.5 20.5,6" />
+    <Polyline points="3.5,19.5 9,17 13,18.5 20.5,13" strokeDasharray="2.5,2.5" />
+  </Svg>
+);
+
+export const IconGlobe = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Circle cx="12" cy="12" r="8.5" />
+    <Path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5s1.1-5.9 3.6-8.5z" />
+  </Svg>
+);
