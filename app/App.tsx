@@ -32,8 +32,10 @@ import {
 import { sharePdf } from './src/pdf';
 import { MiniChart, type ChartData } from './src/Chart';
 import { AskScreen } from './src/Ask';
+import { IndicatorsScreen } from './src/Indicators';
+import { CalendarScreen } from './src/Calendar';
 import { ACCENT, F, darkColors, lightColors, type Colors } from './src/theme';
-import { IconCalendar, IconChevronLeft, IconDoc, IconSearch, IconSliders, IconSpark, IconStar } from './src/Icons';
+import { IconCalendar, IconChevronLeft, IconDoc, IconPulse, IconSearch, IconSliders, IconSpark, IconStar } from './src/Icons';
 
 // ---------------------------------------------------------------- tipler
 
@@ -60,7 +62,7 @@ type Item = {
   charts?: ChartData[];
 };
 type CalEntry = { title: string; date: string; source_id?: number | null };
-type Tab = 'ask' | 'feed' | 'calendar' | 'settings';
+type Tab = 'ask' | 'ind' | 'feed' | 'calendar' | 'settings';
 
 const DEFAULT_REPO: string = Constants.expoConfig?.extra?.githubRepo ?? '';
 const APP_VERSION: string = Constants.expoConfig?.version ?? '';
@@ -168,6 +170,8 @@ export default function App() {
   const [calendar, setCalendar] = useState<CalEntry[]>([]);
   const [name, setName] = useState('Sefa');
   const [savedNote, setSavedNote] = useState(false);
+  const [pendingQ, setPendingQ] = useState<string | null>(null);
+  const askAbout = useCallback((q: string) => { setPendingQ(q); setTab('ask'); }, []);
 
   const toggleFav = useCallback((id: number) => {
     setFavs((prev) => {
@@ -245,8 +249,9 @@ export default function App() {
   const lastResponse = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!lastResponse || lastResponse.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const data = lastResponse.notification.request.content.data as { id?: number; url?: string };
+    const data = lastResponse.notification.request.content.data as { id?: number; url?: string; tab?: Tab };
     if (data?.id) openById(Number(data.id), data.url);
+    else if (data?.tab) { setSelected(null); setTab(data.tab); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastResponse]);
 
@@ -407,7 +412,9 @@ export default function App() {
   let body: ReactNode = null;
 
   if (tab === 'ask') {
-    body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} />;
+    body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} pendingQ={pendingQ} onPendingDone={() => setPendingQ(null)} />;
+  } else if (tab === 'ind') {
+    body = <IndicatorsScreen c={c} token={token} onAsk={askAbout} />;
   } else if (tab === 'feed') {
     body = (
       <FlatList
@@ -476,40 +483,19 @@ export default function App() {
     );
   } else if (tab === 'calendar') {
     body = (
-      <FlatList
-        data={calendar}
-        keyExtractor={(x) => `${x.date}-${x.title}`}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} colors={[c.accent]} tintColor={c.accent} />}
-        ListHeaderComponent={pageHeader('Takvim', 'Takip ettiğin göstergelerin sonraki yayım tarihleri · genellikle 10:00')}
-        ListEmptyComponent={<Text style={s.emptyText}>Takvim henüz oluşmadı. Aşağı çekip yenile.</Text>}
-        renderItem={({ item, index }) => {
-          const d = dayInfo(item.date);
-          const newDay = index === 0 || calendar[index - 1].date !== item.date;
-          const soon = d.diff <= 1;
-          return (
-            <View>
-              {newDay && (
-                <View style={[s.rowBetween, { marginTop: index === 0 ? 0 : 22, marginBottom: 10, alignItems: 'center' }]}>
-                  <Text style={s.calDay}>{d.label}</Text>
-                  <View style={[s.relPill, soon && { backgroundColor: c.accent }]}>
-                    <Text style={[s.relText, soon && { color: c.onAccent }]}>{d.rel}</Text>
-                  </View>
-                </View>
-              )}
-              <View style={s.calCard}>
-                <View style={s.calDot} />
-                <Text style={s.calTitle}>{shortTitle(item.title)}</Text>
-              </View>
-            </View>
-          );
-        }}
+      <CalendarScreen
+        c={c}
+        calendar={calendar}
+        feed={feed}
+        loading={loading}
+        onRefresh={() => load()}
+        onOpenItem={(id) => { const it = feed.find((x) => x.id === id); if (it) setSelected(it); }}
       />
     );
   } else {
     body = (
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
-        {pageHeader('Ayarlar', `TÜİK Cep ${APP_VERSION}`)}
+        {pageHeader('Ayarlar', `Veri Merkezi ${APP_VERSION}`)}
 
         <View style={s.panel}>
           <Text style={s.label}>Adın</Text>
@@ -566,6 +552,7 @@ export default function App() {
 
   const TABS: { key: Tab; label: string; Icon: typeof IconSpark }[] = [
     { key: 'ask', label: 'Asistan', Icon: IconSpark },
+    { key: 'ind', label: 'Göstergeler', Icon: IconPulse },
     { key: 'feed', label: 'Bültenler', Icon: IconDoc },
     { key: 'calendar', label: 'Takvim', Icon: IconCalendar },
     { key: 'settings', label: 'Ayarlar', Icon: IconSliders },
@@ -600,7 +587,7 @@ const makeStyles = (c: Colors) => StyleSheet.create({
 
   tabBar: { flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, paddingTop: 10 },
   tabItem: { flex: 1, alignItems: 'center', gap: 4 },
-  tabLabel: { fontFamily: F.sb, fontSize: 12 },
+  tabLabel: { fontFamily: F.sb, fontSize: 11 },
 
   searchPill: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 18, paddingHorizontal: 16 },
   searchInput: { flex: 1, color: c.text, fontFamily: F.m, fontSize: 15, paddingVertical: 13 },

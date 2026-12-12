@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "TUIK Cep",
+    "name": "Veri Merkezi",
     "slug": "tuik-cep",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -22,7 +22,7 @@
         "POST_NOTIFICATIONS"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 6
+      "versionCode": 7
     },
     "plugins": [
       [
@@ -35,7 +35,7 @@
       ],
       [
         "./plugins/withAndroidLabel",
-        "TÜİK Cep"
+        "Veri Merkezi"
       ],
       "expo-sharing"
     ],
