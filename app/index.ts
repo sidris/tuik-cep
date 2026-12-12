@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { registerRootComponent } from 'expo';
 
-import App from './App';
+import Root from './Root';
 
 // Ana ekran widget'ı (Android): arka planda güncelleme görevi
 if (Platform.OS === 'android') {
@@ -11,4 +11,4 @@ if (Platform.OS === 'android') {
 }
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
-registerRootComponent(App);
+registerRootComponent(Root);

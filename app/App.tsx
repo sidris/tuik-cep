@@ -20,7 +20,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { initialWindowMetrics } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useFonts,
   Manrope_400Regular,
@@ -78,7 +78,7 @@ const K_REPO = 'github-repo-v1';
 const K_FAV = 'favorites-v1';
 const K_CAL = 'calendar-cache-v1';
 const K_NAME = 'user-name-v1';
-const BOTTOM_INSET = initialWindowMetrics?.insets.bottom ?? 0;
+const INITIAL_BOTTOM = initialWindowMetrics?.insets.bottom ?? 0;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -157,6 +157,9 @@ function shortTitle(t: string): string {
 export default function App() {
   const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
   const dark = useColorScheme() === 'dark';
+  // Android gezinme çubuğunun (üç tuş veya hareket çizgisi) yüksekliği; canlı değer
+  const insets = useSafeAreaInsets();
+  const BOTTOM_INSET = Math.max(insets.bottom, INITIAL_BOTTOM);
   const c = dark ? darkColors : lightColors;
   const s = useMemo(() => makeStyles(c), [c]);
 
