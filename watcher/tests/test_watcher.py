@@ -194,3 +194,22 @@ def test_pdf_and_message_with_yorum_no_headline():
     msg = tp.format_message(item)
     assert "GSYH yıllık %3,0 büyüdü" in msg and "Kısa değerlendirme (AI)" in msg
     assert tp.build_pdf(item)[:4] == b"%PDF"
+
+
+def test_tufe_expectation(monkeypatch):
+    monkeypatch.setattr(w, "evds_series", lambda code, a, b: [("2026-10", 1.6), ("2026-11", 1.52)])
+    out = w.tufe_expectation("2026-12-03T10:00:00", "TÜFE yıllık %30,08 arttı, aylık %1,84 arttı")
+    assert out["beklenen"] == "%1,52" and out["gerceklesen"] == "%1,84" and out["fark"] == "+0,32 puan"
+    assert "Kasım 2026" in out["kaynak"]
+    monkeypatch.setattr(w, "evds_series", lambda code, a, b: [])
+    assert w.tufe_expectation("2026-12-03T10:00:00", "") is None
+
+
+def test_message_and_pdf_with_expectation():
+    import telegram_pdf as tp
+    item = {"id": 1, "title": "Tüketici Fiyat Endeksi", "period": "Kasım 2026", "date": "2026-12-03T10:00:00", "url": "https://x",
+            "headline": "TÜFE yıllık %30,08", "next_release": None,
+            "beklenti": {"etiket": "Aylık TÜFE", "beklenen": "%1,52", "gerceklesen": "%1,84", "fark": "+0,32 puan", "kaynak": "TCMB PKA (Kasım 2026)"},
+            "ai": {"baslik": "b", "ozet": "o", "one_cikanlar": [], "rakamlar": [], "dogrulanamayan": [], "model": "m"}}
+    assert "Beklenti:" in tp.format_message(item)
+    assert tp.build_pdf(item)[:4] == b"%PDF"
