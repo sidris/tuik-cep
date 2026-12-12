@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Pressable,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { MiniChart, type ChartData } from './Chart';
 
 type Colors = { bg: string; card: string; text: string; muted: string; line: string; accent: string; accentSoft: string; warn: string };
@@ -28,6 +30,8 @@ const EXAMPLES = [
 ];
 
 const newId = () => Math.random().toString(36).slice(2, 12);
+// Android'in alt gezinme çubuğu (edge-to-edge) için alt boşluk
+const BOTTOM_INSET = initialWindowMetrics?.insets.bottom ?? 0;
 
 export function AskScreen({ c, token, tokenErr }: { c: Colors; token: string | null; tokenErr: string | null }) {
   const s = makeStyles(c);
@@ -36,6 +40,13 @@ export function AskScreen({ c, token, tokenErr }: { c: Colors; token: string | n
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const listRef = useRef<FlatList<Msg>>(null);
+  const [kbOpen, setKbOpen] = useState(false);
+
+  useEffect(() => {
+    const a = Keyboard.addListener('keyboardDidShow', () => setKbOpen(true));
+    const b = Keyboard.addListener('keyboardDidHide', () => setKbOpen(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -86,7 +97,11 @@ export function AskScreen({ c, token, tokenErr }: { c: Colors; token: string | n
       });
       clearTimeout(timer);
       const j = await r.json().catch(() => ({}));
-      if (r.status === 403) throw new Error('Bu cihaz sohbet için yetkili değil. Ayarlar ekranındaki push token GitHub’daki EXPO_PUSH_TOKENS listesinde olmalı.');
+      if (r.status === 403)
+        throw new Error(
+          `Bu cihaz sohbet için yetkili değil (sunucuda kayıtlı cihaz: ${j.kayitli_cihaz ?? '?'}). ` +
+            'Ayarlar ekranındaki push token, GitHub’daki EXPO_PUSH_TOKENS listesinde olmalı.',
+        );
       if (!r.ok) throw new Error(j.hata || `Sunucu hatası (HTTP ${r.status})`);
       bot = { id: newId(), role: 'bot', text: j.yanit || '', charts: j.grafikler || [], warn: (j.dogrulanamayan || []).length > 0 };
     } catch (e: any) {
@@ -156,7 +171,7 @@ export function AskScreen({ c, token, tokenErr }: { c: Colors; token: string | n
           ) : null
         }
       />
-      <View style={s.inputRow}>
+      <View style={[s.inputRow, { paddingBottom: 10 + (kbOpen ? 0 : BOTTOM_INSET) }]}>
         <TextInput
           style={s.input}
           value={input}
