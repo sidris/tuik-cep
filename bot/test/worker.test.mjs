@@ -18,7 +18,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.includes("generativelanguage")) {
     geminiCalls++;
     const body = JSON.parse(opt.body);
-    assert.ok(body.tools[0].functionDeclarations.length === 4);
+    assert.ok(body.tools[0].functionDeclarations.length === 6);
     if (geminiCalls === 1) return Response.json({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "evds_seri_verisi", args: { seri_kodu: "TP.TUKFIY2025.GENEL", baslangic: "2026-06-01", bitis: "2026-12-12", formul: "3" } }, thoughtSignature: "abc" }] } }] });
     const last = body.contents.at(-1).parts[0].functionResponse;
     assert.equal(last.name, "evds_seri_verisi");
@@ -66,12 +66,15 @@ console.log("grafik testleri geçti");
 
 // göstergeler ve sabah özeti
 import { indicatorCard, INDICATORS, morningBrief } from "../worker.js";
-const usd = indicatorCard(INDICATORS.find((d) => d.id === "usd"), [["01-11-2026", 50], ["15-11-2026", 50.5], ["11-12-2026", 51]]);
+const usd = indicatorCard(INDICATORS.find((d) => d.id === "usd"), [["01-11-2026", 49], ["11-11-2026", 50], ["15-11-2026", 50.5], ["11-12-2026", 51]]);
+assert.equal(usd.gecmis.t[0], "2026-11-01");
+assert.equal(usd.tarih, "11.12.26");
 assert.equal(usd.deger, "51,0000 TL");
 assert.equal(usd.degisim.metin, "+%2,00");
 const tufe = indicatorCard(INDICATORS.find((d) => d.id === "tufe"), [["2026-10", 29.77], ["2026-11", 30.08]]);
 assert.equal(tufe.deger, "%30,08");
 assert.equal(tufe.degisim.metin, "+0,31 puan");
+assert.equal(tufe.tarih, "Kas 26");
 const rez = indicatorCard(INDICATORS.find((d) => d.id === "rezerv"), [["27-11-2026", 136657.11], ["04-12-2026", 140249.08]]);
 assert.equal(rez.deger, "140,2 mlr $");
 let pushed = null, tgSent = [];
@@ -83,9 +86,104 @@ globalThis.fetch = async (u, o = {}) => {
   throw new Error(u);
 };
 const mb = await morningBrief({ EXPO_PUSH_TOKENS: "ExponentPushToken[a]", ALLOWED_TG_IDS: "1", TELEGRAM_BOT_TOKEN: "t" }, new Date("2026-12-15T06:00:00Z"));
-assert.equal(mb.body, "10:00 · TÜFE");
+assert.equal(mb.body, "TÜFE (10:00)");
+const mbEcb = await morningBrief({}, new Date("2026-12-17T06:00:00Z"));
+assert.equal(mbEcb.body, "ECB faiz kararı (16:15)");
 assert.equal(pushed[0].title, "Bugün açıklanacaklar");
 assert.equal(tgSent.length, 1);
 const none = await morningBrief({}, new Date("2026-12-14T06:00:00Z"));
 assert.equal(none.gonderildi, false);
 console.log("gösterge ve sabah özeti testleri geçti");
+
+// FRED, Dünya göstergeleri, PPK, alarmlar
+import { fredSeries, buildIndicators, checkAlarms, isoLabel } from "../worker.js";
+const kv = new Map();
+const KV = { get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); } };
+let pushes = [];
+const fredObs = (n, start, step, base, monthly) => ({ observations: Array.from({ length: n }, (_, i) => {
+  const d = new Date(start); if (monthly) d.setUTCMonth(d.getUTCMonth() + i); else d.setUTCDate(d.getUTCDate() + i * step);
+  return { date: d.toISOString().slice(0, 10), value: i === 3 ? "." : String(base + i * 0.01) };
+}) });
+globalThis.fetch = async (u, o = {}) => {
+  u = String(u);
+  if (u.includes("api.stlouisfed.org")) {
+    assert.ok(u.includes("api_key=FK"));
+    const id = new URL(u).searchParams.get("series_id");
+    if (id === "BOZUK") return new Response("bad", { status: 400 });
+    const monthly = ["CPIAUCSL", "CP0000EZ19M086NEST", "UNRATE"].includes(id);
+    return Response.json(fredObs(monthly ? 60 : 1300, "2021-12-01", 1, id === "DCOILBRENTEU" ? 80 : 4, monthly));
+  }
+  if (u.includes("evds")) {
+    const code = new URL(u.replace("igmevdsms-dis/", "igmevdsms-dis/?")).searchParams.get("series");
+    const col = code.replace(/\./g, "_");
+    let items;
+    if (/TUKFIY|TUFE1YI|PKAUO|MEA|KKO|BISPOLFAIZ/.test(code)) items = Array.from({ length: 24 }, (_, i) => ({ Tarih: `${2025 + Math.floor((i) / 12)}-${(i % 12) + 1}`, [col]: String(30 + i * 0.1) }));
+    else items = Array.from({ length: 1200 }, (_, i) => { const d = new Date(Date.UTC(2022, 0, 3) + i * 86400000); return { Tarih: `${String(d.getUTCDate()).padStart(2, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${d.getUTCFullYear()}`, [col]: String(40 + i * 0.01) }; });
+    return Response.json({ items });
+  }
+  if (u.includes("exp.host")) { pushes.push(...JSON.parse(o.body)); return Response.json({ data: [] }); }
+  throw new Error("beklenmeyen istek " + u);
+};
+const fenv = { EVDS_API_KEY: "k", FRED_API_KEY: "FK", CHAT: KV, EXPO_PUSH_TOKENS: "ExponentPushToken[a]" };
+const fr = await fredSeries(fenv, "DGS10", "2026-01-01", "2026-12-12");
+assert.equal(fr.length, 1299); // "." atlanır
+await assert.rejects(() => fredSeries(fenv, "BOZUK", "2026-01-01", "2026-12-12"), /FRED HTTP 400/);
+await assert.rejects(() => fredSeries({}, "DGS10", "2026-01-01", "2026-12-12"), /anahtarı/);
+const ind = await buildIndicators(fenv, new Date("2026-12-12T08:00:00Z"));
+assert.equal(ind.kartlar.length, INDICATORS.length);
+assert.ok(ind.kartlar.some((k) => k.grup === "dunya" && k.kaynak === "FRED"));
+const brent = ind.kartlar.find((k) => k.id === "brent");
+assert.ok(brent.gecmis.t.length < 700 && brent.gecmis.t.length > 400, "günlük seri seyreltilir");
+assert.equal(ind.kartlar.find((k) => k.id === "abd_tufe").tarih.length, 6);
+assert.equal(ind.ppk.faiz, 36);
+assert.equal(ind.ppk.sonraki, "2027-01-21T11:00:00Z");
+assert.equal(ind.ppk.beklenti.deger, 32.3);
+assert.equal(ind.faizler.ulkeler.length, 8);
+const noFred = await buildIndicators({ EVDS_API_KEY: "k" }, new Date("2026-12-12T08:00:00Z"));
+assert.ok(noFred.kartlar.every((k) => k.kaynak !== "FRED"), "FRED anahtarı yoksa FRED kartları atlanır");
+console.log("gösterge bayt:", JSON.stringify(ind).length);
+assert.ok(JSON.stringify(ind).length < 400000);
+
+// uç noktalar: göstergeler (önbellek, özet), alarmlar
+const H = { "x-device": "ExponentPushToken[a]" };
+const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
+assert.equal(g1.status, 200);
+assert.ok(kv.get("gostergeler-v2"));
+const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
+assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
+let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
+assert.equal(al.alarmlar.length, 1);
+assert.equal(al.alarmlar[0].yon, "asagi");
+al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "brent", esik: 1000, son: 90 }) }), fenv, {})).json();
+assert.equal(al.alarmlar[1].yon, "yukari");
+assert.equal((await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "yok", esik: 1 }) }), fenv, {})).status, 400);
+assert.equal((await worker.fetch(new Request("https://x/alarmlar", { headers: { "x-device": "z" } }), fenv, {})).status, 403);
+// usd test verisinde son değer ~51,99 > 41,5 → "aşağı" alarmı tetiklenmez; eşiği yukarı alalım
+const list = JSON.parse(kv.get("alarmlar-v1"));
+list.push({ no: "t1", cihaz: "ExponentPushToken[a]", id: "usd", ad: "Dolar/TL", esik: 45, yon: "yukari" });
+kv.set("alarmlar-v1", JSON.stringify(list));
+const ca = await checkAlarms(fenv, new Date("2026-12-12T08:00:00Z"));
+assert.deepEqual(ca, { kontrol: 3, tetiklenen: 1 });
+assert.match(pushes[0].body, /45,0000 TL üstüne çıktı/);
+assert.equal(JSON.parse(kv.get("alarmlar-v1")).length, 2);
+const del = await (await worker.fetch(new Request(`https://x/alarmlar?no=${al.alarmlar[0].no}`, { method: "DELETE", headers: H }), fenv, {})).json();
+assert.equal(del.alarmlar.length, 1);
+assert.equal(isoLabel("2026-11-01", "a"), "Kas 26");
+
+// zamanlanmış görev: 06:00 UTC hafta içi → sabah özeti + alarm, diğer saatler yalnızca alarm
+const waits = [];
+await worker.scheduled({ scheduledTime: Date.parse("2026-12-12T09:00:00Z") }, fenv, { waitUntil: (p) => waits.push(p) });
+assert.equal(waits.length, 1);
+await Promise.all(waits);
+
+// FRED aracıyla grafik (ISO tarihler, aylık etiket)
+import { runTool as rt2 } from "../worker.js";
+const fo = await rt2(fenv, "fred_seri_verisi", { seri_kodu: "cpiaucsl", baslangic: "2025-01-01", bitis: "2026-12-01", birim: "pc1" });
+assert.equal(fo.kaynak, "FRED");
+const fch = buildCharts([fo]);
+assert.equal(fch[0].kaynak_adi, "FRED");
+assert.match(fch[0].labels[0], /^[A-ZÇŞİÖÜ][a-zçğşıöü]{2} \d{2}$/);
+assert.ok(fch[0].dates[0].startsWith("20"));
+const tk = await rt2(fenv, "merkez_bankasi_takvimi", {});
+assert.ok(tk.gelecek_toplantilar.length > 5);
+console.log("FRED, PPK, alarm ve zamanlama testleri geçti");
