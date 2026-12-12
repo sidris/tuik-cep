@@ -32,11 +32,15 @@ import {
 import { sharePdf } from './src/pdf';
 import { MiniChart, type ChartData } from './src/Chart';
 import { AskScreen } from './src/Ask';
-import { IndicatorsScreen } from './src/Indicators';
+import { IndicatorsScreen, refreshWidget } from './src/Indicators';
+import { InboxModal, type InboxEntry } from './src/Inbox';
+import { SvgCard } from './src/SvgCard';
+import { cardSvg, forRN } from './src/cards';
+import { Modal } from 'react-native';
 import { CalendarScreen } from './src/Calendar';
-import { K_TOKEN } from './src/cb';
+import { DEFAULT_WIDGET, K_IND, K_IND_FAV, K_INBOX_SEEN, K_TOKEN } from './src/cb';
 import { ACCENT, F, darkColors, lightColors, type Colors } from './src/theme';
-import { IconCalendar, IconChevronLeft, IconDoc, IconPulse, IconSearch, IconSliders, IconSpark, IconStar } from './src/Icons';
+import { IconArrowDown, IconArrowUp, IconBell, IconCalendar, IconChevronLeft, IconClose, IconDoc, IconGear, IconPulse, IconSearch, IconSpark, IconStar } from './src/Icons';
 
 // ---------------------------------------------------------------- tipler
 
@@ -58,12 +62,14 @@ type Item = {
   url: string;
   headline: string;
   next_release: string | null;
+  beklenti?: { etiket: string; beklenen: string; gerceklesen?: string; fark?: string; kaynak: string } | null;
   ai: AI | null;
   detected_at: string;
   charts?: ChartData[];
 };
 type CalEntry = { title: string; date: string; source_id?: number | null };
-type Tab = 'ask' | 'ind' | 'feed' | 'calendar' | 'settings';
+type Tab = 'ask' | 'ind' | 'feed' | 'calendar';
+const BASE_URL: string = (Constants.expoConfig?.extra?.chatUrl ?? '').replace(/\/chat$/, '');
 
 const DEFAULT_REPO: string = Constants.expoConfig?.extra?.githubRepo ?? '';
 const APP_VERSION: string = Constants.expoConfig?.version ?? '';
@@ -174,6 +180,41 @@ export default function App() {
   const [pendingQ, setPendingQ] = useState<string | null>(null);
   const askAbout = useCallback((q: string) => { setPendingQ(q); setTab('ask'); }, []);
   const saveToken = useCallback((t: string) => { setToken(t); AsyncStorage.setItem(K_TOKEN, t).catch(() => {}); }, []);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [serverInbox, setServerInbox] = useState<InboxEntry[]>([]);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [seen, setSeen] = useState('');
+  const [indFavs, setIndFavs] = useState<string[]>([]);
+  const [indNames, setIndNames] = useState<Record<string, string>>({});
+
+  const saveIndFavs = useCallback((next: string[]) => {
+    setIndFavs(next);
+    AsyncStorage.setItem(K_IND_FAV, JSON.stringify(next)).then(() => refreshWidget()).catch(() => {});
+  }, []);
+  const toggleIndFav = useCallback((id: string) => {
+    setIndFavs((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      AsyncStorage.setItem(K_IND_FAV, JSON.stringify(next)).then(() => refreshWidget()).catch(() => {});
+      return next;
+    });
+  }, []);
+  const moveIndFav = (id: string, d: number) => {
+    const i = indFavs.indexOf(id), j = i + d;
+    if (i < 0 || j < 0 || j >= indFavs.length) return;
+    const next = [...indFavs]; [next[i], next[j]] = [next[j], next[i]];
+    saveIndFavs(next);
+  };
+
+  const loadInbox = useCallback(async () => {
+    if (!token || !BASE_URL) return;
+    setInboxLoading(true);
+    try {
+      const r = await fetch(`${BASE_URL}/bildirimler`, { headers: { 'x-device': token } });
+      if (r.ok) setServerInbox((await r.json()).bildirimler || []);
+    } catch {} finally { setInboxLoading(false); }
+  }, [token]);
+  useEffect(() => { loadInbox(); }, [loadInbox]);
 
   const toggleFav = useCallback((id: number) => {
     setFavs((prev) => {
@@ -217,6 +258,31 @@ export default function App() {
     setSelected(item);
   }, [feed, load]);
 
+  // Bildirim kutusu: sunucu kayıtları + TÜİK bültenleri
+  const inboxItems = useMemo<InboxEntry[]>(() => {
+    const bul: InboxEntry[] = feed.slice(0, 40).map((x) => ({
+      no: `b${x.id}`, tur: 'bulten', id: x.id, baslik: `${shortTitle(x.title)}${x.period ? ` · ${x.period}` : ''}`,
+      metin: x.ai?.baslik || x.headline, zaman: x.detected_at || (x.date ? new Date(x.date).toISOString() : ''),
+    }));
+    return [...serverInbox, ...bul].filter((e) => e.zaman).sort((a, b) => b.zaman.localeCompare(a.zaman)).slice(0, 80);
+  }, [feed, serverInbox]);
+  const unread = inboxItems.some((e) => e.zaman > seen);
+  const openInbox = useCallback(() => {
+    setInboxOpen(true);
+    loadInbox();
+  }, [loadInbox]);
+  const closeInbox = () => {
+    setInboxOpen(false);
+    const now = new Date().toISOString();
+    setSeen(now);
+    AsyncStorage.setItem(K_INBOX_SEEN, now).catch(() => {});
+  };
+  const openInboxEntry = (e: InboxEntry) => {
+    closeInbox();
+    if (e.tur === 'bulten' && e.id) openById(e.id);
+    else if (e.tab === 'calendar' || e.tab === 'ind' || e.tab === 'feed' || e.tab === 'ask') setTab(e.tab);
+  };
+
   // İlk açılış: önbellek, ayarlar, push kaydı, feed
   useEffect(() => {
     (async () => {
@@ -229,6 +295,9 @@ export default function App() {
         if (cal) setCalendar(JSON.parse(cal));
         const nm = await AsyncStorage.getItem(K_NAME);
         if (nm !== null) setName(nm);
+        setSeen((await AsyncStorage.getItem(K_INBOX_SEEN)) ?? '');
+        const ifv = await AsyncStorage.getItem(K_IND_FAV);
+        if (ifv) setIndFavs(JSON.parse(ifv));
       } catch {}
       let r = DEFAULT_REPO;
       try {
@@ -253,6 +322,7 @@ export default function App() {
     if (!lastResponse || lastResponse.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const data = lastResponse.notification.request.content.data as { id?: number; url?: string; tab?: Tab };
     if (data?.id) openById(Number(data.id), data.url);
+    else if ((data?.tab as string) === 'inbox') { setSelected(null); openInbox(); }
     else if (data?.tab) { setSelected(null); setTab(data.tab); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastResponse]);
@@ -260,10 +330,10 @@ export default function App() {
   // Uygulama açıkken bildirim gelirse listeyi yenile
   useEffect(() => {
     const sub = Notifications.addNotificationReceivedListener(() => {
-      setTimeout(() => load(), 4000);
+      setTimeout(() => { load(); loadInbox(); }, 4000);
     });
     return () => sub.remove();
-  }, [load]);
+  }, [load, loadInbox]);
 
   // Android geri tuşu: detaydan çık, sonra Asistan sekmesine dön
   useEffect(() => {
@@ -371,6 +441,13 @@ export default function App() {
             <Text style={[s.body, { marginTop: 18, color: c.muted }]}>Bu bülten için AI özeti yok.</Text>
           )}
 
+          {(((ai?.rakamlar?.length ?? 0) > 0) || !!it.beklenti) && (
+            <>
+              <Text style={s.section}>Veri kartı</Text>
+              <SvgCard xml={forRN(cardSvg(it))} ratio={1} c={c} title={`${shortTitle(it.title)} — veri kartı`} />
+            </>
+          )}
+
           {!!it.next_release && (
             <View style={s.nextRow}>
               <IconCalendar size={18} color={c.muted} />
@@ -416,7 +493,7 @@ export default function App() {
   if (tab === 'ask') {
     body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} pendingQ={pendingQ} onPendingDone={() => setPendingQ(null)} />;
   } else if (tab === 'ind') {
-    body = <IndicatorsScreen c={c} token={token} onAsk={askAbout} />;
+    body = <IndicatorsScreen c={c} token={token} onAsk={askAbout} favs={indFavs} onToggleFav={toggleIndFav} onNames={setIndNames} />;
   } else if (tab === 'feed') {
     body = (
       <FlatList
@@ -494,12 +571,30 @@ export default function App() {
         onOpenItem={(id) => { const it = feed.find((x) => x.id === id); if (it) setSelected(it); }}
       />
     );
-  } else {
-    body = (
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+  }
+
+  const settingsBody = (
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 + BOTTOM_INSET }} keyboardShouldPersistTaps="handled">
         {pageHeader('Ayarlar', `Veri Merkezi ${APP_VERSION}`)}
 
         <View style={s.panel}>
+          <Text style={s.label}>Widget ve favori göstergeler</Text>
+          <Text style={s.help}>Göstergeler’de ☆ ile işaretlediklerin en üstte görünür; ana ekran widget’ı ilk üçünü gösterir. Sırayı oklarla değiştirebilirsin.</Text>
+          {indFavs.length === 0 ? (
+            <Text style={[s.help, { marginTop: 4 }]}>Henüz favori yok. Widget şimdilik Dolar/TL, Euro/TL ve yıllık TÜFE’yi gösteriyor.</Text>
+          ) : indFavs.map((id, i) => (
+            <View key={id} style={s.favRow}>
+              <Text style={[s.favNo, i < 3 && { backgroundColor: c.accent, color: c.onAccent }]}>{i + 1}</Text>
+              <Text style={s.favName} numberOfLines={1}>{indNames[id] ?? id}</Text>
+              <Pressable onPress={() => moveIndFav(id, -1)} hitSlop={8} disabled={i === 0} style={{ opacity: i === 0 ? 0.3 : 1 }}><IconArrowUp size={18} color={c.text} /></Pressable>
+              <Pressable onPress={() => moveIndFav(id, 1)} hitSlop={8} disabled={i === indFavs.length - 1} style={{ opacity: i === indFavs.length - 1 ? 0.3 : 1 }}><IconArrowDown size={18} color={c.text} /></Pressable>
+              <Pressable onPress={() => toggleIndFav(id)} hitSlop={8}><IconClose size={18} color={c.muted} /></Pressable>
+            </View>
+          ))}
+          {indFavs.length > 0 && <Text style={[s.help, { marginTop: 8 }]}>Widget: {(indFavs.length ? indFavs : DEFAULT_WIDGET).slice(0, 3).map((id) => indNames[id] ?? id).join(', ')}</Text>}
+        </View>
+
+        <View style={[s.panel, { marginTop: 14 }]}>
           <Text style={s.label}>Adın</Text>
           <Text style={s.help}>Asistan ekranındaki karşılama için.</Text>
           <TextInput
@@ -549,21 +644,47 @@ export default function App() {
           </Pressable>
         </View>
       </ScrollView>
-    );
-  }
+  );
+
 
   const TABS: { key: Tab; label: string; Icon: typeof IconSpark }[] = [
     { key: 'ask', label: 'Asistan', Icon: IconSpark },
     { key: 'ind', label: 'Göstergeler', Icon: IconPulse },
     { key: 'feed', label: 'Bültenler', Icon: IconDoc },
     { key: 'calendar', label: 'Takvim', Icon: IconCalendar },
-    { key: 'settings', label: 'Ayarlar', Icon: IconSliders },
   ];
 
   return (
     <View style={s.root}>
       <StatusBar style={dark ? 'light' : 'dark'} />
+      <View style={s.topBar}>
+        <View style={s.brand}>
+          <View style={s.brandDot} />
+          <Text style={s.brandText}>Veri Merkezi</Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <Pressable style={s.topBtn} onPress={openInbox} hitSlop={6} accessibilityLabel="Bildirimler">
+            <IconBell size={22} color={c.text} />
+            {unread && <View style={s.topDot} />}
+          </Pressable>
+          <Pressable style={s.topBtn} onPress={() => setSettingsOpen(true)} hitSlop={6} accessibilityLabel="Ayarlar">
+            <IconGear size={22} color={c.text} />
+          </Pressable>
+        </View>
+      </View>
       <View style={{ flex: 1 }}>{body}</View>
+      <Modal visible={settingsOpen} animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
+        <View style={[s.root, { paddingTop: Constants.statusBarHeight }]}>
+          <View style={s.detailBar}>
+            <Pressable style={s.circleBtn} onPress={() => setSettingsOpen(false)} hitSlop={8}>
+              <IconChevronLeft size={22} color={c.text} />
+            </Pressable>
+          </View>
+          {settingsBody}
+        </View>
+      </Modal>
+      <InboxModal visible={inboxOpen} onClose={closeInbox} c={c} items={inboxItems} seen={seen} loading={inboxLoading}
+        onRefresh={() => { loadInbox(); load(); }} onOpen={openInboxEntry} />
       <View style={[s.tabBar, { paddingBottom: 8 + BOTTOM_INSET }]}>
         {TABS.map(({ key, label, Icon }) => {
           const active = tab === key;
@@ -616,6 +737,15 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   calDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent },
   calTitle: { color: c.text, fontFamily: F.sb, fontSize: 16, flex: 1 },
 
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 2 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  brandDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent },
+  brandText: { color: c.text, fontFamily: F.xb, fontSize: 16, letterSpacing: -0.2 },
+  topBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  topDot: { position: 'absolute', top: 8, right: 9, width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent, borderWidth: 1.5, borderColor: c.bg },
+  favRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
+  favNo: { width: 24, height: 24, borderRadius: 12, textAlign: 'center', lineHeight: 24, backgroundColor: c.raised, color: c.text, fontFamily: F.b, fontSize: 12, overflow: 'hidden' },
+  favName: { flex: 1, color: c.text, fontFamily: F.sb, fontSize: 15 },
   detailBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 },
   circleBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
   h1: { color: c.text, fontFamily: F.xb, fontSize: 28, lineHeight: 34, marginTop: 8, letterSpacing: -0.6 },
