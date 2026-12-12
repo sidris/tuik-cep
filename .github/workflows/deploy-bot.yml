@@ -63,10 +63,12 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
+          EXPO_PUSH_TOKENS: ${{ secrets.EXPO_PUSH_TOKENS }}
         run: |
           printf '%s' "$GEMINI_API_KEY" | tr -d '[:space:]' | wrangler secret put GEMINI_API_KEY
           printf '%s' "$EVDS_API_KEY" | tr -d '[:space:]' | wrangler secret put EVDS_API_KEY
           printf '%s' "$TG" | wrangler secret put TELEGRAM_BOT_TOKEN
+          if [ -n "$EXPO_PUSH_TOKENS" ]; then printf '%s' "$EXPO_PUSH_TOKENS" | tr -d '[:space:]' | wrangler secret put EXPO_PUSH_TOKENS; fi
       - name: Telegram webhook
         run: |
           SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
