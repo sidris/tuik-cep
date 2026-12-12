@@ -12,7 +12,8 @@
 const EVDS_BASES = ["https://evds3.tcmb.gov.tr/igmevdsms-dis/", "https://evds2.tcmb.gov.tr/service/evds/"];
 let evdsBase = null;
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent";
-const MAX_ROUNDS = 5;
+const MAX_ROUNDS = 7;
+const TIME_BUDGET_MS = 22000; // Telegram arka plan işi ~30 sn ile sınırlı
 const HISTORY_TURNS = 6;
 
 // ------------------------------------------------------------ seri kataloğu (EVDS'de doğrulandı)
@@ -324,12 +325,13 @@ Katalogda olmayan bir veri için evds_veri_gruplari → evds_seri_listesi → ev
 Ekonomi verisi dışındaki sorulara kısaca bu botun yalnızca ekonomik veri için olduğunu söyle.`;
 }
 
-async function gemini(env, contents, today) {
+async function gemini(env, contents, today, noTools = false) {
   const models = [env.GEMINI_MODEL || "gemini-3.8-flash", env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite"];
   const body = {
     systemInstruction: { parts: [{ text: systemPrompt(today) }] },
     contents,
     tools: [{ functionDeclarations: TOOL_DECLS }],
+    toolConfig: { functionCallingConfig: { mode: noTools ? "NONE" : "AUTO" } },
     generationConfig: { temperature: 0.1 },
   };
   let lastErr;
@@ -379,20 +381,45 @@ export function verifyNumbers(answer, toolOutputs) {
   return bad;
 }
 
-export async function answerQuestion(env, history, question, now = new Date()) {
+export function cleanHistory(history) {
+  // Rolleri sırayla tut (user/model), boş ve art arda aynı roldeki kayıtları birleştir; sonda kullanıcı mesajı bırakma.
+  const out = [];
+  for (const h of Array.isArray(history) ? history : []) {
+    const text = ((h && h.parts) || []).map((p) => p.text || "").join("").trim();
+    if (!text || (h.role !== "user" && h.role !== "model")) continue;
+    const last = out[out.length - 1];
+    if (last && last.role === h.role) last.parts[0].text += "\n" + text;
+    else out.push({ role: h.role, parts: [{ text }] });
+  }
+  while (out.length && out[0].role !== "user") out.shift();
+  while (out.length && out[out.length - 1].role !== "model") out.pop();
+  return out;
+}
+
+export async function answerQuestion(env, history, question, now = new Date(), budgetMs = 60000) {
+  const t0 = Date.now();
   const today = todayTR(now);
-  const contents = [...history, { role: "user", parts: [{ text: question }] }];
+  const contents = [...cleanHistory(history), { role: "user", parts: [{ text: question }] }];
   const outputs = [];
+  const trace = [];
   let model = "";
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const res = await gemini(env, contents, today);
+  const finish = (text) => ({
+    text: text || "Bir yanıt üretemedim, soruyu farklı sorar mısın?",
+    unverified: verifyNumbers(text || "", outputs), model, contents, charts: buildCharts(outputs), trace,
+  });
+  for (let round = 0; round <= MAX_ROUNDS; round++) {
+    // Tur ya da süre sınırı dolduysa araçları kapatıp eldeki veriyle yanıt iste
+    const last = round === MAX_ROUNDS || Date.now() - t0 > budgetMs;
+    if (last) {
+      contents.push({ role: "user", parts: [{ text: "Araç kullanmadan, şimdiye kadar elde ettiğin verilerle soruyu yanıtla. Eksik kalan kısmı açıkça belirt." }] });
+    }
+    const res = await gemini(env, contents, today, last);
     model = res.model;
     contents.push({ role: "model", parts: res.content.parts });
     const calls = res.content.parts.filter((p) => p.functionCall);
-    if (!calls.length) {
-      const text = res.content.parts.map((p) => p.text || "").join("").trim();
-      const bad = verifyNumbers(text, outputs);
-      return { text: text || "Bir yanıt üretemedim, soruyu farklı sorar mısın?", unverified: bad, model, contents, charts: buildCharts(outputs) };
+    if (!calls.length || last) {
+      trace.push(`yanıt (tur ${round + 1}, ${Math.round((Date.now() - t0) / 1000)} sn)`);
+      return finish(res.content.parts.map((p) => p.text || "").join("").trim());
     }
     const responses = [];
     for (const p of calls) {
@@ -402,12 +429,13 @@ export async function answerQuestion(env, history, question, now = new Date()) {
       } catch (e) {
         out = { hata: String(e.message || e) };
       }
+      trace.push(`${p.functionCall.name}(${JSON.stringify(p.functionCall.args || {}).slice(0, 120)})${out.hata ? " HATA: " + out.hata.slice(0, 160) : ""}`);
       outputs.push(out);
       responses.push({ functionResponse: { name: p.functionCall.name, response: { sonuc: out } } });
     }
     contents.push({ role: "user", parts: responses });
   }
-  return { text: "Bu soru için veriyi toparlayamadım; daha dar bir soru dener misin?", unverified: [], model, contents, charts: [] };
+  return finish("");
 }
 
 // ------------------------------------------------------------ sohbet geçmişi (KV)
@@ -483,7 +511,8 @@ async function handleTelegram(env, update) {
   let reply, charts = [];
   try {
     const history = await loadHistory(env, key);
-    const res = await answerQuestion(env, history, text.slice(0, 1000));
+    const res = await answerQuestion(env, history, text.slice(0, 1000), new Date(), TIME_BUDGET_MS);
+    console.log("telegram iz", JSON.stringify(res.trace));
     charts = res.charts || [];
     await saveHistory(env, key, res.contents);
     reply = escapeHtml(res.text);
@@ -570,7 +599,10 @@ export default {
       }
       try {
         const q = url.searchParams.get("q") || "Son 6 ayda yıllık TÜFE nasıl seyretti?";
-        const res = await answerQuestion(env, [], q);
+        const hist = url.searchParams.get("tg") ? await loadHistory(env, `tg:${url.searchParams.get("tg")}`) : [];
+        const res = await answerQuestion(env, hist, q, new Date(), url.searchParams.get("tg") ? TIME_BUDGET_MS : 60000);
+        out.iz = res.trace;
+        out.gecmis_uzunlugu = hist.length;
         out.soru = q;
         out.yanit = res.text;
         out.dogrulanamayan = res.unverified;
