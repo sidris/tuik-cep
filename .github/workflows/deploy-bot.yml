@@ -66,10 +66,12 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           EXPO_PUSH_TOKENS: ${{ secrets.EXPO_PUSH_TOKENS }}
         run: |
           printf '%s' "$GEMINI_API_KEY" | tr -d '[:space:]' | wrangler secret put GEMINI_API_KEY
           printf '%s' "$EVDS_API_KEY" | tr -d '[:space:]' | wrangler secret put EVDS_API_KEY
+          if [ -n "$FRED_API_KEY" ]; then printf '%s' "$FRED_API_KEY" | tr -d '[:space:]' | wrangler secret put FRED_API_KEY; else echo "::warning::FRED_API_KEY yok; Dünya göstergeleri FRED olmadan çalışır"; fi
           printf '%s' "$TG" | wrangler secret put TELEGRAM_BOT_TOKEN
           if [ -n "$EXPO_PUSH_TOKENS" ]; then printf '%s' "$EXPO_PUSH_TOKENS" | tr -d '[:space:]' | wrangler secret put EXPO_PUSH_TOKENS; fi
       - name: Telegram webhook
@@ -97,6 +99,9 @@ jobs:
             echo ""
             echo "**Göstergeler:**"
             node -e "const j=require('./selftest.json');for(const t of (j.gostergeler||[]))console.log('- '+t)"
+            echo ""
+            echo "**PPK / faiz karşılaştırması / alarm:**"
+            node -e "const j=require('./selftest.json');console.log('- PPK: '+JSON.stringify(j.ppk||null));for(const t of (j.faizler||[]))console.log('- '+t);console.log('- alarm: '+JSON.stringify(j.alarm||null)+' · gösterge verisi '+(j.gosterge_bayt||0)+' bayt')"
             echo ""
             echo "**İz:**"
             node -e "const j=require('./selftest.json');for(const t of (j.iz||[]))console.log('- '+t.replace(/[|]/g,'/'))"
