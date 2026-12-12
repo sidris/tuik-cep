@@ -42,3 +42,24 @@ assert.match(res.text, /30,08/);
 const r403 = await worker.fetch(new Request("https://x/telegram", { method: "POST", body: "{}" }), env, { waitUntil() {} });
 assert.equal(r403.status, 403);
 console.log("tüm testler geçti", (await webhookSecret("t")).length);
+
+// grafikler
+import { buildCharts, fmtLabel, deviceAllowed } from "../worker.js";
+assert.equal(fmtLabel("2026-9"), "Eyl 26");
+assert.equal(fmtLabel("01-12-2026"), "01.12.26");
+assert.equal(fmtLabel("2026-Q3"), "Ç3 26");
+const ch = buildCharts([
+  { seri_kodu: "TP.TUKFIY2025.GENEL", formul: "3", rows: [["2026-6", 32.1], ["2026-7", 31.7], ["2026-8", 31.5], ["2026-9", 29.7]] },
+  { seri_kodu: "TP.TUFE1YI.T1", formul: "3", rows: [["2026-6", 28.1], ["2026-7", 27.8], ["2026-8", 27.9], ["2026-9", 27.4]] },
+  { seri_kodu: "TP.DK.USD.A.YTL", formul: "duzey", rows: [["01-12-2026", 50.7], ["02-12-2026", 50.75]] },
+]);
+assert.equal(ch.length, 1);
+assert.equal(ch[0].series.length, 2);
+assert.equal(ch[0].labels[3], "Eyl 26");
+assert.match(ch[0].series[0].label, /TÜFE genel endeks · yıllık %/);
+assert.deepEqual(res.charts, []); // 4 gözlemden az: grafik yok
+assert.equal(deviceAllowed({ EXPO_PUSH_TOKENS: "ExponentPushToken[a], ExponentPushToken[b]" }, "ExponentPushToken[b]"), true);
+assert.equal(deviceAllowed({ EXPO_PUSH_TOKENS: "ExponentPushToken[a]" }, "x"), false);
+const r403b = await worker.fetch(new Request("https://x/chat", { method: "POST", body: "{}", headers: { "x-device": "yok" } }), { EXPO_PUSH_TOKENS: "ExponentPushToken[a]" }, {});
+assert.equal(r403b.status, 403);
+console.log("grafik testleri geçti");
