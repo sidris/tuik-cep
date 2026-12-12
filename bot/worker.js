@@ -2,7 +2,7 @@
 // Telegram'dan (ve ileride uygulamadan) gelen soruları Gemini + EVDS + TÜİK özet arşivi ile yanıtlar.
 //
 // Ortam (wrangler secret / vars):
-//   GEMINI_API_KEY, TELEGRAM_BOT_TOKEN, EVDS_API_KEY   (secret)
+//   GEMINI_API_KEY, TELEGRAM_BOT_TOKEN, EVDS_API_KEY, FRED_API_KEY   (secret)
 //   ALLOWED_TG_IDS   virgülle ayrılmış Telegram kullanıcı kimlikleri (var)
 //   GEMINI_MODEL     (var, isteğe bağlı)
 //   GITHUB_REPO      sidris/tuik-cep (var)
@@ -40,6 +40,32 @@ export const CATALOG = [
   ["TP.PKAUO.S04.H.U", "Piyasa Katılımcıları Anketi: cari yıl sonu politika faizi beklentisi (%)"],
   ["TP.PKAUO.S04.D.U", "Piyasa Katılımcıları Anketi: 12 ay sonrası politika faizi beklentisi (%)"],
   ["TP.PKAUO.S05.B.U", "Piyasa Katılımcıları Anketi: cari yıl sonu USD/TL beklentisi"],
+  ["TP.PKAUO.S04.C.U", "Piyasa Katılımcıları Anketi: bir sonraki (ilk) PPK toplantısı için politika faizi beklentisi (%)"],
+  ["TP.PKAUO.S04.I.U", "Piyasa Katılımcıları Anketi: gelecek yıl sonu politika faizi beklentisi (%)"],
+  ["TP.ALTINPIYASA.KAP03", "Altın kapanış fiyatı, ABD doları/ons (Borsa İstanbul), iş günü"],
+  ["TP.BRENTPETROL.EUBP", "Brent petrol spot fiyatı (varil başına $), iş günü"],
+  ["TP.BISPOLFAIZ.USA", "ABD politika faizi (BIS, aylık). Diğer ülkeler: TP.BISPOLFAIZ.XM (Euro Bölgesi), .BRA, .MEX, .ZAF, .IND, .POL"],
+];
+
+// FRED seri kataloğu (doğrulandı). birim: lin=düzey, pc1=yıllık % değişim, pch=dönemsel % değişim, chg=fark
+export const FRED_CATALOG = [
+  ["DFEDTARU", "Fed politika faizi hedef aralığı üst sınırı (%), günlük"],
+  ["FEDFUNDS", "Fed fonları efektif faizi (%), aylık"],
+  ["CPIAUCSL", "ABD TÜFE endeksi, aylık; yıllık enflasyon için birim=pc1"],
+  ["CPILFESL", "ABD çekirdek TÜFE endeksi, aylık; yıllık için birim=pc1"],
+  ["PCEPILFE", "ABD çekirdek PCE fiyat endeksi, aylık; yıllık için birim=pc1"],
+  ["UNRATE", "ABD işsizlik oranı (%), aylık"],
+  ["PAYEMS", "ABD tarım dışı istihdam (bin kişi), aylık; aylık artış için birim=chg"],
+  ["GDPC1", "ABD reel GSYH, çeyreklik; yıllık büyüme için birim=pc1"],
+  ["DGS10", "ABD 10 yıllık tahvil faizi (%), günlük"],
+  ["DGS2", "ABD 2 yıllık tahvil faizi (%), günlük"],
+  ["ECBDFR", "ECB mevduat faizi (%), günlük"],
+  ["CP0000EZ19M086NEST", "Euro bölgesi HICP endeksi, aylık; yıllık enflasyon için birim=pc1"],
+  ["DEXUSEU", "EUR/USD paritesi (1 euro kaç dolar), günlük"],
+  ["DCOILBRENTEU", "Brent petrol ($/varil), günlük"],
+  ["DCOILWTICO", "WTI petrol ($/varil), günlük"],
+  ["VIXCLS", "VIX oynaklık endeksi, günlük"],
+  ["DTWEXBGS", "Doların geniş ticaret ağırlıklı değeri (endeks), günlük"],
 ];
 
 export const CATEGORIES = "10 Beklenti ve eğilim anketleri; 15 Büyüme, istihdam, kamu maliyesi; 20 Fiyat endeksleri; " +
@@ -158,6 +184,25 @@ export const TOOL_DECLS = [
     },
   },
   {
+    name: "fred_seri_verisi",
+    description: "FRED'den (ABD Merkez Bankası St. Louis şubesi veri sistemi) küresel bir serinin verisini getirir: ABD, Euro Bölgesi, emtia, piyasa göstergeleri. FRED kataloğundaki kodları kullan.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        seri_kodu: { type: "STRING", description: "Ör. CPIAUCSL" },
+        baslangic: { type: "STRING", description: "YYYY-MM-DD" },
+        bitis: { type: "STRING", description: "YYYY-MM-DD" },
+        birim: { type: "STRING", description: "lin=düzey (varsayılan), pc1=yıllık % değişim, pch=dönemsel % değişim, chg=fark" },
+      },
+      required: ["seri_kodu", "baslangic", "bitis"],
+    },
+  },
+  {
+    name: "merkez_bankasi_takvimi",
+    description: "TCMB PPK, Fed ve ECB faiz kararı toplantı tarihlerini ve son PPK kararlarını verir.",
+    parameters: { type: "OBJECT", properties: {} },
+  },
+  {
     name: "tuik_bultenleri",
     description: "TÜİK Cep arşivindeki son TÜİK bülten özetlerini (başlık, dönem, tarih, özet, temel rakamlar) getirir. Bülten içeriği, manşet rakamı veya 'bugün ne açıklandı' soruları için kullan.",
     parameters: {
@@ -202,6 +247,21 @@ export async function runTool(env, name, args) {
       .map((s) => ({ kod: s.SERIE_CODE, ad: s.SERIE_NAME, frekans: s.FREQUENCY_STR, baslangic: s.START_DATE, bitis: s.END_DATE }));
     return { seriler: list };
   }
+  if (name === "fred_seri_verisi") {
+    const code = String(args.seri_kodu || "").trim().toUpperCase();
+    const units = String(args.birim || "lin");
+    const all = await fredSeries(env, code, isoDate(toEvdsDate(args.baslangic).split("-").reverse().join("-")), isoDate(toEvdsDate(args.bitis).split("-").reverse().join("-")), units);
+    const rows = all.length > 120 ? all.slice(-120) : all;
+    return { seri_kodu: code, kaynak: "FRED", formul: units === "lin" ? "duzey" : units, rows, total: all.length, truncated: all.length > 120 };
+  }
+  if (name === "merkez_bankasi_takvimi") {
+    const now = Date.now();
+    return {
+      gelecek_toplantilar: CB_MEETINGS.filter((m) => new Date(m.zaman).getTime() > now).sort((a, b) => a.zaman.localeCompare(b.zaman))
+        .map((m) => ({ banka: m.banka, karar: m.ad, tarih_saat_istanbul: new Date(new Date(m.zaman).getTime() + 3 * 3600000).toISOString().slice(0, 16).replace("T", " ") })),
+      son_ppk_kararlari: PPK_DECISIONS.slice(-6).map(([t, v]) => ({ tarih: t, politika_faizi: v })),
+    };
+  }
   if (name === "tuik_bultenleri") {
     const repo = env.GITHUB_REPO || "sidris/tuik-cep";
     const r = await fetch(`https://raw.githubusercontent.com/${repo}/main/data/feed.json?t=${Date.now()}`);
@@ -224,10 +284,10 @@ export async function runTool(env, name, args) {
 // ------------------------------------------------------------ grafikler
 
 const AY = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
-const FORMUL_ETIKET = { "1": "aylık/dönemsel %", "3": "yıllık %", "8": "hareketli toplam", "2": "fark", "4": "yıllık fark" };
+const FORMUL_ETIKET = { "1": "aylık/dönemsel %", "3": "yıllık %", "8": "hareketli toplam", "2": "fark", "4": "yıllık fark", pc1: "yıllık %", pch: "dönemsel %", chg: "fark", ch1: "yıllık fark" };
 const CHART_MAX_POINTS = 60;
 
-export function fmtLabel(t) {
+export function fmtLabel(t, monthly = false) {
   t = String(t || "");
   let m = t.match(/^(\d{4})-(\d{1,2})$/); // aylık
   if (m) return `${AY[Number(m[2]) - 1] || m[2]} ${m[1].slice(2)}`;
@@ -235,12 +295,14 @@ export function fmtLabel(t) {
   if (m) return `Ç${m[2]} ${m[1].slice(2)}`;
   m = t.match(/^(\d{2})-(\d{2})-(\d{4})$/); // günlük/haftalık
   if (m) return `${m[1]}.${m[2]}.${m[3].slice(2)}`;
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/); // FRED (ISO)
+  if (m) return monthly ? `${AY[Number(m[2]) - 1]} ${m[1].slice(2)}` : `${m[3]}.${m[2]}.${m[1].slice(2)}`;
   return t;
 }
 
 export function shortName(code, names) {
   if (names[code]) return names[code];
-  const cat = CATALOG.find(([c]) => c === code);
+  const cat = CATALOG.find(([c]) => c === code) || FRED_CATALOG.find(([c]) => c === code);
   if (cat) return cat[1].split(/[(,.]/)[0].trim();
   return code;
 }
@@ -256,7 +318,7 @@ export function buildCharts(outputs) {
     const f = FORMUL_ETIKET[String(o.formul)] || "";
     const label = shortName(o.seri_kodu, names) + (f ? ` · ${f}` : "");
     if (series.some((s) => s.label === label)) continue;
-    series.push({ label, dates: rows.map((r) => r[0]), data: rows.map((r) => r[1]), formul: String(o.formul), code: o.seri_kodu });
+    series.push({ label, dates: rows.map((r) => r[0]), data: rows.map((r) => r[1]), formul: String(o.formul), code: o.seri_kodu, kaynak: o.kaynak || "TCMB EVDS" });
   }
   // Aynı tarihlere sahip serileri tek grafikte birleştir (en fazla 3)
   const charts = [];
@@ -264,7 +326,10 @@ export function buildCharts(outputs) {
     const key = s.dates.join("|");
     const c = charts.find((c) => c._key === key && c.series.length < 3);
     if (c) c.series.push({ label: s.label, data: s.data });
-    else charts.push({ _key: key, title: s.label, type: s.formul === "1" ? "bar" : "line", labels: s.dates.map(fmtLabel), series: [{ label: s.label, data: s.data }], kaynak: s.code });
+    else {
+      const monthly = s.dates.every((d) => /^\d{4}-\d{2}-01$/.test(d));
+      charts.push({ _key: key, title: s.label, type: s.formul === "1" || s.formul === "pch" || s.formul === "chg" ? "bar" : "line", labels: s.dates.map((d) => fmtLabel(d, monthly)), series: [{ label: s.label, data: s.data }], kaynak: s.code, kaynak_adi: s.kaynak, dates: s.dates.map(isoDate) });
+    }
     if (charts.length >= 3 && !c) break;
   }
   return charts.map(({ _key, ...c }) => ({ ...c, title: c.series.length > 1 ? c.series.map((x) => x.label.split(" · ")[0]).join(" / ") : c.title }));
@@ -272,7 +337,7 @@ export function buildCharts(outputs) {
 
 // Telegram için grafik resmi (QuickChart; yalnızca grafik verisi gönderilir)
 export async function chartPng(chart) {
-  const colors = ["#C8102E", "#3B7BC4", "#6B6F78"];
+  const colors = ["#D50032", "#2F6FD0", "#6B6F78"];
   const config = {
     type: chart.type === "bar" ? "bar" : "line",
     data: {
@@ -286,7 +351,7 @@ export async function chartPng(chart) {
       plugins: {
         title: { display: true, text: chart.title, font: { size: 16 } },
         legend: { display: chart.series.length > 1, position: "bottom" },
-        subtitle: { display: true, text: `Kaynak: TCMB EVDS (${chart.kaynak || ""})`, position: "bottom", font: { size: 10 } },
+        subtitle: { display: true, text: `Kaynak: ${chart.kaynak_adi || "TCMB EVDS"} (${chart.kaynak || ""})`, position: "bottom", font: { size: 10 } },
       },
       scales: { x: { ticks: { maxTicksLimit: 12 } } },
     },
@@ -304,7 +369,8 @@ export async function chartPng(chart) {
 
 export function systemPrompt(today) {
   const cat = CATALOG.map(([c, d]) => `- ${c}: ${d}`).join("\n");
-  return `Sen "Veri Merkezi" asistanısın: Türkiye ekonomisi verilerini TCMB EVDS'den ve TÜİK bülten özetlerinden çekip kısa, net Türkçe yanıtlar verirsin.
+  const fred = FRED_CATALOG.map(([c, d]) => `- ${c}: ${d}`).join("\n");
+  return `Sen "Veri Merkezi" asistanısın: Türkiye ekonomisi verilerini TCMB EVDS'den, FRED'den (küresel veriler) ve TÜİK bülten özetlerinden çekip kısa, net Türkçe yanıtlar verirsin.
 Bugün: ${today} (İstanbul).
 
 KURALLAR
@@ -320,6 +386,11 @@ KURALLAR
 
 KATALOG (doğrulanmış EVDS seri kodları; önce bunları kullan)
 ${cat}
+
+FRED KATALOĞU (küresel veriler; fred_seri_verisi ile)
+${fred}
+
+Toplantı tarihleri ve son PPK kararları için merkez_bankasi_takvimi aracını kullan. Kaynağı "FRED" veya "TCMB EVDS" diye belirt.
 
 Katalogda olmayan bir veri için evds_veri_gruplari → evds_seri_listesi → evds_seri_verisi sırasını izle.
 Ekonomi verisi dışındaki sorulara kısaca bu botun yalnızca ekonomik veri için olduğunu söyle.`;
@@ -539,70 +610,290 @@ async function handleTelegram(env, update) {
 }
 
 // ------------------------------------------------------------ göstergeler (uygulamadaki Göstergeler sekmesi)
+// grup: "tr" (Türkiye) | "dunya" (Dünya). kaynak: "evds" | "fred".
+// kiyas: "onceki" = son gözlem ile bir önceki gözlem; aksi halde "gun" günlük pencerenin başına göre.
 
 export const INDICATORS = [
-  { id: "tufe", ad: "Yıllık TÜFE", kod: "TP.TUKFIY2025.GENEL", formul: "3", birim: "%", ay: 14, tip: "oran" },
-  { id: "ufe", ad: "Yıllık Yİ-ÜFE", kod: "TP.TUFE1YI.T1", formul: "3", birim: "%", ay: 14, tip: "oran" },
-  { id: "usd", ad: "Dolar/TL", kod: "TP.DK.USD.A.YTL", birim: "TL", gun: 45, tip: "duzey" },
-  { id: "eur", ad: "Euro/TL", kod: "TP.DK.EUR.A.YTL", birim: "TL", gun: 45, tip: "duzey" },
-  { id: "rezerv", ad: "TCMB brüt rezervi", kod: "TP.AB.TOPLAM", birim: "mlr $", olcek: 0.001, gun: 190, tip: "duzey" },
-  { id: "beklenti", ad: "Yıl sonu TÜFE beklentisi", kod: "TP.PKAUO.S01.D.U", birim: "%", ay: 14, tip: "oran", not: "Piyasa Katılımcıları Anketi" },
-  { id: "issizlik", ad: "İşsizlik oranı", kod: "TP.MEA.TOPLAM.TIG08", birim: "%", ay: 14, tip: "oran", not: "Mevsimsellikten arındırılmış" },
-  { id: "kko", ad: "Kapasite kullanım oranı", kod: "TP.KKO.MA", birim: "%", ay: 14, tip: "oran", not: "İmalat sanayi, MA" },
-  { id: "faiz", ad: "Politika faizi", kod: "TP.BISPOLFAIZ.TUR", birim: "%", ay: 14, tip: "oran", not: "BIS kaynağı, ay sonu; gecikmeli olabilir" },
+  { id: "tufe", grup: "tr", ad: "Yıllık TÜFE", kod: "TP.TUKFIY2025.GENEL", formul: "3", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a" },
+  { id: "ufe", grup: "tr", ad: "Yıllık Yİ-ÜFE", kod: "TP.TUFE1YI.T1", formul: "3", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a" },
+  { id: "usd", grup: "tr", ad: "Dolar/TL", kod: "TP.DK.USD.A.YTL", birim: "TL", gun: 30, tip: "duzey", frekans: "g" },
+  { id: "eur", grup: "tr", ad: "Euro/TL", kod: "TP.DK.EUR.A.YTL", birim: "TL", gun: 30, tip: "duzey", frekans: "g" },
+  { id: "rezerv", grup: "tr", ad: "TCMB brüt rezervi", kod: "TP.AB.TOPLAM", birim: "mlr $", olcek: 0.001, gun: 182, tip: "duzey", frekans: "g" },
+  { id: "beklenti", grup: "tr", ad: "Yıl sonu TÜFE beklentisi", kod: "TP.PKAUO.S01.D.U", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "Piyasa Katılımcıları Anketi" },
+  { id: "issizlik", grup: "tr", ad: "İşsizlik oranı", kod: "TP.MEA.TOPLAM.TIG08", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "Mevsimsellikten arındırılmış" },
+  { id: "kko", grup: "tr", ad: "Kapasite kullanım oranı", kod: "TP.KKO.MA", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "İmalat sanayi, MA" },
+  { id: "faiz", grup: "tr", ad: "Politika faizi (BIS)", kod: "TP.BISPOLFAIZ.TUR", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "BIS kaynağı, ay sonu; birkaç ay gecikmeli. Güncel karar PPK kartında." },
+
+  { id: "fed", grup: "dunya", kaynak: "fred", ad: "Fed faizi (üst sınır)", kod: "DFEDTARU", birim: "%", gun: 182, tip: "oran", frekans: "g", not: "Fed politika faizi hedef aralığının üst sınırı" },
+  { id: "ecb", grup: "dunya", kaynak: "fred", ad: "ECB mevduat faizi", kod: "ECBDFR", birim: "%", gun: 182, tip: "oran", frekans: "g" },
+  { id: "abd_tufe", grup: "dunya", kaynak: "fred", ad: "ABD yıllık TÜFE", kod: "CPIAUCSL", units: "pc1", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "FRED üzerinden hesaplanan yıllık değişim" },
+  { id: "euro_tufe", grup: "dunya", kaynak: "fred", ad: "Euro bölgesi yıllık enflasyon", kod: "CP0000EZ19M086NEST", units: "pc1", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "HICP, FRED üzerinden hesaplanan yıllık değişim" },
+  { id: "abd10", grup: "dunya", kaynak: "fred", ad: "ABD 10 yıllık tahvil", kod: "DGS10", birim: "%", gun: 30, tip: "oran", frekans: "g" },
+  { id: "brent", grup: "dunya", kaynak: "fred", ad: "Brent petrol", kod: "DCOILBRENTEU", birim: "$", gun: 30, tip: "duzey", frekans: "g", not: "Varil başına ABD doları" },
+  { id: "altin", grup: "dunya", ad: "Altın (ons)", kod: "TP.ALTINPIYASA.KAP03", birim: "$", gun: 30, tip: "duzey", frekans: "g", not: "Borsa İstanbul kapanış fiyatı, ABD doları/ons" },
+  { id: "dxy", grup: "dunya", kaynak: "fred", ad: "Doların genel değeri", kod: "DTWEXBGS", birim: "", gun: 30, tip: "duzey", frekans: "g", not: "Fed geniş ticaret ağırlıklı dolar endeksi" },
+  { id: "vix", grup: "dunya", kaynak: "fred", ad: "VIX oynaklık endeksi", kod: "VIXCLS", birim: "", gun: 30, tip: "duzey", frekans: "g", not: "S&P 500 opsiyonlarından türetilen beklenen oynaklık" },
+  { id: "abd_issizlik", grup: "dunya", kaynak: "fred", ad: "ABD işsizlik oranı", kod: "UNRATE", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a" },
+];
+
+export const POLICY_PEERS = [
+  ["TUR", "Türkiye"], ["BRA", "Brezilya"], ["MEX", "Meksika"], ["ZAF", "Güney Afrika"],
+  ["IND", "Hindistan"], ["POL", "Polonya"], ["USA", "ABD"], ["XM", "Euro Bölgesi"],
+];
+
+// PPK kararları (bir hafta vadeli repo, %). Yeni karar çıktığında bu tabloya eklenir.
+export const PPK_DECISIONS = [
+  ["2025-12-11", 38], ["2026-01-22", 37], ["2026-03-12", 37], ["2026-04-22", 37], ["2026-06-11", 37],
+  ["2026-07-23", 37], ["2026-09-10", 37], ["2026-10-22", 36], ["2026-12-10", 36],
+];
+// Toplantı takvimi (karar saatleri UTC). Kaynak: TCMB, Fed, ECB duyuruları.
+export const CB_MEETINGS = [
+  ...["2027-01-21", "2027-03-18", "2027-04-22", "2027-06-10"].map((d) => ({ banka: "TCMB", ad: "PPK faiz kararı", zaman: `${d}T11:00:00Z` })),
+  ...["2027-01-27T19:00", "2027-03-17T18:00", "2027-04-28T18:00", "2027-06-09T18:00", "2027-07-28T18:00", "2027-09-15T18:00", "2027-11-17T19:00"]
+    .map((d) => ({ banka: "Fed", ad: "Fed (FOMC) faiz kararı", zaman: `${d}:00Z` })),
+  ...["2026-12-17T13:15", "2027-02-04T13:15", "2027-03-18T13:15", "2027-04-29T12:15", "2027-06-10T12:15", "2027-07-22T12:15", "2027-09-09T12:15", "2027-10-28T12:15"]
+    .map((d) => ({ banka: "ECB", ad: "ECB faiz kararı", zaman: `${d}:00Z` })),
 ];
 
 const trNum = (v, d = 2) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export function indicatorCard(def, rows) {
-  const pts = rows.filter((r) => typeof r[1] === "number").map((r) => [r[0], r[1] * (def.olcek || 1)]).slice(-30);
-  if (pts.length < 2) return null;
-  const [lastT, last] = pts[pts.length - 1];
-  const dec = def.birim === "TL" ? 4 : def.birim === "mlr $" ? 1 : 2;
+// EVDS ("DD-MM-YYYY", "YYYY-M", "YYYY-Q1") ve FRED ("YYYY-MM-DD") tarihlerini ISO'ya çevir
+export function isoDate(t) {
+  t = String(t || "");
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return t;
+  m = t.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  m = t.match(/^(\d{4})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-01`;
+  m = t.match(/^(\d{4})-Q(\d)$/);
+  if (m) return `${m[1]}-${String((Number(m[2]) - 1) * 3 + 1).padStart(2, "0")}-01`;
+  return t;
+}
+
+export function isoLabel(iso, frekans) {
+  const [y, mo, d] = String(iso).split("-");
+  if (frekans === "a") return `${AY[Number(mo) - 1]} ${y.slice(2)}`;
+  return `${d}.${mo}.${y.slice(2)}`;
+}
+
+export function fmtValue(def, v) {
+  const dec = def.birim === "TL" ? 4 : def.birim === "mlr $" ? 1 : def.id === "altin" || def.id === "dxy" ? 1 : 2;
+  if (def.birim === "%") return `%${trNum(v)}`;
+  if (def.birim === "$") return `${trNum(v, dec)} $`;
+  return def.birim ? `${trNum(v, dec)} ${def.birim}` : trNum(v, dec);
+}
+
+function downsample(pts, frekans) {
+  if (frekans !== "g" || pts.length < 500) return pts;
+  const cut = pts.length - 400; // son ~400 gözlem tam, öncesi 5'te bir
+  return pts.filter((_, i) => i >= cut || i % 5 === 0);
+}
+
+export function indicatorCard(def, rows, now = new Date()) {
+  const all = rows.filter((r) => typeof r[1] === "number").map((r) => [isoDate(r[0]), Math.round(r[1] * (def.olcek || 1) * 10000) / 10000]);
+  if (all.length < 2) return null;
+  const [lastT, last] = all[all.length - 1];
   let degisim;
-  if (def.tip === "oran") {
-    const prev = pts[pts.length - 2][1];
-    const d = last - prev;
-    degisim = { metin: `${d >= 0 ? "+" : "−"}${trNum(Math.abs(d))} puan`, yon: Math.sign(d), kiyas: "önceki döneme göre" };
+  let ref;
+  if (def.kiyas === "onceki" || !def.gun) {
+    ref = all[all.length - 2][1];
   } else {
-    const first = pts[0][1];
-    const d = ((last - first) / first) * 100;
-    degisim = { metin: `${d >= 0 ? "+" : "−"}%${trNum(Math.abs(d))}`, yon: Math.sign(d), kiyas: def.gun > 60 ? "son 6 ayda" : "son 30 günde" };
+    const since = new Date(new Date(lastT).getTime() - def.gun * 86400000).toISOString().slice(0, 10);
+    ref = (all.find((p) => p[0] >= since) || all[0])[1];
   }
-  const deger = def.birim === "%" ? `%${trNum(last)}` : `${trNum(last, dec)} ${def.birim}`;
+  const kiyas = def.kiyas === "onceki" || !def.gun ? "önceki döneme göre" : def.gun > 60 ? "son 6 ayda" : "son 30 günde";
+  if (def.tip === "oran") {
+    const d = Math.round((last - ref) * 100) / 100;
+    degisim = { metin: d === 0 ? "değişmedi" : `${d > 0 ? "+" : "−"}${trNum(Math.abs(d))} puan`, yon: Math.sign(d), kiyas };
+  } else {
+    const d = ((last - ref) / ref) * 100;
+    degisim = { metin: `${d >= 0 ? "+" : "−"}%${trNum(Math.abs(d))}`, yon: Math.sign(Math.round(d * 100)), kiyas };
+  }
+  const tail = all.slice(-30);
+  const hist = downsample(all, def.frekans);
   return {
-    id: def.id, ad: def.ad, deger, tarih: fmtLabel(lastT), degisim, not: def.not || "", kod: def.kod,
-    grafik: { title: def.ad, type: "line", labels: pts.map((p) => fmtLabel(p[0])), series: [{ label: def.ad, data: pts.map((p) => Math.round(p[1] * 10000) / 10000) }] },
+    id: def.id, grup: def.grup || "tr", ad: def.ad, deger: fmtValue(def, last), son: last, tarih: isoLabel(lastT, def.frekans),
+    degisim, not: def.not || "", kod: def.kod, kaynak: def.kaynak === "fred" ? "FRED" : "TCMB EVDS",
+    birim: def.birim, frekans: def.frekans,
+    gecmis: { t: hist.map((p) => p[0]), v: hist.map((p) => p[1]) },
+    // eski uygulama sürümleri için (v1.5)
+    grafik: { title: def.ad, type: "line", labels: tail.map((p) => isoLabel(p[0], def.frekans)), series: [{ label: def.ad, data: tail.map((p) => p[1]) }] },
   };
 }
 
-export async function buildIndicators(env, now = new Date()) {
+// ------------------------------------------------------------ FRED (ABD Merkez Bankası St. Louis şubesi veri sistemi)
+
+export async function fredSeries(env, id, start, end, units = "lin") {
+  if (!env.FRED_API_KEY) throw new Error("FRED anahtarı tanımlı değil");
+  if (!/^[A-Z0-9_]{2,40}$/.test(id)) throw new Error("Geçersiz FRED seri kodu");
+  if (!/^(lin|chg|ch1|pch|pc1|pca|log)$/.test(units)) units = "lin";
+  const u = `https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${encodeURIComponent(env.FRED_API_KEY)}` +
+    `&file_type=json&observation_start=${start}&observation_end=${end}&units=${units}`;
+  const r = await fetch(u);
+  const text = await r.text();
+  if (!r.ok) throw new Error(`FRED HTTP ${r.status}: ${text.slice(0, 160).replace(env.FRED_API_KEY, "***")}`);
+  const j = JSON.parse(text);
+  return (j.observations || []).filter((o) => o.value !== "." && o.value !== "").map((o) => [o.date, Math.round(Number(o.value) * 10000) / 10000]);
+}
+
+async function seriesRows(env, def, start, end) {
+  if (def.kaynak === "fred") return fredSeries(env, def.kod, start, end, def.units || "lin");
+  return evdsAll(env, def.kod, start, end, def.formul || "");
+}
+
+async function evdsAll(env, code, start, end, formul = "") {
+  let path = `series=${code}&startDate=${toEvdsDate(start)}&endDate=${toEvdsDate(end)}&type=json`;
+  if (formul) path += `&formulas=${formul}`;
+  return parseSeriesItems(await evdsFetch(env, path), 5000).rows;
+}
+
+export async function buildPpk(env, now = new Date()) {
   const today = todayTR(now);
-  const daysAgo = (n) => new Date(now.getTime() - n * 86400000).toISOString().slice(0, 10);
-  const cards = await Promise.all(INDICATORS.map(async (def) => {
+  const past = PPK_DECISIONS.filter(([d]) => d <= today);
+  const [sonTarih, faiz] = past[past.length - 1];
+  const onceki = past.length > 1 ? past[past.length - 2][1] : null;
+  const sonraki = CB_MEETINGS.filter((m) => m.banka === "TCMB" && new Date(m.zaman) > now).sort((a, b) => a.zaman.localeCompare(b.zaman))[0] || null;
+  let beklenti = null;
+  try {
+    const start = new Date(now.getTime() - 120 * 86400000).toISOString().slice(0, 10);
+    const rows = await evdsAll(env, "TP.PKAUO.S04.C.U", start, today);
+    if (rows.length) beklenti = { deger: rows[rows.length - 1][1], anket: isoLabel(isoDate(rows[rows.length - 1][0]), "a") };
+  } catch (e) {
+    console.log("PPK beklenti hatası", e && e.message);
+  }
+  let yilSonu = null;
+  try {
+    const start = new Date(now.getTime() - 120 * 86400000).toISOString().slice(0, 10);
+    const rows = await evdsAll(env, "TP.PKAUO.S04.I.U", start, today);
+    if (rows.length) yilSonu = rows[rows.length - 1][1];
+  } catch {}
+  return {
+    faiz, son_karar: sonTarih, degisim: onceki == null ? 0 : Math.round((faiz - onceki) * 100),
+    sonraki: sonraki ? sonraki.zaman : null, beklenti, gelecek_yil_sonu_beklenti: yilSonu,
+    kararlar: PPK_DECISIONS.slice(-8).map(([t, v]) => ({ t, v })),
+    not: "Beklenti: TCMB Piyasa Katılımcıları Anketi, ilk toplantı için politika faizi beklentisi",
+  };
+}
+
+export async function buildPolicyPeers(env, now = new Date()) {
+  const today = todayTR(now);
+  const start = new Date(now.getTime() - 5 * 366 * 86400000).toISOString().slice(0, 10);
+  const out = await Promise.all(POLICY_PEERS.map(async ([c, ad]) => {
     try {
-      const start = def.gun ? daysAgo(def.gun) : daysAgo(def.ay * 31 + 40);
-      const res = await runTool(env, "evds_seri_verisi", { seri_kodu: def.kod, baslangic: start, bitis: today, formul: def.formul || "" });
-      return indicatorCard(def, res.rows);
+      const rows = (await evdsAll(env, `TP.BISPOLFAIZ.${c}`, start, today)).filter((r) => typeof r[1] === "number");
+      if (!rows.length) return null;
+      return { kod: c, ad, son: rows[rows.length - 1][1], tarih: isoLabel(isoDate(rows[rows.length - 1][0]), "a"), gecmis: { t: rows.map((r) => isoDate(r[0])), v: rows.map((r) => r[1]) } };
+    } catch (e) {
+      console.log("BIS hatası", c, e && e.message);
+      return null;
+    }
+  }));
+  return { baslik: "Politika faizleri", kaynak: "BIS (TCMB EVDS üzerinden), ay sonu", ulkeler: out.filter(Boolean) };
+}
+
+export async function buildIndicators(env, now = new Date(), only = null) {
+  const today = todayTR(now);
+  const defs = only ? INDICATORS.filter((d) => only.includes(d.id)) : INDICATORS;
+  const years = only ? 0.25 : 5;
+  const cards = await Promise.all(defs.map(async (def) => {
+    try {
+      if (def.kaynak === "fred" && !env.FRED_API_KEY) return null;
+      const back = def.frekans === "a" ? years * 366 + 430 : years * 366 + 40;
+      const start = new Date(now.getTime() - Math.max(back, 200) * 86400000).toISOString().slice(0, 10);
+      return indicatorCard(def, await seriesRows(env, def, start, today), now);
     } catch (e) {
       console.log("gösterge hatası", def.id, e && e.message);
       return null;
     }
   }));
-  return { guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean) };
+  if (only) return { guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean) };
+  const [ppk, faizler] = await Promise.all([buildPpk(env, now).catch(() => null), buildPolicyPeers(env, now).catch(() => null)]);
+  return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean), ppk, faizler, takvim: CB_MEETINGS };
 }
+
+const IND_CACHE = "gostergeler-v2";
 
 async function handleIndicators(env, request) {
   if (!deviceAllowed(env, request.headers.get("x-device") || "")) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
-  const fresh = new URL(request.url).searchParams.get("yenile") === "1";
-  if (env.CHAT && !fresh) {
-    const cached = await env.CHAT.get("gostergeler-v1");
-    if (cached) return new Response(cached, { headers: { "content-type": "application/json; charset=utf-8" } });
+  const url = new URL(request.url);
+  const fresh = url.searchParams.get("yenile") === "1";
+  const lite = url.searchParams.get("ozet") === "1"; // widget için: geçmiş olmadan
+  let body = null;
+  if (env.CHAT && !fresh) body = await env.CHAT.get(IND_CACHE);
+  if (!body) {
+    const data = await buildIndicators(env);
+    body = JSON.stringify(data);
+    if (env.CHAT && data.kartlar.length) await env.CHAT.put(IND_CACHE, body, { expirationTtl: 3 * 3600 });
   }
-  const data = await buildIndicators(env);
-  const body = JSON.stringify(data);
-  if (env.CHAT && data.kartlar.length) await env.CHAT.put("gostergeler-v1", body, { expirationTtl: 3 * 3600 });
+  if (lite) {
+    const d = JSON.parse(body);
+    body = JSON.stringify({
+      guncelleme: d.guncelleme, ppk: d.ppk ? { faiz: d.ppk.faiz, sonraki: d.ppk.sonraki } : null,
+      kartlar: d.kartlar.map(({ gecmis, grafik, ...k }) => ({ ...k, kisa: grafik ? grafik.series[0].data : [] })),
+    });
+  }
   return new Response(body, { headers: { "content-type": "application/json; charset=utf-8" } });
+}
+
+// ------------------------------------------------------------ alarmlar (eşik aşılınca bildirim)
+
+const ALARM_KEY = "alarmlar-v1";
+const loadAlarms = async (env) => (env.CHAT ? JSON.parse((await env.CHAT.get(ALARM_KEY)) || "[]") : []);
+const saveAlarms = async (env, list) => env.CHAT && env.CHAT.put(ALARM_KEY, JSON.stringify(list));
+
+async function handleAlarms(env, request) {
+  const device = String(request.headers.get("x-device") || "").trim();
+  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  let list = await loadAlarms(env);
+  if (request.method === "POST") {
+    let b;
+    try { b = await request.json(); } catch { return Response.json({ hata: "Geçersiz istek" }, { status: 400 }); }
+    const def = INDICATORS.find((d) => d.id === b.id);
+    const esik = Number(String(b.esik).replace(",", "."));
+    if (!def || !Number.isFinite(esik)) return Response.json({ hata: "Gösterge veya eşik geçersiz" }, { status: 400 });
+    const son = Number(b.son);
+    const yon = b.yon === "asagi" || b.yon === "yukari" ? b.yon : Number.isFinite(son) && esik < son ? "asagi" : "yukari";
+    const mine = list.filter((a) => a.cihaz === device);
+    if (mine.length >= 20) return Response.json({ hata: "En fazla 20 alarm kurabilirsin" }, { status: 400 });
+    const no = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    list.push({ no, cihaz: device, id: def.id, ad: def.ad, esik, yon, kuruldu: new Date().toISOString() });
+    await saveAlarms(env, list);
+  } else if (request.method === "DELETE") {
+    const no = new URL(request.url).searchParams.get("no");
+    list = list.filter((a) => !(a.cihaz === device && a.no === no));
+    await saveAlarms(env, list);
+  }
+  return Response.json({ alarmlar: list.filter((a) => a.cihaz === device).map(({ cihaz, ...a }) => a) });
+}
+
+export async function checkAlarms(env, now = new Date()) {
+  const list = await loadAlarms(env);
+  if (!list.length) return { kontrol: 0, tetiklenen: 0 };
+  const ids = [...new Set(list.map((a) => a.id))];
+  const { kartlar } = await buildIndicators(env, now, ids);
+  const val = Object.fromEntries(kartlar.map((k) => [k.id, k]));
+  const fired = [];
+  const keep = [];
+  for (const a of list) {
+    const k = val[a.id];
+    if (k && ((a.yon === "yukari" && k.son >= a.esik) || (a.yon === "asagi" && k.son <= a.esik))) fired.push({ a, k });
+    else keep.push(a);
+  }
+  if (fired.length) {
+    const def = (id) => INDICATORS.find((d) => d.id === id);
+    await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(fired.map(({ a, k }) => ({
+        to: a.cihaz, sound: "default", channelId: "tuik", data: { tab: "ind" },
+        title: `Alarm: ${a.ad}`,
+        body: `${fmtValue(def(a.id), a.esik)} ${a.yon === "yukari" ? "üstüne çıktı" : "altına indi"} · şu an ${k.deger} (${k.tarih})`,
+      }))),
+    });
+    await saveAlarms(env, keep);
+  }
+  return { kontrol: list.length, tetiklenen: fired.length };
 }
 
 // ------------------------------------------------------------ sabah özeti (her iş günü 09:00)
@@ -616,9 +907,13 @@ export async function morningBrief(env, now = new Date()) {
   if (!r.ok) throw new Error(`takvim alınamadı: HTTP ${r.status}`);
   const cal = await r.json();
   const today = todayTR(now);
-  const items = cal.filter((c) => c.date === today).map((c) => shortTitle(c.title));
+  const items = cal.filter((c) => c.date === today).map((c) => `${shortTitle(c.title)} (10:00)`);
+  for (const m of CB_MEETINGS) {
+    const tr = new Date(new Date(m.zaman).getTime() + 3 * 3600000).toISOString();
+    if (tr.slice(0, 10) === today) items.push(`${m.ad} (${tr.slice(11, 16)})`);
+  }
   if (!items.length) return { gonderildi: false, neden: "bugün yayın yok" };
-  const body = `10:00 · ${items.join(", ")}`;
+  const body = items.join(", ");
   const tokens = String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean);
   if (tokens.length) {
     await fetch("https://exp.host/--/api/v2/push/send", {
@@ -629,7 +924,7 @@ export async function morningBrief(env, now = new Date()) {
   }
   const ids = String(env.ALLOWED_TG_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
   for (const id of ids) {
-    await tg(env, "sendMessage", { chat_id: id, text: `☀️ Bugün açıklanacaklar\n${items.map((t) => `• ${t} (10:00)`).join("\n")}` });
+    await tg(env, "sendMessage", { chat_id: id, text: `☀️ Bugün açıklanacaklar\n${items.map((t) => `• ${t}`).join("\n")}` });
   }
   return { gonderildi: true, body };
 }
@@ -700,7 +995,11 @@ export default {
         out.iz = res.trace;
         if (url.searchParams.get("gosterge")) {
           const g = await buildIndicators(env);
-          out.gostergeler = g.kartlar.map((k) => `${k.ad}: ${k.deger} (${k.tarih}, ${k.degisim.metin} ${k.degisim.kiyas})`);
+          out.gostergeler = g.kartlar.map((k) => `[${k.grup}] ${k.ad}: ${k.deger} (${k.tarih}, ${k.degisim.metin} ${k.degisim.kiyas}; geçmiş ${k.gecmis.t.length} nokta)`);
+          out.ppk = g.ppk;
+          out.faizler = g.faizler ? g.faizler.ulkeler.map((u) => `${u.ad}: %${u.son} (${u.tarih})`) : null;
+          out.alarm = await checkAlarms(env);
+          out.gosterge_bayt = JSON.stringify(g).length;
         }
         out.gecmis_uzunlugu = hist.length;
         out.soru = q;
@@ -723,12 +1022,18 @@ export default {
 
     if (url.pathname === "/chat" && request.method === "POST") return handleAppChat(env, request);
     if (url.pathname === "/gostergeler") return handleIndicators(env, request);
+    if (url.pathname === "/alarmlar") return handleAlarms(env, request);
 
     if (url.pathname === "/health") return new Response("ok");
     return new Response("Veri Merkezi bot", { status: 404 });
   },
 
+  // Saatlik: alarmları kontrol et; hafta içi 06:00 UTC (09:00 İstanbul) sabah özetini gönder
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(morningBrief(env).then((r) => console.log("sabah özeti", JSON.stringify(r))).catch((e) => console.log("sabah özeti hatası", e && e.message)));
+    const t = new Date(event.scheduledTime || Date.now());
+    if (t.getUTCHours() === 6 && t.getUTCDay() >= 1 && t.getUTCDay() <= 5) {
+      ctx.waitUntil(morningBrief(env).then((r) => console.log("sabah özeti", JSON.stringify(r))).catch((e) => console.log("sabah özeti hatası", e && e.message)));
+    }
+    ctx.waitUntil(checkAlarms(env, t).then((r) => console.log("alarm", JSON.stringify(r))).catch((e) => console.log("alarm hatası", e && e.message)));
   },
 };
