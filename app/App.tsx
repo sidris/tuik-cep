@@ -22,6 +22,7 @@ import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { sharePdf } from './src/pdf';
 import { MiniChart, type ChartData } from './src/Chart';
+import { AskScreen } from './src/Ask';
 
 // ---------------------------------------------------------------- tipler
 
@@ -144,7 +145,7 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfErr, setPdfErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<'feed' | 'calendar' | 'fav'>('feed');
+  const [tab, setTab] = useState<'feed' | 'calendar' | 'fav' | 'ask'>('feed');
   const [query, setQuery] = useState('');
   const [favs, setFavs] = useState<number[]>([]);
   const [calendar, setCalendar] = useState<CalEntry[]>([]);
@@ -412,22 +413,25 @@ export default function App() {
     { key: 'feed', label: 'Bültenler' },
     { key: 'calendar', label: 'Takvim' },
     { key: 'fav', label: `Favoriler${favs.length ? ` (${favs.length})` : ''}` },
+    { key: 'ask', label: 'Sor' },
   ];
 
   return (
     <View style={s.root}>
       <StatusBar style={dark ? 'light' : 'dark'} />
       {header('TÜİK Cep', undefined, { label: 'Ayarlar', onPress: () => setScreen('settings') })}
-      <View style={s.tabs}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tabs}>
         {tabs.map((t) => (
           <Pressable key={t.key} onPress={() => setTab(t.key)} style={[s.tab, tab === t.key && s.tabActive]}>
             <Text style={[s.tabText, tab === t.key && s.tabTextActive]}>{t.label}</Text>
           </Pressable>
         ))}
-      </View>
-      {error && <Text style={[s.err, { paddingHorizontal: 16, paddingTop: 8 }]}>{error}</Text>}
+      </ScrollView>
+      {error && tab !== 'ask' && <Text style={[s.err, { paddingHorizontal: 16, paddingTop: 8 }]}>{error}</Text>}
 
-      {tab === 'calendar' ? (
+      {tab === 'ask' ? (
+        <AskScreen c={c} token={token} tokenErr={tokenErr} />
+      ) : tab === 'calendar' ? (
         <FlatList
           data={calendar}
           keyExtractor={(x) => `${x.date}-${x.title}`}
@@ -511,7 +515,7 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: c.text },
   headerBtn: { color: c.accent, fontSize: 15, fontWeight: '600' },
   pad: { padding: 16, paddingBottom: 48 },
-  tabs: { flexDirection: 'row', paddingHorizontal: 12, paddingTop: 10, gap: 6 },
+  tabs: { flexDirection: 'row', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 2, gap: 6 },
   tab: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   tabActive: { backgroundColor: c.accent, borderColor: c.accent },
   tabText: { color: c.text, fontSize: 14, fontWeight: '600' },
