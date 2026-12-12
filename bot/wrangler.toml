@@ -11,5 +11,9 @@ GITHUB_REPO = "sidris/tuik-cep"
 binding = "CHAT"
 id = "__KV_ID__"
 
+# Sabah özeti: hafta içi 09:00 (İstanbul) = 06:00 UTC
+[triggers]
+crons = ["0 6 * * 1-5"]
+
 [observability]
 enabled = true

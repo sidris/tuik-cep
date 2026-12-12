@@ -1,4 +1,4 @@
-// TÜİK Cep — soru-cevap botu (Cloudflare Worker)
+// Veri Merkezi (eski adıyla TÜİK Cep) — soru-cevap botu (Cloudflare Worker)
 // Telegram'dan (ve ileride uygulamadan) gelen soruları Gemini + EVDS + TÜİK özet arşivi ile yanıtlar.
 //
 // Ortam (wrangler secret / vars):
@@ -304,7 +304,7 @@ export async function chartPng(chart) {
 
 export function systemPrompt(today) {
   const cat = CATALOG.map(([c, d]) => `- ${c}: ${d}`).join("\n");
-  return `Sen "TÜİK Cep" asistanısın: Türkiye ekonomisi verilerini TCMB EVDS'den ve TÜİK bülten özetlerinden çekip kısa, net Türkçe yanıtlar verirsin.
+  return `Sen "Veri Merkezi" asistanısın: Türkiye ekonomisi verilerini TCMB EVDS'den ve TÜİK bülten özetlerinden çekip kısa, net Türkçe yanıtlar verirsin.
 Bugün: ${today} (İstanbul).
 
 KURALLAR
@@ -538,6 +538,102 @@ async function handleTelegram(env, update) {
   }
 }
 
+// ------------------------------------------------------------ göstergeler (uygulamadaki Göstergeler sekmesi)
+
+export const INDICATORS = [
+  { id: "tufe", ad: "Yıllık TÜFE", kod: "TP.TUKFIY2025.GENEL", formul: "3", birim: "%", ay: 14, tip: "oran" },
+  { id: "ufe", ad: "Yıllık Yİ-ÜFE", kod: "TP.TUFE1YI.T1", formul: "3", birim: "%", ay: 14, tip: "oran" },
+  { id: "usd", ad: "Dolar/TL", kod: "TP.DK.USD.A.YTL", birim: "TL", gun: 45, tip: "duzey" },
+  { id: "eur", ad: "Euro/TL", kod: "TP.DK.EUR.A.YTL", birim: "TL", gun: 45, tip: "duzey" },
+  { id: "rezerv", ad: "TCMB brüt rezervi", kod: "TP.AB.TOPLAM", birim: "mlr $", olcek: 0.001, gun: 190, tip: "duzey" },
+  { id: "beklenti", ad: "Yıl sonu TÜFE beklentisi", kod: "TP.PKAUO.S01.D.U", birim: "%", ay: 14, tip: "oran", not: "Piyasa Katılımcıları Anketi" },
+  { id: "issizlik", ad: "İşsizlik oranı", kod: "TP.MEA.TOPLAM.TIG08", birim: "%", ay: 14, tip: "oran", not: "Mevsimsellikten arındırılmış" },
+  { id: "kko", ad: "Kapasite kullanım oranı", kod: "TP.KKO.MA", birim: "%", ay: 14, tip: "oran", not: "İmalat sanayi, MA" },
+  { id: "faiz", ad: "Politika faizi", kod: "TP.BISPOLFAIZ.TUR", birim: "%", ay: 14, tip: "oran", not: "BIS kaynağı, ay sonu; gecikmeli olabilir" },
+];
+
+const trNum = (v, d = 2) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+export function indicatorCard(def, rows) {
+  const pts = rows.filter((r) => typeof r[1] === "number").map((r) => [r[0], r[1] * (def.olcek || 1)]).slice(-30);
+  if (pts.length < 2) return null;
+  const [lastT, last] = pts[pts.length - 1];
+  const dec = def.birim === "TL" ? 4 : def.birim === "mlr $" ? 1 : 2;
+  let degisim;
+  if (def.tip === "oran") {
+    const prev = pts[pts.length - 2][1];
+    const d = last - prev;
+    degisim = { metin: `${d >= 0 ? "+" : "−"}${trNum(Math.abs(d))} puan`, yon: Math.sign(d), kiyas: "önceki döneme göre" };
+  } else {
+    const first = pts[0][1];
+    const d = ((last - first) / first) * 100;
+    degisim = { metin: `${d >= 0 ? "+" : "−"}%${trNum(Math.abs(d))}`, yon: Math.sign(d), kiyas: def.gun > 60 ? "son 6 ayda" : "son 30 günde" };
+  }
+  const deger = def.birim === "%" ? `%${trNum(last)}` : `${trNum(last, dec)} ${def.birim}`;
+  return {
+    id: def.id, ad: def.ad, deger, tarih: fmtLabel(lastT), degisim, not: def.not || "", kod: def.kod,
+    grafik: { title: def.ad, type: "line", labels: pts.map((p) => fmtLabel(p[0])), series: [{ label: def.ad, data: pts.map((p) => Math.round(p[1] * 10000) / 10000) }] },
+  };
+}
+
+export async function buildIndicators(env, now = new Date()) {
+  const today = todayTR(now);
+  const daysAgo = (n) => new Date(now.getTime() - n * 86400000).toISOString().slice(0, 10);
+  const cards = await Promise.all(INDICATORS.map(async (def) => {
+    try {
+      const start = def.gun ? daysAgo(def.gun) : daysAgo(def.ay * 31 + 40);
+      const res = await runTool(env, "evds_seri_verisi", { seri_kodu: def.kod, baslangic: start, bitis: today, formul: def.formul || "" });
+      return indicatorCard(def, res.rows);
+    } catch (e) {
+      console.log("gösterge hatası", def.id, e && e.message);
+      return null;
+    }
+  }));
+  return { guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean) };
+}
+
+async function handleIndicators(env, request) {
+  if (!deviceAllowed(env, request.headers.get("x-device") || "")) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  const fresh = new URL(request.url).searchParams.get("yenile") === "1";
+  if (env.CHAT && !fresh) {
+    const cached = await env.CHAT.get("gostergeler-v1");
+    if (cached) return new Response(cached, { headers: { "content-type": "application/json; charset=utf-8" } });
+  }
+  const data = await buildIndicators(env);
+  const body = JSON.stringify(data);
+  if (env.CHAT && data.kartlar.length) await env.CHAT.put("gostergeler-v1", body, { expirationTtl: 3 * 3600 });
+  return new Response(body, { headers: { "content-type": "application/json; charset=utf-8" } });
+}
+
+// ------------------------------------------------------------ sabah özeti (her iş günü 09:00)
+
+const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
+const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
+
+export async function morningBrief(env, now = new Date()) {
+  const repo = env.GITHUB_REPO || "sidris/tuik-cep";
+  const r = await fetch(`https://raw.githubusercontent.com/${repo}/main/data/calendar.json?t=${Date.now()}`);
+  if (!r.ok) throw new Error(`takvim alınamadı: HTTP ${r.status}`);
+  const cal = await r.json();
+  const today = todayTR(now);
+  const items = cal.filter((c) => c.date === today).map((c) => shortTitle(c.title));
+  if (!items.length) return { gonderildi: false, neden: "bugün yayın yok" };
+  const body = `10:00 · ${items.join(", ")}`;
+  const tokens = String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (tokens.length) {
+    await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(tokens.map((to) => ({ to, title: "Bugün açıklanacaklar", body, sound: "default", channelId: "tuik", data: { tab: "calendar" } }))),
+    });
+  }
+  const ids = String(env.ALLOWED_TG_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  for (const id of ids) {
+    await tg(env, "sendMessage", { chat_id: id, text: `☀️ Bugün açıklanacaklar\n${items.map((t) => `• ${t} (10:00)`).join("\n")}` });
+  }
+  return { gonderildi: true, body };
+}
+
 // ------------------------------------------------------------ uygulama (Sor sekmesi)
 
 export function deviceAllowed(env, device) {
@@ -602,6 +698,10 @@ export default {
         const hist = url.searchParams.get("tg") ? await loadHistory(env, `tg:${url.searchParams.get("tg")}`) : [];
         const res = await answerQuestion(env, hist, q, new Date(), url.searchParams.get("tg") ? TIME_BUDGET_MS : 60000);
         out.iz = res.trace;
+        if (url.searchParams.get("gosterge")) {
+          const g = await buildIndicators(env);
+          out.gostergeler = g.kartlar.map((k) => `${k.ad}: ${k.deger} (${k.tarih}, ${k.degisim.metin} ${k.degisim.kiyas})`);
+        }
         out.gecmis_uzunlugu = hist.length;
         out.soru = q;
         out.yanit = res.text;
@@ -622,8 +722,13 @@ export default {
     }
 
     if (url.pathname === "/chat" && request.method === "POST") return handleAppChat(env, request);
+    if (url.pathname === "/gostergeler") return handleIndicators(env, request);
 
     if (url.pathname === "/health") return new Response("ok");
-    return new Response("TÜİK Cep bot", { status: 404 });
+    return new Response("Veri Merkezi bot", { status: 404 });
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(morningBrief(env).then((r) => console.log("sabah özeti", JSON.stringify(r))).catch((e) => console.log("sabah özeti hatası", e && e.message)));
   },
 };
