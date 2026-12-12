@@ -148,7 +148,7 @@ assert.ok(JSON.stringify(ind).length < 400000);
 const H = { "x-device": "ExponentPushToken[a]" };
 const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
 assert.equal(g1.status, 200);
-assert.ok(kv.get("gostergeler-v2"));
+assert.ok(kv.get("gostergeler-v3"));
 const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
 assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
 let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
@@ -311,3 +311,88 @@ import { buildTable, tableText, thin } from "../worker.js";
   assert.equal(thin([1, 2, 3], 5).length, 3);
 }
 console.log("tablo testleri geçti");
+
+// v1.8: politika faizleri güncel kaynaklarla, kullanıcının eklediği göstergeler
+import { stepMonths, monthEnds, normalizeCode, inferFreq, buildPolicyPeers } from "../worker.js";
+{
+  assert.deepEqual(stepMonths([["2026-10-22", 36], ["2026-12-10", 35]], "2026-11", "2026-12-13"), [["2026-11-01", 36], ["2026-12-01", 35]]);
+  assert.deepEqual(monthEnds([["2026-11-03", 1], ["2026-11-28", 2], ["2026-12-01", 3]]), [["2026-11-01", 2], ["2026-12-01", 3]]);
+  assert.equal(normalizeCode("evds", " tp.dk.usd.a.ytl "), "TP.DK.USD.A.YTL");
+  assert.equal(normalizeCode("evds", "rm -rf"), null);
+  assert.equal(normalizeCode("fred", "unrate"), "UNRATE");
+  assert.equal(normalizeCode("fred", "A&B"), null);
+  assert.equal(inferFreq([["01-12-2026", 1], ["02-12-2026", 2], ["03-12-2026", 3]]), "g");
+  assert.equal(inferFreq([["2026-9", 1], ["2026-10", 2], ["2026-11", 3]]), "a");
+
+  const kv5 = new Map();
+  const KV5 = { get: async (k) => kv5.get(k) ?? null, put: async (k, v) => { kv5.set(k, v); }, delete: async (k) => kv5.delete(k) };
+  globalThis.fetch = async (u, o = {}) => {
+    u = String(u);
+    if (u.includes("stlouisfed.org/fred/series?")) return Response.json({ seriess: [{ title: "Unemployment Rate", frequency: "Monthly", units: "Percent" }] });
+    if (u.includes("stlouisfed")) {
+      const id = new URL(u).searchParams.get("series_id");
+      if (id === "YOKBOYLE") return Response.json({ observations: [] });
+      const daily = id === "DFEDTARU" || id === "ECBDFR";
+      return Response.json({ observations: Array.from({ length: daily ? 400 : 36 }, (_, i) => {
+        const d = daily ? new Date(Date.UTC(2025, 10, 8) + i * 86400000) : new Date(Date.UTC(2024, i, 1));
+        return { date: d.toISOString().slice(0, 10), value: String(id === "DFEDTARU" ? (i > 390 ? 3.5 : 3.75) : id === "ECBDFR" ? 2 : 4 + i * 0.01) };
+      }) });
+    }
+    if (u.includes("serieList")) return Response.json([{ SERIE_CODE: "TP.OZEL.SERI", SERIE_NAME: "Özel seri (TL)", FREQUENCY_STR: "AYLIK" }]);
+    if (u.includes("evds")) {
+      const code = new URL(u.replace("igmevdsms-dis/", "igmevdsms-dis/?")).searchParams.get("series");
+      const n = code.includes("BISPOLFAIZ") ? 22 : 30; // BIS: Ekim 2026'ya kadar
+      return Response.json({ items: Array.from({ length: n }, (_, i) => ({ Tarih: `${2025 + Math.floor(i / 12)}-${(i % 12) + 1}`, [code.replace(/\./g, "_")]: String(code.includes("USA") ? 3.88 : 1000 + i * 10) })) });
+    }
+    if (u.includes("exp.host")) return Response.json({ data: [] });
+    throw new Error("beklenmeyen " + u);
+  };
+  const env5 = { EVDS_API_KEY: "k", FRED_API_KEY: "f", CHAT: KV5, EXPO_PUSH_TOKENS: "ExponentPushToken[a]" };
+  const now = new Date("2026-12-13T08:00:00Z");
+  const peers = await buildPolicyPeers(env5, now);
+  const usa = peers.ulkeler.find((u) => u.kod === "USA");
+  assert.equal(usa.son, 3.5);
+  assert.equal(usa.tarih, "12.12.26");
+  assert.ok(usa.guncel);
+  const tur = peers.ulkeler.find((u) => u.kod === "TUR");
+  assert.equal(tur.son, 36);
+  assert.equal(tur.gecmis.t[tur.gecmis.t.length - 1], "2026-12-01");
+  assert.match(peers.kaynak, /BIS ay sonu \(son: Eki 26\)/);
+
+  const H5 = { "x-device": "ExponentPushToken[a]", "content-type": "application/json" };
+  const post = (b) => worker.fetch(new Request("https://x/ozel-gosterge", { method: "POST", headers: H5, body: JSON.stringify(b) }), env5, {});
+  const pv = await (await post({ kaynak: "fred", kod: "unrate", onizleme: true })).json();
+  assert.equal(pv.def.ad, "Unemployment Rate");
+  assert.equal(pv.def.birim, "%");
+  assert.equal(pv.def.grup, "dunya");
+  assert.ok(!kv5.get("ozel-v1:ExponentPushToken[a]"), "önizleme kaydetmez");
+  assert.equal((await post({ kaynak: "fred", kod: "YOKBOYLE" })).status, 400);
+  assert.equal((await post({ kaynak: "evds", kod: "kötü kod" })).status, 400);
+  const add = await (await post({ kaynak: "evds", kod: "TP.OZEL.SERI", donusum: "yillik", ad: "Benim serim" })).json();
+  assert.equal(add.eklendi.formul, "3");
+  assert.equal(add.eklendi.birim, "%");
+  assert.equal(add.eklendi.grup, "tr");
+  assert.equal((await post({ kaynak: "evds", kod: "TP.OZEL.SERI", donusum: "yillik" })).status, 400, "aynı gösterge iki kez eklenmez");
+  const add2 = await (await post({ kaynak: "evds", kod: "TP.OZEL.SERI", donusum: "duzey", birim: "TL" })).json();
+  assert.equal(add2.eklendi.birim, "TL");
+  const g = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H5 }), env5, {})).json();
+  const mine = g.kartlar.filter((k) => k.ozel);
+  assert.equal(mine.length, 2);
+  assert.equal(mine[0].ad, "Benim serim");
+  assert.ok(g.kartlar.some((k) => k.id === "aylik_tufe"));
+  // başka cihaz görmez
+  const other = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: { "x-device": "ExponentPushToken[b]" } }), { ...env5, EXPO_PUSH_TOKENS: "ExponentPushToken[a],ExponentPushToken[b]" }, {})).json();
+  assert.equal(other.kartlar.filter((k) => k.ozel).length, 0);
+  // özel göstergeye alarm, tetiklenince bildirim
+  const al5 = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H5, body: JSON.stringify({ id: add2.eklendi.id, esik: 100, son: 1290 }) }), env5, {})).json();
+  assert.equal(al5.alarmlar.length, 1);
+  assert.ok(!al5.alarmlar[0].def);
+  const raw = JSON.parse(kv5.get("alarmlar-v1")); raw[0].yon = "yukari"; kv5.set("alarmlar-v1", JSON.stringify(raw));
+  assert.deepEqual(await checkAlarms(env5, now), { kontrol: 1, tetiklenen: 1 });
+  // silme
+  const d5 = await (await worker.fetch(new Request(`https://x/ozel-gosterge?id=${add.eklendi.id}`, { method: "DELETE", headers: H5 }), env5, {})).json();
+  assert.equal(d5.liste.length, 1);
+  const g2 = await (await worker.fetch(new Request("https://x/gostergeler", { headers: H5 }), env5, {})).json();
+  assert.equal(g2.kartlar.filter((k) => k.ozel).length, 1);
+}
+console.log("v1.8 testleri geçti: güncel politika faizleri, özel göstergeler");
