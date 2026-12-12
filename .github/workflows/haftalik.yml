@@ -1,0 +1,31 @@
+name: Haftalık özet
+
+on:
+  schedule:
+    # Cuma 18:00 İstanbul = 15:00 UTC
+    - cron: "0 15 * * 5"
+  workflow_dispatch:
+    inputs:
+      deneme:
+        description: "Yalnızca dene (göndermeden görseli üret): evet / hayır"
+        default: "hayır"
+
+jobs:
+  ozet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: bot
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TG_ALLOWED_IDS: ${{ vars.TG_ALLOWED_IDS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --no-fund
+      - name: Özeti gönder
+        run: |
+          if [ "${{ github.event.inputs.deneme }}" = "evet" ]; then node haftalik.mjs --dry; else node haftalik.mjs; fi

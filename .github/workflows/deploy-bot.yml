@@ -82,6 +82,12 @@ jobs:
             --data-urlencode "secret_token=$SECRET" \
             --data-urlencode 'allowed_updates=["message"]' | tee hook.json
           grep -q '"ok":true' hook.json
+          # Mini App: sohbetteki menü düğmesi ve komut listesi
+          curl -sS "https://api.telegram.org/bot$TG/setChatMenuButton" -H "content-type: application/json" \
+            -d "{\"menu_button\":{\"type\":\"web_app\",\"text\":\"Göstergeler\",\"web_app\":{\"url\":\"$URL/mini\"}}}" || true
+          echo
+          curl -sS "https://api.telegram.org/bot$TG/setMyCommands" -H "content-type: application/json" \
+            -d '{"commands":[{"command":"gostergeler","description":"Etkileşimli göstergeler"},{"command":"yeni","description":"Sohbeti sıfırla"},{"command":"yardim","description":"Örnek sorular"}]}' || true
       - name: Kurulum testi
         run: |
           sleep 5
@@ -101,6 +107,7 @@ jobs:
             node -e "const j=require('./selftest.json');for(const t of (j.gostergeler||[]))console.log('- '+t)"
             echo ""
             echo "**PPK / faiz karşılaştırması / alarm:**"
+            node -e "const j=require('./selftest.json');console.log('- TCMB sayfası (PPK yakalama denemesi): '+JSON.stringify(j.ppk_sayfa||null));console.log('- Haftalık özet verisi: '+JSON.stringify(j.haftalik||null))"
             node -e "const j=require('./selftest.json');console.log('- PPK: '+JSON.stringify(j.ppk||null));for(const t of (j.faizler||[]))console.log('- '+t);console.log('- alarm: '+JSON.stringify(j.alarm||null)+' · gösterge verisi '+(j.gosterge_bayt||0)+' bayt')"
             echo ""
             echo "**İz:**"
