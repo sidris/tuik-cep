@@ -63,3 +63,29 @@ assert.equal(deviceAllowed({ EXPO_PUSH_TOKENS: "ExponentPushToken[a]" }, "x"), f
 const r403b = await worker.fetch(new Request("https://x/chat", { method: "POST", body: "{}", headers: { "x-device": "yok" } }), { EXPO_PUSH_TOKENS: "ExponentPushToken[a]" }, {});
 assert.equal(r403b.status, 403);
 console.log("grafik testleri geçti");
+
+// göstergeler ve sabah özeti
+import { indicatorCard, INDICATORS, morningBrief } from "../worker.js";
+const usd = indicatorCard(INDICATORS.find((d) => d.id === "usd"), [["01-11-2026", 50], ["15-11-2026", 50.5], ["11-12-2026", 51]]);
+assert.equal(usd.deger, "51,0000 TL");
+assert.equal(usd.degisim.metin, "+%2,00");
+const tufe = indicatorCard(INDICATORS.find((d) => d.id === "tufe"), [["2026-10", 29.77], ["2026-11", 30.08]]);
+assert.equal(tufe.deger, "%30,08");
+assert.equal(tufe.degisim.metin, "+0,31 puan");
+const rez = indicatorCard(INDICATORS.find((d) => d.id === "rezerv"), [["27-11-2026", 136657.11], ["04-12-2026", 140249.08]]);
+assert.equal(rez.deger, "140,2 mlr $");
+let pushed = null, tgSent = [];
+globalThis.fetch = async (u, o = {}) => {
+  u = String(u);
+  if (u.includes("calendar.json")) return Response.json([{ title: "Tüketici Fiyat Endeksi", date: "2026-12-15" }, { title: "Hizmet Üretim Endeksi", date: "2026-12-16" }]);
+  if (u.includes("exp.host")) { pushed = JSON.parse(o.body); return Response.json({ data: [] }); }
+  if (u.includes("api.telegram.org")) { tgSent.push(JSON.parse(o.body)); return Response.json({ ok: true }); }
+  throw new Error(u);
+};
+const mb = await morningBrief({ EXPO_PUSH_TOKENS: "ExponentPushToken[a]", ALLOWED_TG_IDS: "1", TELEGRAM_BOT_TOKEN: "t" }, new Date("2026-12-15T06:00:00Z"));
+assert.equal(mb.body, "10:00 · TÜFE");
+assert.equal(pushed[0].title, "Bugün açıklanacaklar");
+assert.equal(tgSent.length, 1);
+const none = await morningBrief({}, new Date("2026-12-14T06:00:00Z"));
+assert.equal(none.gonderildi, false);
+console.log("gösterge ve sabah özeti testleri geçti");
