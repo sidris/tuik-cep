@@ -85,7 +85,7 @@ jobs:
           sleep 5
           SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
           Q="${{ github.event.inputs.soru || 'Son 6 ayda yıllık TÜFE nasıl seyretti?' }}"
-          curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "q=$Q" --data-urlencode "tg=${{ github.event.inputs.tg }}" --max-time 90 | tee selftest.json
+          curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "q=$Q" --data-urlencode "tg=${{ github.event.inputs.tg }}" --data-urlencode "gosterge=1" --max-time 120 | tee selftest.json
           echo
           node -e "const j=require('./selftest.json'); if(j.evds_hata){console.log('::error::EVDS: '+j.evds_hata);process.exit(1)} if(j.soru_hata){console.log('::error::Soru: '+j.soru_hata);process.exit(1)}"
           {
@@ -94,6 +94,9 @@ jobs:
             echo "**Test sorusu:** $Q"
             echo ""
             node -e "const j=require('./selftest.json');console.log(j.yanit||'')"
+            echo ""
+            echo "**Göstergeler:**"
+            node -e "const j=require('./selftest.json');for(const t of (j.gostergeler||[]))console.log('- '+t)"
             echo ""
             echo "**İz:**"
             node -e "const j=require('./selftest.json');for(const t of (j.iz||[]))console.log('- '+t.replace(/[|]/g,'/'))"

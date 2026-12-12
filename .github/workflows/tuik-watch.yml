@@ -38,6 +38,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+      EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
       GIT_COMMIT: "1"
       TZ: Europe/Istanbul
     steps:
