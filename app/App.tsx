@@ -38,7 +38,7 @@ import { SvgCard } from './src/SvgCard';
 import { cardSvg, forRN } from './src/cards';
 import { Modal } from 'react-native';
 import { CalendarScreen } from './src/Calendar';
-import { DEFAULT_WIDGET, K_IND, K_IND_FAV, K_INBOX_SEEN, K_TOKEN } from './src/cb';
+import { K_IND, K_IND_FAV, K_INBOX_SEEN, K_TOKEN, WIDGET_MAX, widgetIdsFrom } from './src/cb';
 import { ACCENT, F, darkColors, lightColors, type Colors } from './src/theme';
 import { IconArrowDown, IconArrowUp, IconBell, IconCalendar, IconChevronLeft, IconClose, IconDoc, IconGear, IconPulse, IconSearch, IconSpark, IconStar } from './src/Icons';
 
@@ -582,19 +582,19 @@ export default function App() {
 
         <View style={s.panel}>
           <Text style={s.label}>Widget ve favori göstergeler</Text>
-          <Text style={s.help}>Göstergeler’de ☆ ile işaretlediklerin en üstte görünür; ana ekran widget’ı ilk üçünü gösterir. Sırayı oklarla değiştirebilirsin.</Text>
+          <Text style={s.help}>Göstergeler’de ☆ ile işaretlediklerin en üstte görünür; ana ekran widget’ı ilk beşini gösterir. Sırayı oklarla değiştirebilirsin.</Text>
           {indFavs.length === 0 ? (
-            <Text style={[s.help, { marginTop: 4 }]}>Henüz favori yok. Widget şimdilik Dolar/TL, Euro/TL ve yıllık TÜFE’yi gösteriyor.</Text>
+            <Text style={[s.help, { marginTop: 4 }]}>Henüz favori yok. Widget şimdilik Dolar/TL, Euro/TL, yıllık TÜFE, aylık TÜFE ve aylık Yİ-ÜFE’yi gösteriyor. Widget’ı büyütmek için ana ekranda basılı tutup boyutlandır.</Text>
           ) : indFavs.map((id, i) => (
             <View key={id} style={s.favRow}>
-              <Text style={[s.favNo, i < 3 && { backgroundColor: c.accent, color: c.onAccent }]}>{i + 1}</Text>
+              <Text style={[s.favNo, i < WIDGET_MAX && { backgroundColor: c.accent, color: c.onAccent }]}>{i + 1}</Text>
               <Text style={s.favName} numberOfLines={1}>{indNames[id] ?? id}</Text>
               <Pressable onPress={() => moveIndFav(id, -1)} hitSlop={8} disabled={i === 0} style={{ opacity: i === 0 ? 0.3 : 1 }}><IconArrowUp size={18} color={c.text} /></Pressable>
               <Pressable onPress={() => moveIndFav(id, 1)} hitSlop={8} disabled={i === indFavs.length - 1} style={{ opacity: i === indFavs.length - 1 ? 0.3 : 1 }}><IconArrowDown size={18} color={c.text} /></Pressable>
               <Pressable onPress={() => toggleIndFav(id)} hitSlop={8}><IconClose size={18} color={c.muted} /></Pressable>
             </View>
           ))}
-          {indFavs.length > 0 && <Text style={[s.help, { marginTop: 8 }]}>Widget: {(indFavs.length ? indFavs : DEFAULT_WIDGET).slice(0, 3).map((id) => indNames[id] ?? id).join(', ')}</Text>}
+          {indFavs.length > 0 && <Text style={[s.help, { marginTop: 8 }]}>Widget: {widgetIdsFrom(indFavs).map((id) => indNames[id] ?? id).join(', ')}{indFavs.length < WIDGET_MAX ? ' (boş kalan yerler varsayılanlarla dolar)' : ''}</Text>}
         </View>
 
         <View style={[s.panel, { marginTop: 14 }]}>
