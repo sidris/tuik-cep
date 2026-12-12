@@ -518,7 +518,11 @@ export function deviceAllowed(env, device) {
 
 async function handleAppChat(env, request) {
   const device = request.headers.get("x-device") || "";
-  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  if (!deviceAllowed(env, device)) {
+    const n = String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean).length;
+    console.log("yetkisiz cihaz", String(device).slice(0, 22), "kayıtlı:", n);
+    return Response.json({ hata: "Bu cihaz yetkili değil.", kayitli_cihaz: n }, { status: 403 });
+  }
   let body;
   try {
     body = await request.json();
