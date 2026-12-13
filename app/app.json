@@ -2,7 +2,7 @@
   "expo": {
     "name": "Veri Merkezi",
     "slug": "tuik-cep",
-    "version": "1.9.1",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -23,7 +23,7 @@
         "RECORD_AUDIO"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 13
+      "versionCode": 14
     },
     "plugins": [
       [
