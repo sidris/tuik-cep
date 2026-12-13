@@ -518,7 +518,7 @@ function fakeD1() {
     }
     throw new Error("beklenmeyen " + u);
   };
-  const env8 = { EVDS_API_KEY: "k", DB };
+  const env8 = { EVDS_API_KEY: "k", DB, ANLIK_KAPALI: "1" };
   const now = new Date("2026-12-12T09:00:00Z");
   // yalnızca usd'yi tazele (parti=1, ilk sırada hangisi gelirse); doğrudan depolama işlevlerini dene
   const r1 = await storeRows(env8, "usd", [["2026-12-10", 50], ["2026-12-11", 51]], now);
@@ -651,3 +651,45 @@ import { katalogGostergesi, enflasyonSenaryosu, runTool as rt6 } from "../worker
   assert.equal(kart.uc.tur, "dip");
 }
 console.log("Aşama 6 testleri geçti: katalog aracı, enflasyon senaryosu, reel faiz, uç değer kartı");
+
+// Anlık piyasa fiyatları
+import { anlikFiyatlar, anlikUygula } from "../anlik.js";
+{
+  const now = new Date("2026-12-14T12:00:00Z");
+  const yahooYanit = (v, t) => Response.json({ chart: { result: [{ meta: { regularMarketPrice: v, regularMarketTime: Math.floor(Date.parse(t) / 1000) } }] } });
+  const ff = async (u) => {
+    u = String(u);
+    if (u.includes("BZ%3DF")) return yahooYanit(63.2, "2026-12-14T11:45:00Z");
+    if (u.includes("yahoo") && u.includes("XU100")) return new Response("x", { status: 429 });
+    if (u.includes("stooq") && u.includes("usdtry")) return new Response("Symbol,Date,Time,Close\nUSDTRY,2026-12-14,12:30:00,51.21\n");
+    if (u.includes("yahoo")) return new Response("x", { status: 429 });
+    return new Response("Symbol,Date,Time,Close\nX,N/D,N/D,N/D\n");
+  };
+  const a = await anlikFiyatlar({}, { fetchFn: ff });
+  assert.equal(a.brent.v, 63.2);
+  assert.equal(a.brent.kaynak, "Yahoo Finance");
+  assert.equal(a.usd.kaynak, "Stooq");
+  assert.ok(a.bist100.hata);
+  const def = IND3.find((d) => d.id === "brent");
+  const rows = [["2026-12-09", 70], ["2026-12-10", 68]];
+  const r = anlikUygula(def, rows, a.brent, now);
+  assert.deepEqual(r.rows[r.rows.length - 1], ["2026-12-14", 63.2]);
+  assert.equal(r.anlik.mod, "ana");
+  // Yan mod (USD/TL): resmî seri değişmez
+  const u = anlikUygula(IND3.find((d) => d.id === "usd"), [["2026-12-11", 51]], a.usd, now);
+  assert.equal(u.rows.length, 1);
+  assert.equal(u.anlik.deger, 51.21);
+  // Makul aralık dışı ve eski fiyat kullanılmaz
+  assert.equal(anlikUygula(def, rows, { ...a.brent, v: 6.3 }, now).anlik, null);
+  assert.equal(anlikUygula(def, rows, { ...a.brent, t: "2026-12-01T00:00:00Z" }, now).anlik, null);
+  // Kart: son değer anlık fiyat, kaynak bilgisi ayrı
+  const DB = fakeD1();
+  const envA = { EVDS_API_KEY: "k", DB };
+  await storeRows(envA, "brent", [["2026-12-08", 101.36], ["2026-12-09", 70], ["2026-12-10", 68]], now);
+  globalThis.fetch = ff;
+  const kart = (await cards3(envA, [def], now)).filter(Boolean)[0];
+  assert.equal(kart.deger, "63,20 $");
+  assert.ok(kart.anlik && /Yahoo/.test(kart.anlik.kaynak));
+  assert.ok(!kart.eski);
+}
+console.log("Anlık fiyat testleri geçti");
