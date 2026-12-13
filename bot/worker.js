@@ -766,6 +766,7 @@ export function fmtValue(def, v) {
   const dec = def.ondalik != null ? def.ondalik : def.birim === "TL" ? 4 : def.birim === "mlr $" ? 1 : def.id === "altin" || def.id === "dxy" ? 1 : 2;
   if (def.birim === "%") return `%${trNum(v)}`;
   if (def.birim === "bp") return `${trNum(v, 0)} bp`;
+  if (def.birim === "endeks" || def.birim === "adet") return trNum(v, def.birim === "adet" ? 0 : dec);
   if (def.birim === "$") return `${trNum(v, dec)} $`;
   return def.birim ? `${trNum(v, dec)} ${def.birim}` : trNum(v, dec);
 }
@@ -803,7 +804,7 @@ export function indicatorCard(def, rows, now = new Date()) {
   } else if (tur === "mutlak") {
     const d = last - ref;
     const r = Math.abs(d) >= 100 ? 0 : Math.abs(d) >= 1 ? 1 : 2;
-    const yuzde = ref !== 0 && def.birim !== "endeks" && Math.sign(ref) === Math.sign(last) ? ` (%${trNum(Math.abs((d / ref) * 100), 1)})` : "";
+    const yuzde = def.kategori === "rezerv" && ref !== 0 && Math.sign(ref) === Math.sign(last) ? ` (%${trNum(Math.abs((d / ref) * 100), 1)})` : "";
     degisim = { metin: Math.abs(d) < 1e-9 ? "değişmedi" : `${isaret(d)}${trNum(Math.abs(d), r)}${def.birim && def.birim !== "endeks" ? ` ${def.birim}` : ""}${yuzde}`, yon: Math.sign(Math.round(d * 1000)), kiyas, tur };
   } else {
     const d = ((last - ref) / Math.abs(ref || 1)) * 100;
