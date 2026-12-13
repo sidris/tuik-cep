@@ -130,7 +130,7 @@ assert.equal(fr.length, 1299); // "." atlanır
 await assert.rejects(() => fredSeries(fenv, "BOZUK", "2026-01-01", "2026-12-12"), /FRED HTTP 400/);
 await assert.rejects(() => fredSeries({}, "DGS10", "2026-01-01", "2026-12-12"), /anahtarı/);
 const ind = await buildIndicators(fenv, new Date("2026-12-12T08:00:00Z"));
-assert.equal(ind.kartlar.length, INDICATORS.length);
+assert.equal(ind.kartlar.length, INDICATORS.filter((d) => d.varsayilan).length);
 assert.ok(ind.kartlar.some((k) => k.grup === "dunya" && k.kaynak === "FRED"));
 const brent = ind.kartlar.find((k) => k.id === "brent");
 assert.ok(brent.gecmis.t.length < 700 && brent.gecmis.t.length > 400, "günlük seri seyreltilir");
@@ -148,7 +148,7 @@ assert.ok(JSON.stringify(ind).length < 400000);
 const H = { "x-device": "ExponentPushToken[a]" };
 const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
 assert.equal(g1.status, 200);
-assert.ok(kv.get("gostergeler-v3"));
+assert.ok(kv.get("gostergeler-v4"));
 const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
 assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
 let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
@@ -396,3 +396,89 @@ import { stepMonths, monthEnds, normalizeCode, inferFreq, buildPolicyPeers } fro
   assert.equal(g2.kartlar.filter((k) => k.ozel).length, 1);
 }
 console.log("v1.8 testleri geçti: güncel politika faizleri, özel göstergeler");
+
+// v1.9: katalog, değişim etiketleri, hesaplanan göstergeler, katalogdan ekleme
+import { indicatorCard as kart19, toIndicatorDef, hesapRows, DEFAULT_IDS } from "../worker.js";
+import { KATALOG } from "../katalog.js";
+{
+  const def = (id) => toIndicatorDef(KATALOG.find((k) => k.id === id));
+  const gun = (n, f) => Array.from({ length: n }, (_, i) => [new Date(Date.UTC(2026, 10, 1) + i * 86400000).toISOString().slice(0, 10), f(i)]);
+  const ay = (n, f) => Array.from({ length: n }, (_, i) => [`${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-01`, f(i)]);
+  // bp: politika benzeri faiz, son 30 gün
+  let k = kart19(def("tlref"), gun(40, (i) => (i < 35 ? 39.5 : 38.99)));
+  assert.equal(k.degisim.metin, "−51 bp");
+  assert.equal(k.degisim.kiyas, "son 30 gün");
+  // puan, aylık
+  k = kart19(def("tufe"), ay(14, (i) => 30 + i * 0.1));
+  assert.equal(k.degisim.metin, "+0,10 puan");
+  assert.equal(k.degisim.kiyas, "önceki aya göre");
+  // mutlak, haftalık rezerv (milyon $ → mlr $)
+  k = kart19(def("rezerv"), gun(30, (i) => 141500 - (i === 29 ? 1250 : 0)).filter((_, i) => i % 7 === 1 || i === 29));
+  assert.match(k.degisim.metin, /^−1,3 mlr \$ \(%0,9\)$/);
+  assert.equal(k.degisim.kiyas, "önceki haftaya göre");
+  // yüzde, günlük kur
+  k = kart19(def("usd"), gun(40, (i) => 50 + (i >= 39 ? 1 : 0)));
+  assert.equal(k.degisim.metin, "+%2,00");
+  // çeyreklik etiket
+  k = kart19(def("gsyh_ceyrek"), [["2026-04-01", 1], ["2026-07-01", 1.5]]);
+  assert.equal(k.tarih, "3. çeyrek 2026");
+  assert.equal(k.degisim.kiyas, "önceki çeyreğe göre");
+  assert.ok(!DEFAULT_IDS.includes("faiz"), "BIS politika faizi kartı varsayılanda yok");
+  assert.ok(DEFAULT_IDS.length >= 20 && DEFAULT_IDS.length <= 26);
+
+  // hesaplanan göstergeler
+  const kv6 = new Map();
+  const KV6 = { get: async (x) => kv6.get(x) ?? null, put: async (x, v) => { kv6.set(x, v); }, delete: async (x) => kv6.delete(x) };
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u.includes("evds")) {
+      const code = new URL(u.replace("igmevdsms-dis/", "igmevdsms-dis/?")).searchParams.get("series");
+      const col = code.replace(/\./g, "_");
+      const monthly = /ODANA6|TUKFIYARND/.test(code);
+      const n = monthly ? 30 : 60;
+      return Response.json({ items: Array.from({ length: n }, (_, i) => {
+        if (monthly) return { Tarih: `${2024 + Math.floor(i / 12)}-${(i % 12) + 1}`, [col]: String(code.includes("ODANA6") ? 1000 : 100 * Math.pow(1.02, i)) };
+        const d = new Date(Date.UTC(2026, 9, 1) + i * 86400000);
+        const v = code.includes("USD") ? 50 : code.includes("EUR") ? 54 : code.includes("KAP03") ? 3110.35 : 39;
+        return { Tarih: `${String(d.getUTCDate()).padStart(2, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${d.getUTCFullYear()}`, [col]: String(v) };
+      }) });
+    }
+    throw new Error("beklenmeyen " + u);
+  };
+  const env6 = { EVDS_API_KEY: "k", CHAT: KV6, EXPO_PUSH_TOKENS: "ExponentPushToken[a]" };
+  let r = await hesapRows(env6, def("sepet"), "2026-10-01", "2026-11-29");
+  assert.equal(r[0][1], 52);
+  r = await hesapRows(env6, def("gram_altin"), "2026-10-01", "2026-11-29");
+  assert.equal(r[r.length - 1][1], 5000);
+  r = await hesapRows(env6, def("cari_12ay"), "2025-01-01", "2026-06-30");
+  assert.equal(r[r.length - 1][1], 12);
+  r = await hesapRows(env6, def("tufe_3a_yillik"), "2024-06-01", "2026-06-30");
+  assert.ok(Math.abs(r[r.length - 1][1] - (Math.pow(1.02, 12) - 1) * 100) < 0.01);
+  r = await hesapRows(env6, def("tufe_3a_ort"), "2024-06-01", "2026-06-30");
+  assert.ok(Math.abs(r[r.length - 1][1] - 2) < 0.001);
+  r = await hesapRows(env6, def("tlref_fark"), "2026-10-01", "2026-11-29");
+  assert.equal(r[r.length - 1][1], 300); // %39 TLREF − %36 politika faizi
+  function r4test(x) { return Math.round(x * 10000) / 10000; }
+
+  // katalog uç noktası: listele, ekle, kaldır, sınır
+  const H6 = { "x-device": "ExponentPushToken[a]", "content-type": "application/json" };
+  const kat = await (await worker.fetch(new Request("https://x/katalog", { headers: H6 }), env6, {})).json();
+  assert.ok(kat.katalog.length > 120 && kat.erisilemeyen.length > 10);
+  assert.ok(kat.katalog.find((x) => x.id === "tufe").varsayilan);
+  const post = (b) => worker.fetch(new Request("https://x/katalog", { method: "POST", headers: H6, body: JSON.stringify(b) }), env6, {});
+  let p = await (await post({ id: "sepet" })).json();
+  assert.deepEqual(p.secim, ["sepet"]);
+  p = await (await post({ id: "tufe" })).json();
+  assert.deepEqual(p.secim, ["sepet"], "varsayılan gösterge seçime eklenmez");
+  p = await (await post({ ids: ["cari_12ay", "yok_boyle", "gram_altin"] })).json();
+  assert.deepEqual(p.secim, ["sepet", "cari_12ay", "gram_altin"]);
+  const g = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H6 }), { ...env6 }, {})).json();
+  const secili = g.kartlar.filter((x) => x.secili).map((x) => x.id).sort();
+  assert.deepEqual(secili, ["cari_12ay", "gram_altin", "sepet"]);
+  p = await (await post({ id: "sepet", ekle: false })).json();
+  assert.deepEqual(p.secim, ["cari_12ay", "gram_altin"]);
+  const env7 = { ...env6, MAX_EKSTRA: "2" };
+  const lim = await worker.fetch(new Request("https://x/katalog", { method: "POST", headers: H6, body: JSON.stringify({ id: "sepet" }) }), env7, {});
+  assert.equal(lim.status, 400);
+}
+console.log("v1.9 testleri geçti: katalog, değişim etiketleri, hesaplanan göstergeler");
