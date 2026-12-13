@@ -44,7 +44,7 @@ jobs:
           echo "::add-mask::$T"
           echo "TG=$T" >> $GITHUB_ENV
       - name: Testler
-        run: node test/worker.test.mjs
+        run: node test/worker.test.mjs && node test/hesap.test.mjs
       - run: npm i -g wrangler@4 --no-audit --no-fund
       - name: KV alanı (sohbet geçmişi)
         run: |
