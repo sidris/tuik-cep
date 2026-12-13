@@ -387,7 +387,7 @@ export default function App() {
 
           {(it.charts?.length ?? 0) > 0 && (
             <>
-              <Text style={s.section}>Seri</Text>
+              <Text style={s.section}>Tarihsel Seyir</Text>
               {it.charts!.map((ch, i) => (
                 <View key={i} style={[s.panel, i > 0 && { marginTop: 12 }]}>
                   <MiniChart chart={ch} c={c} />
@@ -398,7 +398,7 @@ export default function App() {
 
           {ai ? (
             <>
-              <Text style={s.section}>AI özeti</Text>
+              <Text style={s.section}>YZ Özeti</Text>
               <Text style={s.body}>{ai.ozet}</Text>
               {ai.one_cikanlar?.length > 0 && (
                 <View style={{ marginTop: 14, gap: 10 }}>
@@ -412,7 +412,7 @@ export default function App() {
               )}
               {ai.rakamlar?.length > 0 && (
                 <>
-                  <Text style={s.section}>Temel rakamlar</Text>
+                  <Text style={s.section}>Temel Göstergeler</Text>
                   <View style={s.panel}>
                     {ai.rakamlar.map((f, i) => (
                       <View key={i} style={[s.figRow, i > 0 && s.figDivider]}>
@@ -428,7 +428,7 @@ export default function App() {
               )}
               {!!ai.yorum && (
                 <>
-                  <Text style={s.section}>Kısa değerlendirme (AI)</Text>
+                  <Text style={s.section}>YZ Değerlendirmesi</Text>
                   <View style={[s.panel, { backgroundColor: c.accentSoft }]}>
                     <Text style={s.body}>{ai.yorum}</Text>
                   </View>
@@ -441,7 +441,7 @@ export default function App() {
               <Text style={s.meta}>Rakamlar TÜİK metniyle otomatik karşılaştırıldı · {ai.model ?? 'Gemini'}</Text>
             </>
           ) : (
-            <Text style={[s.body, { marginTop: 18, color: c.muted }]}>Bu bülten için AI özeti yok.</Text>
+            <Text style={[s.body, { marginTop: 18, color: c.muted }]}>Bu bülten için YZ özeti yok.</Text>
           )}
 
           {(((ai?.rakamlar?.length ?? 0) > 0) || !!it.beklenti) && (
@@ -507,7 +507,7 @@ export default function App() {
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} colors={[c.accent]} tintColor={c.accent} />}
         ListHeaderComponent={
           <>
-            {pageHeader('Bültenler', 'TÜİK haber bültenleri ve AI özetleri')}
+            {pageHeader('Bültenler', 'TÜİK haber bültenleri ve YZ özetleri')}
             <View style={s.searchPill}>
               <IconSearch size={20} color={c.faint} />
               <TextInput
@@ -554,7 +554,7 @@ export default function App() {
                 {item.ai && (
                   <View style={s.badge}>
                     <IconSpark size={12} color={c.accent} stroke={2} />
-                    <Text style={s.badgeText}>AI özeti</Text>
+                    <Text style={s.badgeText}>YZ özeti</Text>
                   </View>
                 )}
               </View>
