@@ -18,7 +18,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.includes("generativelanguage")) {
     geminiCalls++;
     const body = JSON.parse(opt.body);
-    assert.ok(body.tools[0].functionDeclarations.length === 9);
+    assert.ok(body.tools[0].functionDeclarations.length === 10);
     if (geminiCalls === 1) return Response.json({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "evds_seri_verisi", args: { seri_kodu: "TP.TUKFIY2025.GENEL", baslangic: "2026-06-01", bitis: "2026-12-12", formul: "3" } }, thoughtSignature: "abc" }] } }] });
     const last = body.contents.at(-1).parts[0].functionResponse;
     assert.equal(last.name, "evds_seri_verisi");
@@ -173,7 +173,7 @@ assert.equal(isoLabel("2026-11-01", "a"), "Kas 26");
 // zamanlanmış görev: 06:00 UTC hafta içi → sabah özeti + alarm, diğer saatler yalnızca alarm
 const waits = [];
 await worker.scheduled({ scheduledTime: Date.parse("2026-12-12T09:00:00Z") }, fenv, { waitUntil: (p) => waits.push(p) });
-assert.equal(waits.length, 1);
+assert.equal(waits.length, 2); // veri+alarm ve karar metni kontrolü
 await Promise.all(waits);
 
 // FRED aracıyla grafik (ISO tarihler, aylık etiket)
@@ -216,10 +216,18 @@ assert.equal(ppkText(pi), "TCMB politika faizini %36'dan %34,5'a indirdi.");
   assert.equal((await checkPpk(penv, new Date("2027-01-20T12:00:00Z"))).durum, "bugün PPK yok");
   assert.equal((await checkPpk(penv, new Date("2027-01-21T11:00:00Z"), { fetchHtml: async () => sabit })).durum, "karar saati gelmedi");
   assert.equal((await checkPpk(penv, new Date("2027-01-21T11:10:00Z"), { fetchHtml: async () => sabit.replace("<span>21</span>", "<span>10</span>").replace("<span>1</span>", "<span>12</span>") })).durum, "sayfa henüz güncellenmedi");
-  const ok = await checkPpk(penv, new Date("2027-01-21T11:10:00Z"), { fetchHtml: async () => indir });
+  // karar metni akışına 20 dakika süre tanınır; metin gelmezse kısa PPK bildirimi gider
+  assert.equal((await checkPpk(penv, new Date("2027-01-21T11:10:00Z"), { fetchHtml: async () => indir })).durum, "karar metni bekleniyor");
+  assert.ok(!sent.some((u) => u.includes("exp.host")));
+  const ok = await checkPpk(penv, new Date("2027-01-21T11:25:00Z"), { fetchHtml: async () => indir });
   assert.equal(ok.durum, "bildirildi");
   assert.ok(sent.some((u) => u.includes("exp.host")) && sent.some((u) => u.includes("sendMessage")));
-  assert.equal((await checkPpk(penv, new Date("2027-01-21T11:20:00Z"), { fetchHtml: async () => indir })).durum, "zaten bildirildi");
+  assert.equal((await checkPpk(penv, new Date("2027-01-21T11:30:00Z"), { fetchHtml: async () => indir })).durum, "zaten bildirildi");
+  // karar metni zaten bildirildiyse faiz kaydedilir, ayrı bildirim gitmez
+  const kv3 = new Map([["karar-bildirildi:TCMB:2027-01-21", "1"]]);
+  const penv3 = { ...penv, CHAT: { get: async (k) => kv3.get(k) ?? null, put: async (k, v) => { kv3.set(k, v); }, delete: async (k) => { kv3.delete(k); } } };
+  assert.equal((await checkPpk(penv3, new Date("2027-01-21T11:10:00Z"), { fetchHtml: async () => indir })).durum, "kaydedildi (karar metni bildirildi)");
+  assert.ok(JSON.parse(kv3.get("ppk-kararlar-v1")).some(([d, v]) => d === "2027-01-21" && v === 34.5));
   globalThis.fetch = async () => Response.json({ items: [] });
   const pp = await buildPpk({ ...penv, EVDS_API_KEY: "k" }, new Date("2027-01-22T08:00:00Z"));
   assert.equal(pp.faiz, 34.5);
