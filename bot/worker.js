@@ -1041,11 +1041,11 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS revizyon (seri TEXT NOT NULL, t TEXT NOT NULL, eski REAL, yeni REAL, tarih TEXT)",
   "CREATE INDEX IF NOT EXISTS revizyon_seri ON revizyon (seri, tarih)",
 ];
-let schemaHazir = false;
+const schemaHazir = new WeakSet();
 export async function ensureSchema(env) {
-  if (schemaHazir || !env.DB) return;
+  if (!env.DB || schemaHazir.has(env.DB)) return;
   await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q)));
-  schemaHazir = true;
+  schemaHazir.add(env.DB);
 }
 
 export async function seriMeta(env) {
@@ -1117,6 +1117,114 @@ export async function refreshSeries(env, now = new Date(), parti = Number(env.YE
   }
   sonuc.kalan = Math.max(0, due.length - secilen.length);
   return sonuc;
+}
+
+// ------------------------------------------------------------ Aşama 4–5: tam seri ve "… bu yana" karşılaştırması
+
+// Enflasyon Raporu bilgilendirme toplantıları (TCMB, Basın Bilgilendirme Toplantıları sayfası)
+export const ER_TARIHLERI = ["2025-02-07", "2025-08-14", "2025-11-07", "2026-02-12", "2026-05-14", "2026-08-13", "2026-11-12"];
+
+async function defFor(env, device, id) {
+  if (String(id).startsWith("oz_")) return (await loadCustom(env, device)).find((d) => d.id === id) || null;
+  return INDICATORS.find((d) => d.id === id) || null;
+}
+
+async function rowsFor(env, def, start, now = new Date()) {
+  let rows = null;
+  if (env.DB && !def.ozel) rows = await readRows(env, def.id, start).catch(() => null);
+  if (!rows || rows.length < 2) rows = (await seriesRows(env, def, start, todayTR(now))).map(([t, v]) => [isoDate(t), v]);
+  return rows.filter((r) => typeof r[1] === "number").map(([t, v]) => [t, Math.round(v * (def.olcek || 1) * 10000) / 10000]);
+}
+
+// Bir göstergenin tüm geçmişi (en fazla 10 yıl) ve grafik üzerinde işaretlenecek olaylar
+async function handleSeri(env, request, url) {
+  const device = String(request.headers.get("x-device") || "").trim();
+  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  const def = await defFor(env, device, url.searchParams.get("id"));
+  if (!def) return Response.json({ hata: "Gösterge bulunamadı" }, { status: 404 });
+  const now = new Date();
+  const start = new Date(now.getTime() - 10 * 366 * 86400000).toISOString().slice(0, 10);
+  try {
+    const rows = await rowsFor(env, def, start, now);
+    const ppk = (await ppkDecisions(env)).map(([t]) => t).filter((t) => t >= start && t <= todayTR(now));
+    return Response.json({
+      id: def.id, ad: def.ad, birim: def.birim, frekans: def.frekansK || def.frekans,
+      t: rows.map((r) => r[0]), v: rows.map((r) => r[1]),
+      olaylar: { ppk, er: ER_TARIHLERI.filter((t) => t >= start) },
+    });
+  } catch (e) {
+    return Response.json({ hata: String(e && e.message).slice(0, 200) }, { status: 502 });
+  }
+}
+
+export const KARSILASTIR_IDS = ["usd", "eur", "sepet", "tlref", "aofm", "bist100", "rezerv", "rezerv_doviz", "mevduat_faiz", "ticari_faiz", "ihtiyac_faiz", "konut_faiz",
+  "bek_12ay", "brent", "altin", "dxy", "vix", "abd2", "abd10", "fed", "ecb"];
+
+export function degisimMetni(def, from, to) {
+  const tur = def.degisim || (def.tip === "oran" ? "puan" : "yuzde");
+  const isaret = (d) => (d > 0 ? "+" : "−");
+  if (tur === "bp") { const d = def.birim === "bp" ? Math.round(to - from) : Math.round((to - from) * 100); return { metin: d === 0 ? "değişmedi" : `${isaret(d)}${Math.abs(d)} bp`, yon: Math.sign(d) }; }
+  if (tur === "puan") { const d = Math.round((to - from) * 100) / 100; return { metin: d === 0 ? "değişmedi" : `${isaret(d)}${trNum(Math.abs(d))} puan`, yon: Math.sign(d) }; }
+  if (tur === "mutlak") {
+    const d = to - from, r = Math.abs(d) >= 100 ? 0 : Math.abs(d) >= 1 ? 1 : 2;
+    const y = from !== 0 && Math.sign(from) === Math.sign(to) ? ` (%${trNum(Math.abs((d / from) * 100), 1)})` : "";
+    return { metin: Math.abs(d) < 1e-9 ? "değişmedi" : `${isaret(d)}${trNum(Math.abs(d), r)}${def.birim && def.birim !== "endeks" ? ` ${def.birim}` : ""}${y}`, yon: Math.sign(Math.round(d * 1000)) };
+  }
+  const d = ((to - from) / Math.abs(from || 1)) * 100;
+  return { metin: `${d >= 0 ? "+" : "−"}%${trNum(Math.abs(d))}`, yon: Math.sign(Math.round(d * 100)) };
+}
+
+// Referans tarih: ppk (son PPK kararı), er (son Enflasyon Raporu), yilbasi, ya da YYYY-AA-GG
+export async function referansTarih(env, ref, now = new Date()) {
+  const today = todayTR(now);
+  if (ref === "ppk") {
+    const d = (await ppkDecisions(env)).filter(([t]) => t <= today).pop();
+    return { tur: "ppk", tarih: d[0], ad: "Son PPK kararı" };
+  }
+  if (ref === "er") return { tur: "er", tarih: ER_TARIHLERI.filter((t) => t <= today).pop(), ad: "Son Enflasyon Raporu" };
+  if (ref === "yilbasi") return { tur: "yilbasi", tarih: `${Number(today.slice(0, 4)) - 1}-12-31`, ad: "Yılbaşı (önceki yılın son gözlemi)" };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(ref) && ref < today) return { tur: "tarih", tarih: ref, ad: "Seçilen tarih" };
+  throw new Error("Geçersiz referans");
+}
+
+export async function buildKarsilastirma(env, ref, ids = KARSILASTIR_IDS, now = new Date(), device = "") {
+  const r = await referansTarih(env, ref, now);
+  const start = new Date(new Date(r.tarih).getTime() - 120 * 86400000).toISOString().slice(0, 10);
+  const satirlar = (await Promise.all(ids.map(async (id) => {
+    const def = await defFor(env, device, id);
+    if (!def || (def.kaynak === "fred" && !env.FRED_API_KEY)) return null;
+    try {
+      const rows = await rowsFor(env, def, start, now);
+      const once = rows.filter(([t]) => t <= r.tarih);
+      if (!once.length || !rows.length) return null;
+      const [rt, rv] = once[once.length - 1];
+      const [st, sv] = rows[rows.length - 1];
+      if (st <= rt) return null; // referanstan sonra yeni gözlem yok
+      return {
+        id, ad: def.ad, kisa: def.kisa || def.ad, birim: def.birim, kategori: def.kategori,
+        ref_tarih: rt, ref_deger: fmtValue(def, rv), son_tarih: st, son_deger: fmtValue(def, sv),
+        ref_ham: rv, son_ham: sv, degisim: degisimMetni(def, rv, sv),
+        ...(rt < r.tarih ? { not: "Referans tarihinde gözlem yok; en yakın önceki gözlem kullanıldı" } : {}),
+      };
+    } catch (e) {
+      console.log("karşılaştırma hatası", id, e && e.message);
+      return null;
+    }
+  }))).filter(Boolean);
+  return { referans: r, satirlar, olusturma: new Date(now).toISOString() };
+}
+
+async function handleKarsilastir(env, request, url) {
+  const device = String(request.headers.get("x-device") || "").trim();
+  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  const ref = url.searchParams.get("ref") || "ppk";
+  const ek = String(url.searchParams.get("ids") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20);
+  const ids = [...new Set([...KARSILASTIR_IDS, ...ek])];
+  try {
+    return Response.json(await buildKarsilastirma(env, ref, ids, new Date(), device));
+  } catch (e) {
+    return Response.json({ hata: String(e && e.message) }, { status: 400 });
+  }
 }
 
 // Veri güncelliği raporu (uygulama ve kurulum özeti için)
@@ -1758,6 +1866,8 @@ export default {
     if (url.pathname === "/ozel-gosterge") return handleCustom(env, request);
     if (url.pathname === "/katalog") return handleKatalog(env, request);
     if (url.pathname === "/veri-durumu") return handleVeriDurumu(env, request);
+    if (url.pathname === "/seri") return handleSeri(env, request, url);
+    if (url.pathname === "/karsilastir") return handleKarsilastir(env, request, url);
     if (url.pathname === "/veri-yenile" && request.method === "POST") return handleVeriYenile(env, request);
     if (url.pathname === "/bildirimler") return handleInbox(env, request);
     if (url.pathname === "/haftalik-veri") return handleWeeklyData(env, request, url);
