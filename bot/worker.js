@@ -9,6 +9,7 @@
 //   CHAT             KV namespace (sohbet geçmişi)
 
 import { MINI_HTML } from "./mini.js";
+import { KATALOG, ERISILEMEYEN, KATEGORILER } from "./katalog.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
@@ -708,30 +709,17 @@ async function handleTelegram(env, update) {
 // grup: "tr" (Türkiye) | "dunya" (Dünya). kaynak: "evds" | "fred".
 // kiyas: "onceki" = son gözlem ile bir önceki gözlem; aksi halde "gun" günlük pencerenin başına göre.
 
-export const INDICATORS = [
-  { id: "tufe", grup: "tr", ad: "Yıllık TÜFE", kod: "TP.TUKFIY2025.GENEL", formul: "3", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a" },
-  { id: "ufe", grup: "tr", ad: "Yıllık Yİ-ÜFE", kod: "TP.TUFE1YI.T1", formul: "3", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a" },
-  { id: "aylik_tufe", grup: "tr", ad: "Aylık TÜFE", kod: "TP.TUKFIY2025.GENEL", formul: "1", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "Bir önceki aya göre yüzde değişim" },
-  { id: "aylik_ufe", grup: "tr", ad: "Aylık Yİ-ÜFE", kod: "TP.TUFE1YI.T1", formul: "1", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "Bir önceki aya göre yüzde değişim" },
-  { id: "usd", grup: "tr", ad: "Dolar/TL", kod: "TP.DK.USD.A.YTL", birim: "TL", gun: 30, tip: "duzey", frekans: "g" },
-  { id: "eur", grup: "tr", ad: "Euro/TL", kod: "TP.DK.EUR.A.YTL", birim: "TL", gun: 30, tip: "duzey", frekans: "g" },
-  { id: "rezerv", grup: "tr", ad: "TCMB brüt rezervi", kod: "TP.AB.TOPLAM", birim: "mlr $", olcek: 0.001, gun: 182, tip: "duzey", frekans: "g" },
-  { id: "beklenti", grup: "tr", ad: "Yıl sonu TÜFE beklentisi", kod: "TP.PKAUO.S01.D.U", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "Piyasa Katılımcıları Anketi" },
-  { id: "issizlik", grup: "tr", ad: "İşsizlik oranı", kod: "TP.MEA.TOPLAM.TIG08", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "Mevsimsellikten arındırılmış" },
-  { id: "kko", grup: "tr", ad: "Kapasite kullanım oranı", kod: "TP.KKO.MA", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "İmalat sanayi, MA" },
-  { id: "faiz", grup: "tr", ad: "Politika faizi (BIS)", kod: "TP.BISPOLFAIZ.TUR", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "BIS kaynağı, ay sonu; birkaç ay gecikmeli. Güncel karar PPK kartında." },
-
-  { id: "fed", grup: "dunya", kaynak: "fred", ad: "Fed faizi (üst sınır)", kod: "DFEDTARU", birim: "%", gun: 182, tip: "oran", frekans: "g", not: "Fed politika faizi hedef aralığının üst sınırı" },
-  { id: "ecb", grup: "dunya", kaynak: "fred", ad: "ECB mevduat faizi", kod: "ECBDFR", birim: "%", gun: 182, tip: "oran", frekans: "g" },
-  { id: "abd_tufe", grup: "dunya", kaynak: "fred", ad: "ABD yıllık TÜFE", kod: "CPIAUCSL", units: "pc1", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "FRED üzerinden hesaplanan yıllık değişim" },
-  { id: "euro_tufe", grup: "dunya", kaynak: "fred", ad: "Euro bölgesi yıllık enflasyon", kod: "CP0000EZ19M086NEST", units: "pc1", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a", not: "HICP, FRED üzerinden hesaplanan yıllık değişim" },
-  { id: "abd10", grup: "dunya", kaynak: "fred", ad: "ABD 10 yıllık tahvil", kod: "DGS10", birim: "%", gun: 30, tip: "oran", frekans: "g" },
-  { id: "brent", grup: "dunya", kaynak: "fred", ad: "Brent petrol", kod: "DCOILBRENTEU", birim: "$", gun: 30, tip: "duzey", frekans: "g", not: "Varil başına ABD doları" },
-  { id: "altin", grup: "dunya", ad: "Altın (ons)", kod: "TP.ALTINPIYASA.KAP03", birim: "$", gun: 30, tip: "duzey", frekans: "g", not: "Borsa İstanbul kapanış fiyatı, ABD doları/ons" },
-  { id: "dxy", grup: "dunya", kaynak: "fred", ad: "Doların genel değeri", kod: "DTWEXBGS", birim: "", gun: 30, tip: "duzey", frekans: "g", not: "Fed geniş ticaret ağırlıklı dolar endeksi" },
-  { id: "vix", grup: "dunya", kaynak: "fred", ad: "VIX oynaklık endeksi", kod: "VIXCLS", birim: "", gun: 30, tip: "duzey", frekans: "g", not: "S&P 500 opsiyonlarından türetilen beklenen oynaklık" },
-  { id: "abd_issizlik", grup: "dunya", kaynak: "fred", ad: "ABD işsizlik oranı", kod: "UNRATE", birim: "%", tip: "oran", kiyas: "onceki", frekans: "a" },
-];
+// Göstergeler merkezi katalogdan (katalog.js) türetilir. frekansK: katalogdaki frekans (g/h/a/c);
+// frekans: etiket ve seyreltme için g (günlük/haftalık) | a (aylık/çeyreklik).
+export const toIndicatorDef = (k) => ({
+  ...k,
+  frekansK: k.frekans,
+  frekans: k.frekans === "g" || k.frekans === "h" ? "g" : "a",
+  tip: k.degisim === "puan" || k.degisim === "bp" ? "oran" : "duzey",
+  ...(k.frekans === "g" ? { gun: k.gun || 30 } : { kiyas: "onceki" }),
+});
+export const INDICATORS = KATALOG.filter((k) => k.kaynak === "evds" || k.kaynak === "fred" || k.kaynak === "hesap").map(toIndicatorDef);
+export const DEFAULT_IDS = INDICATORS.filter((d) => d.varsayilan).map((d) => d.id);
 
 export const POLICY_PEERS = [
   ["TUR", "Türkiye"], ["BRA", "Brezilya"], ["MEX", "Meksika"], ["ZAF", "Güney Afrika"],
@@ -777,6 +765,7 @@ export function isoLabel(iso, frekans) {
 export function fmtValue(def, v) {
   const dec = def.ondalik != null ? def.ondalik : def.birim === "TL" ? 4 : def.birim === "mlr $" ? 1 : def.id === "altin" || def.id === "dxy" ? 1 : 2;
   if (def.birim === "%") return `%${trNum(v)}`;
+  if (def.birim === "bp") return `${trNum(v, 0)} bp`;
   if (def.birim === "$") return `${trNum(v, dec)} $`;
   return def.birim ? `${trNum(v, dec)} ${def.birim}` : trNum(v, dec);
 }
@@ -791,28 +780,43 @@ export function indicatorCard(def, rows, now = new Date()) {
   const all = rows.filter((r) => typeof r[1] === "number").map((r) => [isoDate(r[0]), Math.round(r[1] * (def.olcek || 1) * 10000) / 10000]);
   if (all.length < 2) return null;
   const [lastT, last] = all[all.length - 1];
-  let degisim;
   let ref;
-  if (def.kiyas === "onceki" || !def.gun) {
+  const onceki = def.kiyas === "onceki" || !def.gun;
+  if (onceki) {
     ref = all[all.length - 2][1];
   } else {
     const since = new Date(new Date(lastT).getTime() - def.gun * 86400000).toISOString().slice(0, 10);
     ref = (all.find((p) => p[0] >= since) || all[0])[1];
   }
-  const kiyas = def.kiyas === "onceki" || !def.gun ? "önceki döneme göre" : def.gun > 60 ? "son 6 ayda" : "son 30 günde";
-  if (def.tip === "oran") {
+  const kiyas = onceki
+    ? ({ a: "önceki aya göre", c: "önceki çeyreğe göre", h: "önceki haftaya göre" }[def.frekansK] || "önceki döneme göre")
+    : def.gun > 60 ? "son 6 ay" : "son 30 gün";
+  const tur = def.degisim || (def.tip === "oran" ? "puan" : "yuzde");
+  const isaret = (d) => (d > 0 ? "+" : "−");
+  let degisim;
+  if (tur === "bp") {
+    const d = def.birim === "bp" ? Math.round(last - ref) : Math.round((last - ref) * 100);
+    degisim = { metin: d === 0 ? "değişmedi" : `${isaret(d)}${Math.abs(d)} bp`, yon: Math.sign(d), kiyas, tur };
+  } else if (tur === "puan") {
     const d = Math.round((last - ref) * 100) / 100;
-    degisim = { metin: d === 0 ? "değişmedi" : `${d > 0 ? "+" : "−"}${trNum(Math.abs(d))} puan`, yon: Math.sign(d), kiyas };
+    degisim = { metin: d === 0 ? "değişmedi" : `${isaret(d)}${trNum(Math.abs(d))} puan`, yon: Math.sign(d), kiyas, tur };
+  } else if (tur === "mutlak") {
+    const d = last - ref;
+    const r = Math.abs(d) >= 100 ? 0 : Math.abs(d) >= 1 ? 1 : 2;
+    const yuzde = ref !== 0 && def.birim !== "endeks" && Math.sign(ref) === Math.sign(last) ? ` (%${trNum(Math.abs((d / ref) * 100), 1)})` : "";
+    degisim = { metin: Math.abs(d) < 1e-9 ? "değişmedi" : `${isaret(d)}${trNum(Math.abs(d), r)}${def.birim && def.birim !== "endeks" ? ` ${def.birim}` : ""}${yuzde}`, yon: Math.sign(Math.round(d * 1000)), kiyas, tur };
   } else {
-    const d = ((last - ref) / ref) * 100;
-    degisim = { metin: `${d >= 0 ? "+" : "−"}%${trNum(Math.abs(d))}`, yon: Math.sign(Math.round(d * 100)), kiyas };
+    const d = ((last - ref) / Math.abs(ref || 1)) * 100;
+    degisim = { metin: `${d >= 0 ? "+" : "−"}%${trNum(Math.abs(d))}`, yon: Math.sign(Math.round(d * 100)), kiyas, tur };
   }
   const tail = all.slice(-30);
   const hist = downsample(all, def.frekans);
   return {
-    id: def.id, grup: def.grup || "tr", ad: def.ad, deger: fmtValue(def, last), son: last, tarih: isoLabel(lastT, def.frekans),
-    degisim, not: def.not || "", kod: def.kod, kaynak: def.kaynak === "fred" ? "FRED" : "TCMB EVDS", ...(def.ozel ? { ozel: true } : {}),
-    birim: def.birim, frekans: def.frekans,
+    id: def.id, grup: def.grup || "tr", ad: def.ad, deger: fmtValue(def, last), son: last, tarih: def.frekansK === "c" ? `${Math.ceil(Number(lastT.slice(5, 7)) / 3)}. çeyrek ${lastT.slice(0, 4)}` : isoLabel(lastT, def.frekans),
+    degisim, not: def.not || "", kod: def.kod, kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "hesap" ? `Hesaplama (${def.uretici || "EVDS"})` : "TCMB EVDS", ...(def.ozel ? { ozel: true } : {}),
+    birim: def.birim, frekans: def.frekans, frekansK: def.frekansK || def.frekans,
+    ...(def.kategori ? { kategori: def.kategori } : {}), ...(def.kisa ? { kisaAd: def.kisa } : {}), ...(def.varsayilan ? { varsayilan: true } : {}),
+    ...(def.mevsim && def.mevsim !== "ham" ? { mevsim: def.mevsim } : {}), ...(def.hesap ? { hesap: def.hesap } : {}),
     gecmis: { t: hist.map((p) => p[0]), v: hist.map((p) => p[1]) },
     // eski uygulama sürümleri için (v1.5)
     grafik: { title: def.ad, type: "line", labels: tail.map((p) => isoLabel(p[0], def.frekans)), series: [{ label: def.ad, data: tail.map((p) => p[1]) }] },
@@ -834,7 +838,49 @@ export async function fredSeries(env, id, start, end, units = "lin") {
   return (j.observations || []).filter((o) => o.value !== "." && o.value !== "").map((o) => [o.date, Math.round(Number(o.value) * 10000) / 10000]);
 }
 
+const r4 = (x) => Math.round(x * 10000) / 10000;
+const dated = (rows) => rows.filter((r) => typeof r[1] === "number").map((r) => [isoDate(r[0]), r[1]]);
+const minusDays = (iso, n) => new Date(new Date(iso).getTime() - n * 86400000).toISOString().slice(0, 10);
+
+// Katalogdaki "hesap" göstergeleri: yöntem katalogda "hesap" alanında yazılı
+export async function hesapRows(env, def, start, end) {
+  if (def.id === "sepet") {
+    const [u, e] = await Promise.all([evdsAll(env, "TP.DK.USD.A.YTL", start, end), evdsAll(env, "TP.DK.EUR.A.YTL", start, end)]);
+    const em = new Map(dated(e));
+    return dated(u).filter(([t]) => em.has(t)).map(([t, v]) => [t, r4(0.5 * v + 0.5 * em.get(t))]);
+  }
+  if (def.id === "gram_altin") {
+    const [g, u] = await Promise.all([evdsAll(env, "TP.ALTINPIYASA.KAP03", start, end), evdsAll(env, "TP.DK.USD.A.YTL", minusDays(start, 10), end)]);
+    const us = dated(u);
+    let j = 0, kur = null;
+    return dated(g).map(([t, v]) => {
+      while (j < us.length && us[j][0] <= t) kur = us[j++][1];
+      return kur ? [t, Math.round((v * kur) / 31.1035 * 100) / 100] : null;
+    }).filter(Boolean);
+  }
+  if (def.id === "cari_12ay") {
+    const rows = dated(await evdsAll(env, "TP.ODANA6.Q01", minusDays(start, 400), end));
+    return rows.slice(11).map(([t], i) => [t, r4(rows.slice(i, i + 12).reduce((a, r) => a + r[1], 0) / 1000)]);
+  }
+  if (def.id === "tufe_3a_yillik" || def.id === "tufe_3a_ort") {
+    const rows = dated(await evdsAll(env, "TP.TUKFIYARND.OKTG01", minusDays(start, 200), end));
+    if (def.id === "tufe_3a_yillik") return rows.slice(3).map(([t, v], i) => [t, r4((Math.pow(v / rows[i][1], 4) - 1) * 100)]);
+    const ay = rows.slice(1).map(([t, v], i) => [t, (v / rows[i][1] - 1) * 100]);
+    return ay.slice(2).map(([t], i) => [t, r4((ay[i][1] + ay[i + 1][1] + ay[i + 2][1]) / 3)]);
+  }
+  if (def.id === "tlref_fark") {
+    const [rows, kararlar] = await Promise.all([evdsAll(env, "TP.BISTTLREF.ORAN", start, end), ppkDecisions(env)]);
+    let j = 0, faiz = null;
+    return dated(rows).map(([t, v]) => {
+      while (j < kararlar.length && kararlar[j][0] <= t) faiz = kararlar[j++][1];
+      return faiz == null ? null : [t, Math.round((v - faiz) * 100)];
+    }).filter(Boolean);
+  }
+  throw new Error(`Hesap yöntemi tanımlı değil: ${def.id}`);
+}
+
 async function seriesRows(env, def, start, end) {
+  if (def.kaynak === "hesap") return hesapRows(env, def, start, end);
   if (def.kaynak === "fred") return fredSeries(env, def.kod, start, end, def.units || "lin");
   return evdsAll(env, def.kod, start, end, def.formul || "");
 }
@@ -959,14 +1005,14 @@ export async function cardsFor(env, defs, now = new Date(), years = 5) {
 }
 
 export async function buildIndicators(env, now = new Date(), only = null) {
-  const defs = only ? INDICATORS.filter((d) => only.includes(d.id)) : INDICATORS;
+  const defs = only ? INDICATORS.filter((d) => only.includes(d.id)) : INDICATORS.filter((d) => d.varsayilan);
   const cards = await cardsFor(env, defs, now, only ? 0.25 : 5);
   if (only) return { guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean) };
   const [ppk, faizler] = await Promise.all([buildPpk(env, now).catch(() => null), buildPolicyPeers(env, now).catch(() => null)]);
   return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean), ppk, faizler, takvim: CB_MEETINGS };
 }
 
-const IND_CACHE = "gostergeler-v3";
+const IND_CACHE = "gostergeler-v4";
 
 async function handleIndicators(env, request) {
   const device = String(request.headers.get("x-device") || "").trim();
@@ -996,7 +1042,11 @@ async function handleIndicators(env, request) {
 // ------------------------------------------------------------ kullanıcının eklediği göstergeler (EVDS / FRED kodu ile)
 
 const CUSTOM_KEY = (device) => `ozel-v1:${device}`;
-const CUSTOM_CARDS = (device) => `ozel-kart-v1:${device}`;
+const CUSTOM_CARDS = (device) => `ozel-kart-v2:${device}`;
+const SECIM_KEY = (device) => `secim-v1:${device}`;
+export const loadSecim = async (env, device) => (env.CHAT && device ? JSON.parse((await env.CHAT.get(SECIM_KEY(device))) || "[]") : []);
+// Ücretsiz Workers planında istek başına alt istek sınırı (50) nedeniyle cihaz başına ek gösterge sayısı sınırlı
+const maxEkstra = (env) => Number(env.MAX_EKSTRA || 15);
 export const loadCustom = async (env, device) => (env.CHAT && device ? JSON.parse((await env.CHAT.get(CUSTOM_KEY(device))) || "[]") : []);
 
 // donusum: "duzey" | "aylik" (önceki döneme göre %) | "yillik" (yıllık %)
@@ -1078,15 +1128,49 @@ export async function probeCustom(env, inp, now = new Date()) {
 
 async function customCards(env, device, fresh = false) {
   if (!env.CHAT || !device) return [];
-  const defs = await loadCustom(env, device);
+  const [custom, secim] = await Promise.all([loadCustom(env, device), loadSecim(env, device)]);
+  const defs = [...INDICATORS.filter((d) => !d.varsayilan && secim.includes(d.id)), ...custom];
   if (!defs.length) return [];
   if (!fresh) {
     const c = await env.CHAT.get(CUSTOM_CARDS(device));
     if (c) return JSON.parse(c);
   }
-  const cards = (await cardsFor(env, defs)).filter(Boolean);
+  const cards = (await cardsFor(env, defs)).filter(Boolean).map((k) => (secim.includes(k.id) ? { ...k, secili: true } : k));
   await env.CHAT.put(CUSTOM_CARDS(device), JSON.stringify(cards), { expirationTtl: 3 * 3600 });
   return cards;
+}
+
+// Katalog: tüm göstergeler, cihazın seçtikleri ve erişilemeyen talepler
+async function handleKatalog(env, request) {
+  const device = String(request.headers.get("x-device") || "").trim();
+  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  let secim = await loadSecim(env, device);
+  if (request.method === "POST") {
+    let b;
+    try { b = await request.json(); } catch { return Response.json({ hata: "Geçersiz istek" }, { status: 400 }); }
+    const gecerli = (id) => INDICATORS.some((d) => d.id === id && !d.varsayilan);
+    const ekle = (Array.isArray(b.ids) ? b.ids : b.ekle === false ? [] : [b.id]).filter(gecerli);
+    if (b.ekle === false) secim = secim.filter((x) => x !== b.id);
+    const custom = await loadCustom(env, device);
+    for (const id of ekle) {
+      if (secim.includes(id)) continue;
+      if (secim.length + custom.length >= maxEkstra(env)) return Response.json({ hata: `Şimdilik en fazla ${maxEkstra(env)} ek gösterge eklenebiliyor (varsayılanlar hariç).`, secim }, { status: 400 });
+      secim.push(id);
+    }
+    await env.CHAT.put(SECIM_KEY(device), JSON.stringify(secim));
+    await env.CHAT.delete(CUSTOM_CARDS(device));
+    return Response.json({ secim });
+  }
+  return Response.json({
+    kategoriler: KATEGORILER,
+    katalog: KATALOG.filter((k) => k.kaynak !== "tcmb").map((k) => ({
+      id: k.id, ad: k.ad, kisa: k.kisa, kategori: k.kategori, grup: k.grup, kaynak: k.kaynak, uretici: k.uretici, kod: k.kod,
+      birim: k.birim, frekans: k.frekans, mevsim: k.mevsim, varsayilan: !!k.varsayilan, secili: secim.includes(k.id),
+      not: k.not || "", hesap: k.hesap || "", lisans: k.lisans, baglanti: k.baglanti,
+    })),
+    erisilemeyen: ERISILEMEYEN,
+    sinir: maxEkstra(env),
+  });
 }
 
 async function handleCustom(env, request) {
@@ -1103,7 +1187,7 @@ async function handleCustom(env, request) {
     try {
       const p = await probeCustom(env, b);
       if (b.onizleme) return Response.json(p);
-      if (list.length >= 20) return Response.json({ hata: "En fazla 20 gösterge ekleyebilirsin" }, { status: 400 });
+      if (list.length + (await loadSecim(env, device)).length >= maxEkstra(env)) return Response.json({ hata: `Şimdilik en fazla ${maxEkstra(env)} ek gösterge eklenebiliyor (varsayılanlar hariç).` }, { status: 400 });
       if (list.some((d) => d.kaynak === p.def.kaynak && d.kod === p.def.kod && d.donusum === p.def.donusum)) return Response.json({ hata: "Bu gösterge zaten ekli" }, { status: 400 });
       list.push(p.def);
       await save();
@@ -1530,6 +1614,7 @@ export default {
     if (url.pathname === "/gostergeler") return handleIndicators(env, request);
     if (url.pathname === "/alarmlar") return handleAlarms(env, request);
     if (url.pathname === "/ozel-gosterge") return handleCustom(env, request);
+    if (url.pathname === "/katalog") return handleKatalog(env, request);
     if (url.pathname === "/bildirimler") return handleInbox(env, request);
     if (url.pathname === "/haftalik-veri") return handleWeeklyData(env, request, url);
     if (url.pathname === "/mini" || url.pathname.startsWith("/mini/")) return handleMini(env, request, url);
