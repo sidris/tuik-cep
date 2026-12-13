@@ -1,0 +1,29 @@
+name: Katalog doğrula
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Her pazartesi 07:20 UTC: kodlar hâlâ veri veriyor mu
+    - cron: "20 7 * * 1"
+
+jobs:
+  dogrula:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Kodları kaynaklara sor
+        env:
+          EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: node katalog-dogrula.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: katalog-durum
+          path: bot/katalog-durum.json
