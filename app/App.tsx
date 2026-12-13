@@ -34,6 +34,7 @@ import { MiniChart, type ChartData } from './src/Chart';
 import { AskScreen } from './src/Ask';
 import { IndicatorsScreen, refreshWidget } from './src/Indicators';
 import { InboxModal, type InboxEntry } from './src/Inbox';
+import { KararList } from './src/Kararlar';
 import { SvgCard } from './src/SvgCard';
 import { cardSvg, forRN } from './src/cards';
 import { Modal } from 'react-native';
@@ -175,6 +176,8 @@ export default function App() {
   const [pdfErr, setPdfErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('ask');
   const [onlyFav, setOnlyFav] = useState(false);
+  const [feedMode, setFeedMode] = useState<'tuik' | 'kb'>('tuik');
+  const [openKarar, setOpenKarar] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [favs, setFavs] = useState<number[]>([]);
   const [calendar, setCalendar] = useState<CalEntry[]>([]);
@@ -283,6 +286,7 @@ export default function App() {
   const openInboxEntry = (e: InboxEntry) => {
     closeInbox();
     if (e.tur === 'bulten' && e.id) openById(e.id);
+    else if (e.tur === 'karar') { setTab('feed'); setFeedMode('kb'); setOpenKarar(e.veri?.id ?? null); }
     else if (e.tab === 'calendar' || e.tab === 'ind' || e.tab === 'feed' || e.tab === 'ask') setTab(e.tab);
   };
 
@@ -323,8 +327,9 @@ export default function App() {
   const lastResponse = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!lastResponse || lastResponse.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const data = lastResponse.notification.request.content.data as { id?: number; url?: string; tab?: Tab };
-    if (data?.id) openById(Number(data.id), data.url);
+    const data = lastResponse.notification.request.content.data as { id?: number; url?: string; tab?: Tab; karar?: string };
+    if (data?.karar) { setSelected(null); setTab('feed'); setFeedMode('kb'); setOpenKarar(String(data.karar)); }
+    else if (data?.id) openById(Number(data.id), data.url);
     else if ((data?.tab as string) === 'inbox') { setSelected(null); openInbox(); }
     else if (data?.tab) { setSelected(null); setTab(data.tab); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -491,12 +496,32 @@ export default function App() {
     </View>
   );
 
+  const feedModeSeg = (
+    <View style={s.modeSeg}>
+      {([['tuik', 'TÜİK'], ['kb', 'Merkez bankaları']] as const).map(([k, l]) => (
+        <Pressable key={k} onPress={() => setFeedMode(k)} style={[s.modeItem, feedMode === k && s.modeItemOn]}>
+          <Text style={[s.modeText, feedMode === k && s.modeTextOn]}>{l}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+
   let body: ReactNode = null;
 
   if (tab === 'ask') {
     body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} pendingQ={pendingQ} onPendingDone={() => setPendingQ(null)} />;
   } else if (tab === 'ind') {
     body = <IndicatorsScreen c={c} token={token} onAsk={askAbout} favs={indFavs} onToggleFav={toggleIndFav} onNames={setIndNames} />;
+  } else if (tab === 'feed' && feedMode === 'kb') {
+    body = (
+      <KararList
+        c={c}
+        token={token}
+        openId={openKarar}
+        onOpened={() => setOpenKarar(null)}
+        header={<>{pageHeader('Bültenler', 'TCMB, Fed ve ECB faiz kararı metinleri')}{feedModeSeg}</>}
+      />
+    );
   } else if (tab === 'feed') {
     body = (
       <FlatList
@@ -508,6 +533,7 @@ export default function App() {
         ListHeaderComponent={
           <>
             {pageHeader('Bültenler', 'TÜİK haber bültenleri ve YZ özetleri')}
+            {feedModeSeg}
             <View style={s.searchPill}>
               <IconSearch size={20} color={c.faint} />
               <TextInput
@@ -715,6 +741,11 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   tabItem: { flex: 1, alignItems: 'center', gap: 4 },
   tabLabel: { fontFamily: F.sb, fontSize: 11 },
 
+  modeSeg: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 14, padding: 4, marginBottom: 14 },
+  modeItem: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: 'center' },
+  modeItemOn: { backgroundColor: c.raised },
+  modeText: { color: c.muted, fontFamily: F.sb, fontSize: 14 },
+  modeTextOn: { color: c.text, fontFamily: F.b },
   searchPill: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 18, paddingHorizontal: 16 },
   searchInput: { flex: 1, color: c.text, fontFamily: F.m, fontSize: 15, paddingVertical: 13 },
   chips: { flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 16 },
