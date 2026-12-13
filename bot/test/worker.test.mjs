@@ -18,7 +18,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.includes("generativelanguage")) {
     geminiCalls++;
     const body = JSON.parse(opt.body);
-    assert.ok(body.tools[0].functionDeclarations.length === 6);
+    assert.ok(body.tools[0].functionDeclarations.length === 9);
     if (geminiCalls === 1) return Response.json({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "evds_seri_verisi", args: { seri_kodu: "TP.TUKFIY2025.GENEL", baslangic: "2026-06-01", bitis: "2026-12-12", formul: "3" } }, thoughtSignature: "abc" }] } }] });
     const last = body.contents.at(-1).parts[0].functionResponse;
     assert.equal(last.name, "evds_seri_verisi");
@@ -602,3 +602,52 @@ import { buildKarsilastirma, referansTarih, degisimMetni } from "../worker.js";
   assert.equal((await worker.fetch(new Request("https://x/seri?id=usd", { headers: { "x-device": "z" } }), env9, {})).status, 403);
 }
 console.log("Aşama 4–5 testleri geçti: tam seri, son PPK/ER/yılbaşından bu yana");
+
+import { katalogGostergesi, enflasyonSenaryosu, runTool as rt6 } from "../worker.js";
+{
+  const DB = fakeD1();
+  const env6 = { EVDS_API_KEY: "k", DB };
+  const now = new Date("2026-12-13T09:00:00Z");
+  const ay = (i) => { const y = 2021 + Math.floor(i / 12), m = (i % 12) + 1; return `${y}-${String(m).padStart(2, "0")}-01`; };
+  // Aylık TÜFE: 2021-01..2026-11 (71 ay); son 12 ay %2, son değer 1,11
+  const tufeAylik = Array.from({ length: 71 }, (_, i) => [ay(i), i === 70 ? 1.11 : i > 58 ? 2 : 3]);
+  await storeRows(env6, "aylik_tufe", tufeAylik, now);
+  // Yıllık TÜFE: 2023-11'de 61,98 zirve, sonra düşüş; son değer 30,08 (Ekim 29,77)
+  await storeRows(env6, "tufe", Array.from({ length: 71 }, (_, i) => [ay(i), i === 70 ? 30.08 : i === 69 ? 29.77 : i === 34 ? 61.98 : i > 34 ? 60 - (i - 34) * 0.8 : 20 + i]), now);
+  globalThis.fetch = async () => { throw new Error("kaynağa gidilmemeli"); };
+  const k = await katalogGostergesi(env6, { id: "tufe" }, now);
+  assert.equal(k.rows.length, 12);
+  assert.equal(k.rows[k.rows.length - 1][1], 30.08);
+  assert.ok(k.uc && k.uc.degerlendirme);
+  assert.equal(k.seri_kodu, "TP.TUKFIY2025.GENEL");
+  assert.ok(k._tum.length >= 12 && !JSON.stringify(k).includes("_tum"));
+  await assert.rejects(() => katalogGostergesi(env6, { id: "yok_boyle" }, now));
+  const s = await enflasyonSenaryosu(env6, { aylik_varsayim: "1.5" }, now);
+  assert.equal(s.patika.length, 1);
+  assert.equal(s.patika[0].ay, "Ara 26");
+  const s2 = await enflasyonSenaryosu(env6, { hedef_yillik: 25, ay_sayisi: 13 }, now);
+  assert.equal(s2.hedef.hedef_ay, "Ara 27");
+  assert.ok(s2.hedef.gereken_sabit_aylik > 1.8 && s2.hedef.gereken_sabit_aylik < 1.9, String(s2.hedef.gereken_sabit_aylik));
+  assert.equal((await rt6(env6, "hesapla", { islem: "yillik_bilesik", a: 1.5 })).sonuc, 19.56);
+
+  // Reel politika faizi: BIS aylık + PPK karar tablosu, Fisher
+  const evds = (code, rows) => ({ items: rows.map(([t, v]) => ({ Tarih: t, [code.replace(/\./g, "_")]: v })) });
+  let istenen = [];
+  globalThis.fetch = async (u) => {
+    const url = String(u); istenen.push(url);
+    if (url.includes("TP.BISPOLFAIZ.TUR")) return Response.json(evds("TP.BISPOLFAIZ.TUR", [["2025-10", 39.5], ["2025-11", 39.5], ["2025-12", 99]]));
+    if (url.includes("TP.PKAUO.S01.E.U")) return Response.json(evds("TP.PKAUO.S01.E.U", [["2025-11", 23.5], ["2025-12", 23], ["2026-11", 22]]));
+    throw new Error("beklenmeyen " + url);
+  };
+  const { hesapRows: hr6 } = await import("../worker.js");
+  const def = IND3.find((d) => d.id === "reel_faiz_bek");
+  const rr = await hr6({ EVDS_API_KEY: "k" }, def, "2025-10-01", "2026-12-13");
+  // Kasım 2025: BIS 39,5 → (1,395/1,235 − 1) = 12,96; Aralık 2025 ve sonrası PPK tablosundan (38 → 36)
+  assert.deepEqual(rr, [["2025-11-01", 12.96], ["2025-12-01", 12.2], ["2026-11-01", 11.48]]);
+
+  // Kartta uç değer satırı
+  const kartDef = IND3.find((d) => d.id === "tufe");
+  const kart = (await import("../worker.js")).indicatorCard(kartDef, [[ay(0), 10], ...Array.from({ length: 20 }, (_, i) => [ay(i + 1), 20 + i]), [ay(21), 5]], now);
+  assert.equal(kart.uc.tur, "dip");
+}
+console.log("Aşama 6 testleri geçti: katalog aracı, enflasyon senaryosu, reel faiz, uç değer kartı");
