@@ -30,6 +30,8 @@ const CARDS = [
   { Icon: IconExchange, title: 'Kurlar', sub: 'Bu ay dolar ve euro', q: 'Dolar ve euro kurları bu ay nasıl değişti?' },
   { Icon: IconDoc, title: 'Bültenler', sub: 'Bugün ne açıklandı?', q: 'Bugünkü TÜİK bülteninde ne var?' },
   { Icon: IconGauge, title: 'Beklentiler', sub: 'Yıl sonu TÜFE beklentisi', q: 'Piyasa katılımcılarının yıl sonu TÜFE beklentisi son 6 ayda nasıl değişti?' },
+  { Icon: IconSpark, title: 'Senaryo', sub: 'Aylık %1,5 gelirse?', q: 'Aylık enflasyon önümüzdeki 12 ay %1,5 gelirse yıllık TÜFE nasıl bir patika izler? Baz etkisini de göster.' },
+  { Icon: IconBars, title: 'Reel faiz', sub: 'Beklentiye göre', q: 'Reel politika faizi beklentiye ve gerçekleşen enflasyona göre şu an kaç? Son 1 yılda nasıl değişti?' },
 ];
 
 const newId = () => Math.random().toString(36).slice(2, 12);

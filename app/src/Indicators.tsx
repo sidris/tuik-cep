@@ -36,6 +36,7 @@ export type Card = {
   mevsim?: string;
   cekim?: string | null;
   eski?: boolean;
+  uc?: { metin: string; kisa?: string; yon: number; tur: string };
 };
 type Ppk = {
   faiz: number; son_karar: string; degisim: number; sonraki: string | null;
@@ -524,6 +525,7 @@ export function IndicatorsScreen({
                   {k.degisim.yon > 0 ? '▲' : k.degisim.yon < 0 ? '▼' : '•'} {k.degisim.metin}
                 </Text>
                 <Text style={s.cardKiyas} numberOfLines={1}>{k.degisim.kiyas}</Text>
+                {!!k.uc && <Text style={[s.ucBadge, { color: k.uc.yon > 0 ? c.accent : '#2F6FD0' }]} numberOfLines={1}>{k.uc.tur === 'zirve' || k.uc.tur === 'dip' ? '★ ' : ''}{k.uc.kisa ?? k.uc.metin}</Text>}
                 <View style={{ marginTop: 8 }}>
                   {cardW > 0 && <Spark data={k.grafik.series[0].data.filter((v): v is number => v != null)} color={k.degisim.yon < 0 ? '#2F6FD0' : c.accent} width={cardW - 32} />}
                 </View>
@@ -586,6 +588,7 @@ export function IndicatorsScreen({
             <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
               <Text style={s.mName}>{open.ad}</Text>
               <Text style={s.mMeta}>{open.tarih} · {open.degisim.metin} {open.degisim.kiyas}</Text>
+              {!!open.uc && <Text style={[s.ucLine, { color: open.uc.yon > 0 ? c.accent : '#2F6FD0' }]}>{open.uc.metin}</Text>}
               <View style={s.panel}>
                 <ShareableChart chart={detailChart(open)} c={c} tools title={open.ad} defaultPeriod="1Y"
                   events={fullHist && fullHist.id === open.id ? fullHist.olaylar : undefined}
@@ -936,6 +939,8 @@ const makeStyles = (c: Colors) =>
     sinceSub: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 3, lineHeight: 17 },
     sinceArrow: { color: c.accent, fontFamily: F.b, fontSize: 28, marginLeft: 10 },
     cardKiyas: { color: c.faint, fontFamily: F.m, fontSize: 10.5, marginTop: 1 },
+    ucBadge: { fontFamily: F.sb, fontSize: 10.5, marginTop: 3 },
+    ucLine: { fontFamily: F.sb, fontSize: 13, marginTop: 4 },
     chip: { backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
     chipOn: { backgroundColor: c.text },
     chipText: { color: c.muted, fontFamily: F.sb, fontSize: 12.5 },
