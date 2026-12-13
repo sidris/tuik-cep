@@ -25,6 +25,7 @@ export type Card = {
   kaynak?: string;
   birim?: string;
   frekans?: 'a' | 'g';
+  frekansK?: 'g' | 'h' | 'a' | 'c';
   gecmis?: Hist;
   grafik: ChartData;
   ozel?: boolean;
@@ -65,7 +66,19 @@ const FREKANS: Record<string, string> = { g: 'günlük', h: 'haftalık', a: 'ayl
 type Donusum = 'duzey' | 'aylik' | 'yillik';
 type Preview = { def: { ad: string; grup: 'tr' | 'dunya'; birim: string; frekans: string; not: string }; kart: { ad: string; deger: string; tarih: string; degisim: { metin: string; yon: number }; kaynakAd: string } | null };
 type Peers = { baslik: string; kaynak: string; ulkeler: Peer[] };
-type Alarm = { no: string; id: string; ad: string; esik: number; yon: 'yukari' | 'asagi'; kuruldu: string };
+type Alarm = { no: string; id: string; ad: string; tur?: 'seviye' | 'hareket' | 'uc'; esik?: number; birim?: string; yon: 'yukari' | 'asagi' | 'ikisi'; kuruldu: string };
+type AlarmTur = 'seviye' | 'hareket' | 'uc';
+const YON_YAZI = { ikisi: 'her iki yönde', yukari: 'yükselişte', asagi: 'düşüşte' } as const;
+// Hareket alarmının birimi (sunucudaki alarmBirim ile aynı)
+const hareketBirim = (k: { degisim: { tur?: string }; birim?: string }) => {
+  const t = k.degisim.tur;
+  return t === 'yuzde' ? '%' : t === 'bp' ? 'bp' : t === 'puan' ? 'puan' : k.birim ?? '';
+};
+function alarmYazi(a: Alarm, birim?: string) {
+  if (a.tur === 'hareket') return `Tek dönemde ${a.birim === '%' ? `%${String(a.esik).replace('.', ',')}` : `${String(a.esik).replace('.', ',')} ${a.birim ?? ''}`}+ hareket (${YON_YAZI[a.yon]})`;
+  if (a.tur === 'uc') return `Tarihsel uç değerde (${a.yon === 'yukari' ? 'zirve' : a.yon === 'asagi' ? 'dip' : 'zirve ya da dip'})`;
+  return `${a.yon === 'yukari' ? 'Üstüne çıkınca' : 'Altına inince'}: ${fmtNum(a.esik ?? 0, unit(birim))}`;
+}
 type Data = { guncelleme: string; kartlar: Card[]; ppk?: Ppk | null; faizler?: Peers | null };
 
 const CHAT_URL: string = Constants.expoConfig?.extra?.chatUrl ?? '';
@@ -191,6 +204,8 @@ export function IndicatorsScreen({
   const [alarmInput, setAlarmInput] = useState('');
   const [alarmBusy, setAlarmBusy] = useState(false);
   const [alarmErr, setAlarmErr] = useState<string | null>(null);
+  const [alarmTur, setAlarmTur] = useState<AlarmTur>('seviye');
+  const [alarmYon, setAlarmYon] = useState<'ikisi' | 'yukari' | 'asagi'>('ikisi');
   const [addOpen, setAddOpen] = useState(false);
   const [fKaynak, setFKaynak] = useState<Kaynak>('evds');
   const [fKod, setFKod] = useState('');
@@ -275,11 +290,12 @@ export function IndicatorsScreen({
 
   const addAlarm = async () => {
     if (!open) return;
-    const esik = Number(alarmInput.replace(/\./g, '').replace(',', '.'));
-    if (!Number.isFinite(esik)) { setAlarmErr('Geçerli bir sayı yaz (ör. 52,5)'); return; }
+    const esik = alarmTur === 'uc' ? null : Number(alarmInput.replace(/\./g, '').replace(',', '.'));
+    if (esik !== null && (!Number.isFinite(esik) || (alarmTur === 'hareket' && esik <= 0))) { setAlarmErr(alarmTur === 'hareket' ? 'Pozitif bir eşik yaz (ör. 3)' : 'Geçerli bir sayı yaz (ör. 52,5)'); return; }
     setAlarmBusy(true); setAlarmErr(null);
     try {
-      const j = await api('/alarmlar', { method: 'POST', body: JSON.stringify({ id: open.id, esik, son: open.son }) });
+      const body = alarmTur === 'seviye' ? { id: open.id, esik, son: open.son } : { id: open.id, tur: alarmTur, esik, yon: alarmYon };
+      const j = await api('/alarmlar', { method: 'POST', body: JSON.stringify(body) });
       setAlarms(j.alarmlar || []);
       setAlarmInput('');
       Keyboard.dismiss();
@@ -570,15 +586,15 @@ export function IndicatorsScreen({
               return (
                 <View key={a.no} style={s.alarmRow}>
                   <IconBell size={16} color={c.accent} />
-                  <Text style={s.alarmText} numberOfLines={1}>
-                    {a.ad} {a.yon === 'yukari' ? '≥' : '≤'} {fmtNum(a.esik, unit(k?.birim))}
+                  <Text style={s.alarmText} numberOfLines={2}>
+                    {a.ad} · {alarmYazi(a, k?.birim)}
                   </Text>
                   <Text style={s.alarmNow}>{k ? `şu an ${k.deger}` : ''}</Text>
                   <Pressable onPress={() => delAlarm(a.no)} hitSlop={10}><IconClose size={16} color={c.muted} /></Pressable>
                 </View>
               );
             })}
-            <Text style={s.note}>Alarmlar saatte bir kontrol edilir; tetiklenen alarm bildirim gönderir ve silinir.</Text>
+            <Text style={s.note}>Alarmlar saatte bir kontrol edilir. Seviye alarmı tetiklenince silinir; hareket ve uç değer alarmları kalıcıdır, her yeni gözlemde en fazla bir kez bildirir.</Text>
           </>
         )}
 
@@ -610,26 +626,48 @@ export function IndicatorsScreen({
               <Text style={s.hint}>Grafiğin üzerinde parmağını kaydırarak tarih tarih gezebilirsin.</Text>
 
               <Text style={s.section}>Alarm</Text>
+              <View style={s.atSeg}>
+                {([['seviye', 'Seviye'], ['hareket', 'Sert hareket'], ['uc', 'Uç değer']] as const).map(([k, l]) => (
+                  <Pressable key={k} onPress={() => { setAlarmTur(k); setAlarmErr(null); setAlarmInput(''); }} style={[s.atItem, alarmTur === k && s.atItemOn]}>
+                    <Text style={[s.atText, alarmTur === k && s.atTextOn]}>{l}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              {alarmTur !== 'seviye' && (
+                <View style={s.atYon}>
+                  {([['ikisi', 'Her iki yön'], ['yukari', alarmTur === 'uc' ? 'Zirve' : 'Yükseliş'], ['asagi', alarmTur === 'uc' ? 'Dip' : 'Düşüş']] as const).map(([k, l]) => (
+                    <Pressable key={k} onPress={() => setAlarmYon(k)} style={[s.atChip, alarmYon === k && s.atChipOn]}>
+                      <Text style={[s.atChipText, alarmYon === k && s.atChipTextOn]}>{l}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
               <View style={s.alarmBox}>
-                <TextInput
-                  value={alarmInput}
-                  onChangeText={setAlarmInput}
-                  keyboardType="decimal-pad"
-                  placeholder={open.son != null ? `Eşik (şu an ${fmtNum(open.son)})` : 'Eşik değeri'}
-                  placeholderTextColor={c.faint}
-                  style={s.alarmInput}
-                  onSubmitEditing={addAlarm}
-                />
-                <Pressable onPress={addAlarm} disabled={alarmBusy || !alarmInput.trim()} style={[s.alarmBtn, (!alarmInput.trim() || alarmBusy) && { opacity: 0.5 }]}>
+                {alarmTur !== 'uc' ? (
+                  <TextInput
+                    value={alarmInput}
+                    onChangeText={setAlarmInput}
+                    keyboardType="decimal-pad"
+                    placeholder={alarmTur === 'hareket' ? `Eşik (${hareketBirim(open)}, ör. ${hareketBirim(open) === 'bp' ? '50' : hareketBirim(open) === 'puan' ? '0,5' : '3'})` : open.son != null ? `Eşik (şu an ${fmtNum(open.son)})` : 'Eşik değeri'}
+                    placeholderTextColor={c.faint}
+                    style={s.alarmInput}
+                    onSubmitEditing={addAlarm}
+                  />
+                ) : <View style={{ flex: 1 }} />}
+                <Pressable onPress={addAlarm} disabled={alarmBusy || (alarmTur !== 'uc' && !alarmInput.trim())} style={[s.alarmBtn, ((alarmTur !== 'uc' && !alarmInput.trim()) || alarmBusy) && { opacity: 0.5 }]}>
                   {alarmBusy ? <ActivityIndicator size="small" color={c.onAccent} /> : <Text style={s.alarmBtnText}>Kur</Text>}
                 </Pressable>
               </View>
-              <Text style={s.note}>Eşik şimdiki değerin üstündeyse “üstüne çıkınca”, altındaysa “altına inince” bildirim gelir.</Text>
+              <Text style={s.note}>{alarmTur === 'seviye'
+                ? 'Eşik şimdiki değerin üstündeyse “üstüne çıkınca”, altındaysa “altına inince” bildirim gelir.'
+                : alarmTur === 'hareket'
+                  ? `İki gözlem arasındaki değişim (${open.frekansK === 'a' ? 'aydan aya' : open.frekansK === 'c' ? 'çeyrekten çeyreğe' : open.frekansK === 'h' ? 'haftadan haftaya' : 'günden güne'}) eşiği aşınca bildirim gelir. Kalıcıdır.`
+                  : 'Değer, geçmişine göre dikkat çekici bir zirve ya da dibe gelince (ör. “17 ayın en düşüğü”) bildirim gelir. Kalıcıdır.'}</Text>
               {alarmErr && <Text style={s.err}>{alarmErr}</Text>}
               {myAlarms.map((a) => (
                 <View key={a.no} style={s.alarmRow}>
                   <IconBell size={16} color={c.accent} />
-                  <Text style={s.alarmText}>{a.yon === 'yukari' ? 'Üstüne çıkınca' : 'Altına inince'}: {fmtNum(a.esik, unit(open.birim))}</Text>
+                  <Text style={s.alarmText}>{alarmYazi(a, open.birim)}</Text>
                   <Pressable onPress={() => delAlarm(a.no)} hitSlop={10}><IconClose size={16} color={c.muted} /></Pressable>
                 </View>
               ))}
@@ -925,6 +963,16 @@ const makeStyles = (c: Colors) =>
     alarmText: { flex: 1, color: c.text, fontFamily: F.sb, fontSize: 14 },
     alarmNow: { color: c.muted, fontFamily: F.m, fontSize: 12 },
     alarmBox: { flexDirection: 'row', gap: 8 },
+    atSeg: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 14, padding: 4, marginBottom: 10 },
+    atItem: { flex: 1, paddingVertical: 8, borderRadius: 11, alignItems: 'center' },
+    atItemOn: { backgroundColor: c.raised },
+    atText: { color: c.muted, fontFamily: F.sb, fontSize: 13 },
+    atTextOn: { color: c.text, fontFamily: F.b },
+    atYon: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+    atChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: c.line },
+    atChipOn: { backgroundColor: c.text, borderColor: c.text },
+    atChipText: { color: c.text, fontFamily: F.sb, fontSize: 12.5 },
+    atChipTextOn: { color: c.bg },
     alarmInput: { flex: 1, backgroundColor: c.surface, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, color: c.text, fontFamily: F.sb, fontSize: 15 },
     alarmBtn: { backgroundColor: c.accent, borderRadius: 16, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
     alarmBtnText: { color: c.onAccent, fontFamily: F.b, fontSize: 15 },
