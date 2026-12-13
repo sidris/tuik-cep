@@ -148,3 +148,53 @@ assert.equal(k2[0].durum, "zaten bildirildi");
 const inbox = JSON.parse((await envK.CHAT.get("bildirimler-v1")) || "[]");
 assert.ok(inbox.some((e) => e.tur === "karar" && e.veri && e.veri.id === "ECB-2026-12-17"));
 console.log("Karar metni testleri geçti: Fed, ECB, TCMB çıkarma, fark, özet, zamanlama");
+
+// Kaçırma uyarısı: açıklamadan 1 saat sonra metin hâlâ yoksa bir kez bildirilir
+{
+  const envU = { CHAT: kv(), GEMINI_API_KEY: "g", EXPO_PUSH_TOKENS: "ExponentPushToken[a]", ALLOWED_TG_IDS: "1", TELEGRAM_BOT_TOKEN: "t" };
+  const giden = [];
+  const ffBos = async (u, o) => {
+    u = String(u);
+    if (u.includes("exp.host") || u.includes("api.telegram.org")) { giden.push(u); return Response.json({ ok: true, data: [] }); }
+    if (u.endsWith("/rss/press.html")) return new Response(ecbRssKararsiz);
+    return ff(u, o);
+  };
+  globalThis.fetch = ffBos;
+  const a1 = await kararKontrol(envU, new Date("2026-12-17T13:40:00Z"), { fetchFn: ffBos });
+  assert.equal(a1[0].durum, "sayfa henüz güncellenmedi");
+  assert.equal(giden.length, 0, "1 saat dolmadan uyarı yok");
+  const a2 = await kararKontrol(envU, new Date("2026-12-17T14:20:00Z"), { fetchFn: ffBos });
+  assert.equal(a2[0].uyari, "kaçırma bildirimi gönderildi");
+  assert.ok(giden.some((u) => u.includes("exp.host")) && giden.some((u) => u.includes("sendMessage")));
+  const n = giden.length;
+  const a3 = await kararKontrol(envU, new Date("2026-12-17T14:25:00Z"), { fetchFn: ffBos });
+  assert.ok(!a3[0].uyari && giden.length === n, "uyarı bir kez gider");
+}
+
+// Akıllı alarmlar
+import { alarmTetik, alarmBirim, alarmDegisim } from "../worker.js";
+import { INDICATORS } from "../worker.js";
+{
+  const brent = INDICATORS.find((d) => d.id === "brent");
+  const tufe = INDICATORS.find((d) => d.id === "tufe");
+  assert.equal(alarmBirim(brent), "%");
+  assert.equal(alarmBirim(tufe), "puan");
+  assert.equal(Math.round(alarmDegisim(brent, 70, 66.5) * 100) / 100, -5);
+  const kart = { son: 66.5, deger: "66,50 $", tarih: "14.12.26", gecmis: { t: ["2026-12-11", "2026-12-14"], v: [70, 66.5] } };
+  // Sert hareket: %3 eşiği, her iki yön
+  const h = { tur: "hareket", esik: 3, yon: "ikisi" };
+  const t1 = alarmTetik(h, kart, brent);
+  assert.match(t1.metin, /^1 günde −%5,00 · şu an 66,50 \$/);
+  assert.equal(t1.sonT, "2026-12-14");
+  assert.equal(alarmTetik({ ...h, son_tetik: "2026-12-14" }, kart, brent), null, "aynı gözlemde tekrar tetiklenmez");
+  assert.equal(alarmTetik({ ...h, yon: "yukari" }, kart, brent), null, "yalnızca yükselişte");
+  assert.equal(alarmTetik({ ...h, esik: 6 }, kart, brent), null, "eşik altı");
+  // Uç değer
+  const ucKart = { ...kart, uc: { tur: "dip", metin: "Verideki son 3 yılın en düşük seviyesi", yon: -1 } };
+  assert.match(alarmTetik({ tur: "uc", yon: "ikisi" }, ucKart, brent).metin, /^Verideki son 3 yılın en düşük seviyesi · 66,50 \$/);
+  assert.equal(alarmTetik({ tur: "uc", yon: "yukari" }, ucKart, brent), null);
+  assert.equal(alarmTetik({ tur: "uc", yon: "ikisi" }, { ...kart, uc: { tur: "seri", metin: "Üst üste 3 aydır düşüyor" } }, brent), null, "seri tespiti alarm değil");
+  // Seviye (eski davranış)
+  assert.match(alarmTetik({ esik: 68, yon: "asagi" }, kart, brent).metin, /68,00 \$ altına indi/);
+}
+console.log("Kaçırma uyarısı ve akıllı alarm testleri geçti");
