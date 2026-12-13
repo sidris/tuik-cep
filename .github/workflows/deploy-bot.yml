@@ -44,7 +44,7 @@ jobs:
           echo "::add-mask::$T"
           echo "TG=$T" >> $GITHUB_ENV
       - name: Testler
-        run: node test/worker.test.mjs && node test/hesap.test.mjs
+        run: node test/worker.test.mjs && node test/hesap.test.mjs && node test/karar.test.mjs
       - run: npm i -g wrangler@4 --no-audit --no-fund
       - name: KV alanı (sohbet geçmişi)
         run: |
@@ -117,6 +117,16 @@ jobs:
           {
             echo "### Veri deposu (D1)"
             node -e "const j=require('./durum.json');if(!j.veritabani){console.log('Veritabanı bağlı değil.');process.exit(0)}console.log('- Dolu seri: '+j.dolu+' / '+j.toplam);console.log('- Güncel olmayan: '+(j.seriler.filter(x=>x.eski).map(x=>x.id+' (son gözlem '+x.son_gozlem+', çekim '+String(x.son_cekim).slice(0,16)+')').join(', ')||'yok'));console.log('- Hatalı: '+(j.hatali.join(' | ')||'yok'));console.log('- Son revizyonlar: '+((j.son_revizyonlar||[]).slice(0,5).map(r=>r.seri+' '+r.t+': '+r.eski+' → '+r.yeni).join('; ')||'yok'));const a=j.anlik||{};console.log('- Anlık fiyatlar: '+(Object.entries(a).map(([k,x])=>k+' '+(x.hata?'YOK ('+x.hata+')':x.v+' ['+x.kaynak+', '+String(x.t).slice(5,16)+']')).join('; ')||'yok'))"
+            echo ""
+          } >> $GITHUB_STEP_SUMMARY
+      - name: Karar metinleri (TCMB, Fed, ECB)
+        continue-on-error: true
+        run: |
+          SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
+          curl -sS -X POST "$URL/karar-yenile" -H "x-kart: $SECRET" --max-time 120 > karar.json || true
+          {
+            echo "### Karar metinleri"
+            node -e "const j=require('./karar.json');for(const r of j.sonuc||[]){console.log('- '+r.banka+': '+(r.hata?'HATA '+r.hata:r.durum+(r.tarih?' ('+r.tarih+')':'')+(r.baslik?' — '+r.baslik:'')+(r.metin_uzunluk?' ['+r.metin_uzunluk+' karakter]':'')))}" || cat karar.json
             echo ""
           } >> $GITHUB_STEP_SUMMARY
       - name: Kurulum testi
