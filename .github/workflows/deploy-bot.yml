@@ -123,10 +123,15 @@ jobs:
         continue-on-error: true
         run: |
           SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
-          curl -sS -X POST "$URL/karar-yenile" -H "x-kart: $SECRET" --max-time 120 > karar.json || true
+          # Yeni sürüm Cloudflare'de yayılana kadar birkaç saniye sürebilir: 3 deneme
+          for i in 1 2 3; do
+            curl -sS -X POST "$URL/karar-yenile" -H "x-kart: $SECRET" --max-time 120 > karar.json || true
+            grep -q '"sonuc"' karar.json && break
+            sleep 10
+          done
           {
             echo "### Karar metinleri"
-            node -e "const j=require('./karar.json');for(const r of j.sonuc||[]){console.log('- '+r.banka+': '+(r.hata?'HATA '+r.hata:r.durum+(r.tarih?' ('+r.tarih+')':'')+(r.baslik?' — '+r.baslik:'')+(r.metin_uzunluk?' ['+r.metin_uzunluk+' karakter]':'')))}" || cat karar.json
+            node -e "let j;try{j=JSON.parse(require('fs').readFileSync('karar.json','utf8'))}catch{console.log('- Yanıt alınamadı (yeni sürüm henüz yayılmamış olabilir; bir sonraki kurulumda tekrar denenir).');process.exit(0)}for(const r of j.sonuc||[]){console.log('- '+r.banka+': '+(r.hata?'HATA '+r.hata:r.durum+(r.tarih?' ('+r.tarih+')':'')+(r.baslik?' — '+r.baslik:'')+(r.metin_uzunluk?' ['+r.metin_uzunluk+' karakter]':'')))}"
             echo ""
           } >> $GITHUB_STEP_SUMMARY
       - name: Kurulum testi
