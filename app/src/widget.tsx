@@ -6,71 +6,96 @@ import { DEFAULT_WIDGET, K_IND_FAV, K_TOKEN, WIDGET_MAX, widgetIdsFrom } from '.
 
 export const WIDGET_NAME = 'VeriWidget';
 const K_WIDGET = 'widget-cache-v1';
-const ACCENT = '#D50032';
-const BLUE = '#2F6FD0';
+const ACCENT: `#${string}` = '#D50032';
+const BLUE: `#${string}` = '#2F6FD0';
 
-type WCard = { id: string; ad: string; kisaAd?: string; deger: string; degisim: { metin: string; yon: number }; kisa?: number[]; grafik?: { series: { data: (number | null)[] }[] } };
+type WCard = {
+  id: string; ad: string; kisaAd?: string; deger: string; tarih?: string; degisim: { metin: string; yon: number };
+  kisa?: number[]; grafik?: { series: { data: (number | null)[] }[] }; anlik?: { deger: string; zaman: string; mod: 'ana' | 'yan' };
+};
 type WData = { guncelleme: string; ppk?: { faiz: number; sonraki: string | null } | null; kartlar: WCard[] };
 
-const SHORT: Record<string, string> = { tufe: 'Yıllık TÜFE', altin: 'Altın (ons)', ufe: 'Yıllık Yİ-ÜFE', rezerv: 'TCMB rezervi', beklenti: 'TÜFE beklentisi', aylik_tufe: 'Aylık TÜFE', aylik_ufe: 'Aylık Yİ-ÜFE', usd: 'USD/TL', eur: 'EUR/TL' };
+const SHORT: Record<string, string> = { tufe: 'Yıllık TÜFE', altin: 'Altın (ons)', ufe: 'Yıllık Yİ-ÜFE', rezerv: 'TCMB rezervi', beklenti: 'TÜFE beklentisi', aylik_tufe: 'Aylık TÜFE', aylik_ufe: 'Aylık Yİ-ÜFE', usd: 'USD/TL', eur: 'EUR/TL', brent: 'Brent petrol' };
+const GREEN: Hex = '#1E9E5A';
 
-function spark(data: number[], color: string, w = 64, h = 22) {
+type Hex = `#${string}`;
+type Pal = { bg: Hex; ink: Hex; muted: Hex; faint: Hex; line: Hex; upBg: Hex; downBg: Hex; flatBg: Hex };
+const LIGHT: Pal = { bg: '#FFFFFF', ink: '#121417', muted: '#5F646C', faint: '#9AA0A8', line: '#EEF0F2', upBg: '#FCE6EB', downBg: '#E6EFFB', flatBg: '#F0F1F3' };
+const DARK: Pal = { bg: '#15171A', ink: '#F1F2F3', muted: '#A7ACB4', faint: '#6B7078', line: '#24272C', upBg: '#3A1620', downBg: '#16263D', flatBg: '#24272C' };
+
+const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const bugun = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
+
+// Alanı dolgulu mini çizgi grafik; son nokta vurgulu
+function spark(data: number[], color: string, w: number, h: number) {
   if (data.length < 2) return null;
-  const min = Math.min(...data), max = Math.max(...data), span = max - min || 1;
-  const pts = data.map((v, i) => `${((i / (data.length - 1)) * w).toFixed(1)},${(h - 2 - ((v - min) / span) * (h - 4)).toFixed(1)}`).join(' ');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  const d = data.slice(-30);
+  const min = Math.min(...d), max = Math.max(...d), span = max - min || 1;
+  const xy = d.map((v, i) => [(i / (d.length - 1)) * (w - 4) + 1, h - 3 - ((v - min) / span) * (h - 7)]);
+  const line = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const [lx, ly] = xy[xy.length - 1];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<polygon points="1,${h} ${line} ${lx.toFixed(1)},${h}" fill="${color}" fill-opacity="0.13"/>` +
+    `<polyline points="${line}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>` +
+    `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.6" fill="${color}"/></svg>`;
 }
 
-function Row({ k, dark, compact }: { k: WCard; dark: boolean; compact: boolean }) {
-  const col = k.degisim.yon > 0 ? ACCENT : k.degisim.yon < 0 ? BLUE : (dark ? '#A0A5AD' : '#6E737B');
+function Row({ k, p, big, last }: { k: WCard; p: Pal; big: boolean; last: boolean }) {
+  const up = k.degisim.yon > 0, down = k.degisim.yon < 0;
+  const col = up ? ACCENT : down ? BLUE : p.muted;
   const data = (k.kisa ?? k.grafik?.series[0].data ?? []).filter((v): v is number => v != null);
-  const arrow = `${k.degisim.yon > 0 ? '▲' : k.degisim.yon < 0 ? '▼' : '•'} ${k.degisim.metin}`;
-  if (compact) {
-    // 4-5 gösterge: tek satır (ad · çizgi · değer/değişim)
-    const svg = spark(data, col, 48, 18);
-    return (
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', paddingVertical: 3 }}>
-        <FlexWidget style={{ flex: 1 }}>
-          <TextWidget text={SHORT[k.id] ?? k.kisaAd ?? k.ad} maxLines={1} truncate="END" style={{ fontSize: 12, color: dark ? '#A0A5AD' : '#6E737B' }} />
-        </FlexWidget>
-        {svg ? <SvgWidget svg={svg} style={{ width: 48, height: 18, marginHorizontal: 6 }} /> : null}
-        <FlexWidget style={{ flexDirection: 'column', alignItems: 'flex-end' }}>
-          <TextWidget text={k.deger} style={{ fontSize: 14, fontWeight: '700', color: dark ? '#F1F2F3' : '#121417' }} />
-          <TextWidget text={arrow} style={{ fontSize: 10, fontWeight: '700', color: col }} />
-        </FlexWidget>
-      </FlexWidget>
-    );
-  }
-  const svg = spark(data, col);
+  const sw = big ? 76 : 58, sh = big ? 30 : 24;
+  const svg = spark(data, col, sw, sh);
+  const canli = k.anlik?.mod === 'ana' ? k.anlik : null;
+  const alt = canli ? `● ${bugun(canli.zaman) ? hhmm(canli.zaman) : 'son'} anlık` : k.anlik?.mod === 'yan' ? `Piyasa ${k.anlik.deger}` : k.tarih ?? '';
   return (
-    <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', paddingVertical: 4 }}>
-      <FlexWidget style={{ flex: 1 }}>
-        <TextWidget text={SHORT[k.id] ?? k.kisaAd ?? k.ad} style={{ fontSize: 12, color: dark ? '#A0A5AD' : '#6E737B' }} />
-        <TextWidget text={k.deger} style={{ fontSize: 17, fontWeight: '700', color: dark ? '#F1F2F3' : '#121417' }} />
+    <FlexWidget style={{ flexDirection: 'column', width: 'match_parent' }}>
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', paddingVertical: big ? 7 : 5 }}>
+        <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
+          <TextWidget text={SHORT[k.id] ?? k.kisaAd ?? k.ad} maxLines={1} truncate="END" style={{ fontSize: big ? 13 : 12, fontWeight: '600', color: p.ink }} />
+          {alt ? <TextWidget text={alt} maxLines={1} truncate="END" style={{ fontSize: 10, color: canli ? GREEN : p.faint, marginTop: 1 }} /> : null}
+        </FlexWidget>
+        {svg ? <SvgWidget svg={svg} style={{ width: sw, height: sh, marginHorizontal: 8 }} /> : null}
+        <FlexWidget style={{ flexDirection: 'column', alignItems: 'flex-end' }}>
+          <TextWidget text={k.deger} style={{ fontSize: big ? 18 : 15, fontWeight: '800', color: p.ink }} />
+          <FlexWidget style={{ backgroundColor: up ? p.upBg : down ? p.downBg : p.flatBg, borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1, marginTop: 2 }}>
+            <TextWidget text={`${up ? '▲' : down ? '▼' : '•'} ${k.degisim.metin}`} style={{ fontSize: 10, fontWeight: '700', color: col }} />
+          </FlexWidget>
+        </FlexWidget>
       </FlexWidget>
-      {svg ? <SvgWidget svg={svg} style={{ width: 64, height: 22, marginRight: 8 }} /> : null}
-      <TextWidget text={arrow} style={{ fontSize: 11, fontWeight: '700', color: col }} />
+      {!last ? <FlexWidget style={{ height: 1, width: 'match_parent', backgroundColor: p.line }} /> : null}
     </FlexWidget>
   );
 }
 
-export function VeriWidget({ data, dark = false, note, ids = DEFAULT_WIDGET }: { data: WData | null; dark?: boolean; note?: string; ids?: string[] }) {
-  const bg = dark ? '#0E0F11' : '#FFFFFF';
+export function VeriWidget({ data, dark = false, note, ids = DEFAULT_WIDGET, busy = false }: { data: WData | null; dark?: boolean; note?: string; ids?: string[]; busy?: boolean }) {
+  const p = dark ? DARK : LIGHT;
   const cards = data ? ids.slice(0, WIDGET_MAX).map((id) => data.kartlar.find((k) => k.id === id)).filter((k): k is WCard => !!k) : [];
-  const t = data ? new Date(data.guncelleme) : null;
-  const hhmm = t ? `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` : '';
+  const saat = data ? hhmm(data.guncelleme) : '';
   return (
-    <FlexWidget clickAction="OPEN_APP" style={{ height: 'match_parent', width: 'match_parent', backgroundColor: bg, borderRadius: 24, padding: 14, flexDirection: 'column' }}>
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', marginBottom: 4 }}>
-        <FlexWidget style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ACCENT, marginRight: 6 }} />
-        <TextWidget text="Veri Merkezi" style={{ fontSize: 13, fontWeight: '800', color: dark ? '#F1F2F3' : '#121417' }} />
+    <FlexWidget clickAction="OPEN_APP" style={{ height: 'match_parent', width: 'match_parent', backgroundColor: p.bg, borderRadius: 24, flexDirection: 'column' }}>
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', backgroundColor: ACCENT, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 14, paddingVertical: 10 }}>
+        <FlexWidget style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FFFFFF', marginRight: 7 }} />
+        <TextWidget text="Veri Merkezi" style={{ fontSize: 13, fontWeight: '800', color: '#FFFFFF' }} />
         <FlexWidget style={{ flex: 1 }} />
-        {data?.ppk ? <TextWidget text={`Politika faizi %${String(data.ppk.faiz).replace('.', ',')}`} style={{ fontSize: 11, fontWeight: '700', color: ACCENT }} /> : null}
+        {data?.ppk ? (
+          <FlexWidget style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
+            <TextWidget text={`Politika faizi %${String(data.ppk.faiz).replace('.', ',')}`} style={{ fontSize: 10.5, fontWeight: '700', color: '#FFFFFF' }} />
+          </FlexWidget>
+        ) : null}
       </FlexWidget>
-      {cards.length ? cards.map((k) => <Row key={k.id} k={k} dark={dark} compact={cards.length > 3} />) : (
-        <TextWidget text={note ?? 'Veriler için uygulamayı bir kez aç.'} style={{ fontSize: 13, color: dark ? '#A0A5AD' : '#6E737B', marginTop: 8 }} />
-      )}
-      {hhmm ? <TextWidget text={`${hhmm} itibarıyla`} style={{ fontSize: 10, color: dark ? '#6B7078' : '#A5AAB1', marginTop: 2 }} /> : null}
+      <FlexWidget style={{ flex: 1, flexDirection: 'column', width: 'match_parent', paddingHorizontal: 14, paddingTop: 4 }}>
+        {cards.length ? cards.map((k, i) => <Row key={k.id} k={k} p={p} big={cards.length <= 3} last={i === cards.length - 1} />) : (
+          <TextWidget text={note ?? 'Veriler için uygulamayı bir kez aç.'} style={{ fontSize: 13, color: p.muted, marginTop: 10 }} />
+        )}
+      </FlexWidget>
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', paddingHorizontal: 14, paddingBottom: 10, paddingTop: 2 }}>
+        <TextWidget text={note && cards.length ? note : saat ? `Güncellendi ${saat}` : ''} maxLines={1} truncate="END" style={{ fontSize: 10, color: p.faint }} />
+        <FlexWidget style={{ flex: 1 }} />
+        <FlexWidget clickAction="YENILE" style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: p.flatBg }}>
+          <TextWidget text={busy ? 'Yenileniyor…' : '↻ Yenile'} style={{ fontSize: 10.5, fontWeight: '700', color: ACCENT }} />
+        </FlexWidget>
+      </FlexWidget>
     </FlexWidget>
   );
 }
@@ -94,13 +119,13 @@ let widgetIds: string[] = DEFAULT_WIDGET;
 async function loadIds() {
   try { const v = await AsyncStorage.getItem(K_IND_FAV); const f = v ? JSON.parse(v) : []; widgetIds = widgetIdsFrom(Array.isArray(f) ? f : []); } catch {}
 }
-const render = (data: WData | null, note?: string) => ({ light: <VeriWidget data={data} note={note} ids={widgetIds} />, dark: <VeriWidget data={data} dark note={note} ids={widgetIds} /> });
+const render = (data: WData | null, note?: string, busy = false) => ({ light: <VeriWidget data={data} note={note} ids={widgetIds} busy={busy} />, dark: <VeriWidget data={data} dark note={note} ids={widgetIds} busy={busy} /> });
 
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   if (props.widgetAction === 'WIDGET_DELETED') return;
   await loadIds();
   const old = await cached();
-  props.renderWidget(render(old));
+  props.renderWidget(render(old, undefined, props.widgetAction === 'WIDGET_CLICK' && props.clickAction === 'YENILE'));
   try {
     const fresh = await fetchData();
     props.renderWidget(render(fresh ?? old));

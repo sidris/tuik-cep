@@ -37,7 +37,16 @@ export type Card = {
   cekim?: string | null;
   eski?: boolean;
   uc?: { metin: string; kisa?: string; yon: number; tur: string };
+  anlik?: { deger: string; zaman: string; kaynak: string; mod: 'ana' | 'yan' };
 };
+
+// Anlık fiyat saati: bugünse 14:32, değilse 12 Ara 22:59
+const AYK = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+export function anlikSaat(iso: string) {
+  const d = new Date(iso), n = new Date();
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return d.toDateString() === n.toDateString() ? hm : `${d.getDate()} ${AYK[d.getMonth()]} ${hm}`;
+}
 type Ppk = {
   faiz: number; son_karar: string; degisim: number; sonraki: string | null;
   beklenti: { deger: number; anket: string } | null; gelecek_yil_sonu_beklenti: number | null;
@@ -529,7 +538,10 @@ export function IndicatorsScreen({
                 <View style={{ marginTop: 8 }}>
                   {cardW > 0 && <Spark data={k.grafik.series[0].data.filter((v): v is number => v != null)} color={k.degisim.yon < 0 ? '#2F6FD0' : c.accent} width={cardW - 32} />}
                 </View>
-                <Text style={[s.cardDate, k.eski && { color: c.accent }]} numberOfLines={1}>{k.eski ? '⚠ ' : ''}{k.tarih} · {k.kaynak ?? 'TCMB EVDS'}</Text>
+                {k.anlik?.mod === 'yan' && <Text style={s.cardLive} numberOfLines={1}>Piyasa {k.anlik.deger} · {anlikSaat(k.anlik.zaman)}</Text>}
+                {k.anlik?.mod === 'ana'
+                  ? <Text style={s.cardLive} numberOfLines={1}>● Anlık · {anlikSaat(k.anlik.zaman)}</Text>
+                  : <Text style={[s.cardDate, k.eski && { color: c.accent }]} numberOfLines={1}>{k.eski ? '⚠ ' : ''}{k.tarih} · {k.kaynak ?? 'TCMB EVDS'}</Text>}
               </Pressable>
             );
           })}
@@ -589,6 +601,7 @@ export function IndicatorsScreen({
               <Text style={s.mName}>{open.ad}</Text>
               <Text style={s.mMeta}>{open.tarih} · {open.degisim.metin} {open.degisim.kiyas}</Text>
               {!!open.uc && <Text style={[s.ucLine, { color: open.uc.yon > 0 ? c.accent : '#2F6FD0' }]}>{open.uc.metin}</Text>}
+              {!!open.anlik && <Text style={s.liveLine}>{open.anlik.mod === 'yan' ? `Piyasada şu an ${open.anlik.deger}` : 'Son değer anlık piyasa fiyatı'} · {anlikSaat(open.anlik.zaman)} · {open.anlik.kaynak}</Text>}
               <View style={s.panel}>
                 <ShareableChart chart={detailChart(open)} c={c} tools title={open.ad} defaultPeriod="1Y"
                   events={fullHist && fullHist.id === open.id ? fullHist.olaylar : undefined}
@@ -623,6 +636,7 @@ export function IndicatorsScreen({
 
               {!!open.not && <Text style={[s.note, { marginTop: 18 }]}>{open.not}</Text>}
               <Text style={s.note}>Son gözlem: {open.tarih}{open.cekim ? ` · Kaynaktan çekildi: ${(() => { const d = new Date(open.cekim!); return `${d.getDate()}.${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })()}` : ''}</Text>
+              {!!open.anlik && <Text style={s.note}>Anlık fiyat açık piyasa kaynağından yaklaşık 5 dakikada bir alınır; resmî seri değildir ve arşive yazılmaz. Geçmiş ve karşılaştırmalar resmî seriye dayanır.</Text>}
               {open.eski && <Text style={[s.note, { color: c.accent }]}>Bu seri beklenen sürede güncellenmedi: kaynakta yeni veri yayımlanmamış ya da yayım gecikmiş olabilir. Gösterilen değer son doğrulanmış gözlemdir.</Text>}
               {!!open.hesap && <Text style={s.note}>Hesaplama: {open.hesap}</Text>}
               <Text style={s.note}>Seri kodu: {open.kod} · {open.kaynak ?? 'TCMB EVDS'}{open.mevsim ? ` · ${open.mevsim === 'MA' ? 'mevsimsellikten arındırılmış' : 'mevsim ve takvim etkisinden arındırılmış'}` : ''}{open.ozel ? ' · senin eklediğin gösterge' : open.secili ? ' · katalogdan eklendi' : ''}</Text>
@@ -940,6 +954,8 @@ const makeStyles = (c: Colors) =>
     sinceArrow: { color: c.accent, fontFamily: F.b, fontSize: 28, marginLeft: 10 },
     cardKiyas: { color: c.faint, fontFamily: F.m, fontSize: 10.5, marginTop: 1 },
     ucBadge: { fontFamily: F.sb, fontSize: 10.5, marginTop: 3 },
+    cardLive: { color: '#1E9E5A', fontFamily: F.sb, fontSize: 10.5, marginTop: 6 },
+    liveLine: { color: '#1E9E5A', fontFamily: F.sb, fontSize: 12.5, marginTop: 4 },
     ucLine: { fontFamily: F.sb, fontSize: 13, marginTop: 4 },
     chip: { backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
     chipOn: { backgroundColor: c.text },
