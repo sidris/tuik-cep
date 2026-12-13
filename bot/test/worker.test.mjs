@@ -482,3 +482,83 @@ import { KATALOG } from "../katalog.js";
   assert.equal(lim.status, 400);
 }
 console.log("v1.9 testleri geçti: katalog, değişim etiketleri, hesaplanan göstergeler");
+
+// Aşama 3: veri deposu (D1) — node:sqlite ile sahte D1
+import { DatabaseSync } from "node:sqlite";
+import { refreshSeries, storeRows, readRows, cardsFor as cards3, INDICATORS as IND3 } from "../worker.js";
+function fakeD1() {
+  const db = new DatabaseSync(":memory:");
+  const wrap = (q, args = []) => ({
+    bind: (...a) => wrap(q, a),
+    all: async () => ({ results: db.prepare(q).all(...args) }),
+    run: async () => { db.prepare(q).run(...args); return { success: true }; },
+    first: async () => db.prepare(q).get(...args) ?? null,
+    _exec: () => (/^\s*(select)/i.test(q) ? db.prepare(q).all(...args) : db.prepare(q).run(...args)),
+  });
+  return { prepare: (q) => wrap(q), batch: async (stmts) => stmts.map((s) => s._exec()), _db: db };
+}
+{
+  const DB = fakeD1();
+  let calls = 0, deger = 50;
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    calls++;
+    if (u.includes("evds")) {
+      const code = new URL(u.replace("igmevdsms-dis/", "igmevdsms-dis/?")).searchParams.get("series");
+      const sd = new URL(u.replace("igmevdsms-dis/", "igmevdsms-dis/?")).searchParams.get("startDate");
+      const [dd, mm, yy] = sd.split("-").map(Number);
+      const s0 = Date.UTC(yy, mm - 1, dd);
+      const end = Date.UTC(2026, 11, 11);
+      const items = [];
+      for (let t = s0; t <= end; t += 86400000) {
+        const d = new Date(t);
+        items.push({ Tarih: `${String(d.getUTCDate()).padStart(2, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${d.getUTCFullYear()}`, [code.replace(/\./g, "_")]: String(t === end ? deger : 50) });
+      }
+      return Response.json({ items });
+    }
+    throw new Error("beklenmeyen " + u);
+  };
+  const env8 = { EVDS_API_KEY: "k", DB };
+  const now = new Date("2026-12-12T09:00:00Z");
+  // yalnızca usd'yi tazele (parti=1, ilk sırada hangisi gelirse); doğrudan depolama işlevlerini dene
+  const r1 = await storeRows(env8, "usd", [["2026-12-10", 50], ["2026-12-11", 51]], now);
+  assert.deepEqual(r1, { yeni: 2, revize: 0 });
+  const r2 = await storeRows(env8, "usd", [["2026-12-10", 50], ["2026-12-11", 51.5], ["2026-12-12", 52]], now);
+  assert.deepEqual(r2, { yeni: 1, revize: 1 });
+  const rev = DB._db.prepare("SELECT * FROM revizyon").all();
+  assert.equal(rev.length, 1);
+  assert.equal(rev[0].eski, 51);
+  assert.deepEqual((await readRows(env8, "usd", "2026-12-11")).map((x) => x[1]), [51.5, 52]);
+  const ilk = DB._db.prepare("SELECT ilk_v, v FROM gozlem WHERE seri='usd' AND t='2026-12-11'").get();
+  assert.deepEqual([ilk.ilk_v, ilk.v], [51, 51.5], "ilk açıklanan değer korunur");
+
+  // toplu tazeleme: FRED anahtarı yok → yalnızca EVDS ve hesap serileri
+  DB._db.exec("DELETE FROM gozlem; DELETE FROM revizyon;");
+  const r3 = await refreshSeries(env8, now, 5);
+  assert.equal(r3.islenen + r3.hata.length, 5);
+  assert.ok(r3.yeni > 1000, "ilk doldurma 10 yıllık geçmişi alır");
+  assert.ok(r3.kalan > 50);
+  const r4 = await refreshSeries(env8, new Date(now.getTime() + 60000), 200);
+  const r5 = await refreshSeries(env8, new Date(now.getTime() + 120000), 200);
+  assert.equal(r5.vadesi_gelen, 0, "yeni çekilen seri bir saat dolmadan tekrar çekilmez");
+  assert.ok(r4.islenen > 60);
+  // kartlar veritabanından gelir: kaynak çağrısı yapılmaz
+  calls = 0;
+  const k = (await cards3(env8, IND3.filter((d) => d.id === "usd" || d.id === "tufe"), now)).filter(Boolean);
+  assert.equal(calls, 0);
+  assert.equal(k.length, 2);
+  assert.ok(k[0].cekim && !k[0].eski);
+  // revizyon: kaynakta son gözlem değişince bir sonraki tazelemede yakalanır
+  deger = 49;
+  const r6 = await refreshSeries(env8, new Date(now.getTime() + 2 * 3600000), 200);
+  assert.ok(r6.revize >= 1);
+  // eski veri işareti
+  const eskiKart = (await cards3(env8, IND3.filter((d) => d.id === "usd"), new Date("2027-01-15T00:00:00Z")))[0];
+  assert.equal(eskiKart.eski, true);
+  // durum uç noktası
+  const sec = await webhookSecret("t");
+  const st = await (await worker.fetch(new Request("https://x/veri-durumu", { headers: { "x-kart": sec } }), { ...env8, TELEGRAM_BOT_TOKEN: "t" }, {})).json();
+  assert.equal(st.veritabani, true);
+  assert.ok(st.dolu > 60);
+}
+console.log("Aşama 3 testleri geçti: veri deposu, tazeleme, revizyon, güncellik");
