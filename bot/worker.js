@@ -839,7 +839,7 @@ async function seriesRows(env, def, start, end) {
   return evdsAll(env, def.kod, start, end, def.formul || "");
 }
 
-async function evdsAll(env, code, start, end, formul = "") {
+export async function evdsAll(env, code, start, end, formul = "") {
   let path = `series=${code}&startDate=${toEvdsDate(start)}&endDate=${toEvdsDate(end)}&type=json`;
   if (formul) path += `&formulas=${formul}`;
   return parseSeriesItems(await evdsFetch(env, path), 5000).rows;
