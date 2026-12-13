@@ -32,6 +32,8 @@ export type Card = {
   kisaAd?: string;
   hesap?: string;
   mevsim?: string;
+  cekim?: string | null;
+  eski?: boolean;
 };
 type Ppk = {
   faiz: number; son_karar: string; degisim: number; sonraki: string | null;
@@ -485,7 +487,7 @@ export function IndicatorsScreen({
                 <View style={{ marginTop: 8 }}>
                   {cardW > 0 && <Spark data={k.grafik.series[0].data.filter((v): v is number => v != null)} color={k.degisim.yon < 0 ? '#2F6FD0' : c.accent} width={cardW - 32} />}
                 </View>
-                <Text style={s.cardDate}>{k.tarih} · {k.kaynak ?? 'TCMB EVDS'}</Text>
+                <Text style={[s.cardDate, k.eski && { color: c.accent }]} numberOfLines={1}>{k.eski ? '⚠ ' : ''}{k.tarih} · {k.kaynak ?? 'TCMB EVDS'}</Text>
               </Pressable>
             );
           })}
@@ -575,6 +577,8 @@ export function IndicatorsScreen({
               ))}
 
               {!!open.not && <Text style={[s.note, { marginTop: 18 }]}>{open.not}</Text>}
+              <Text style={s.note}>Son gözlem: {open.tarih}{open.cekim ? ` · Kaynaktan çekildi: ${(() => { const d = new Date(open.cekim!); return `${d.getDate()}.${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })()}` : ''}</Text>
+              {open.eski && <Text style={[s.note, { color: c.accent }]}>Bu seri beklenen sürede güncellenmedi: kaynakta yeni veri yayımlanmamış ya da yayım gecikmiş olabilir. Gösterilen değer son doğrulanmış gözlemdir.</Text>}
               {!!open.hesap && <Text style={s.note}>Hesaplama: {open.hesap}</Text>}
               <Text style={s.note}>Seri kodu: {open.kod} · {open.kaynak ?? 'TCMB EVDS'}{open.mevsim ? ` · ${open.mevsim === 'MA' ? 'mevsimsellikten arındırılmış' : 'mevsim ve takvim etkisinden arındırılmış'}` : ''}{open.ozel ? ' · senin eklediğin gösterge' : open.secili ? ' · katalogdan eklendi' : ''}</Text>
               {!open.ozel && !open.secili && (
