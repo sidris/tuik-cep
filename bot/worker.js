@@ -1627,14 +1627,18 @@ async function handleAlarms(env, request) {
     try { b = await request.json(); } catch { return Response.json({ hata: "Geçersiz istek" }, { status: 400 }); }
     const custom = String(b.id || "").startsWith("oz_") ? (await loadCustom(env, device)).find((d) => d.id === b.id) : null;
     const def = custom || INDICATORS.find((d) => d.id === b.id);
-    const esik = Number(String(b.esik).replace(",", "."));
-    if (!def || !Number.isFinite(esik)) return Response.json({ hata: "Gösterge veya eşik geçersiz" }, { status: 400 });
+    const tur = ["seviye", "hareket", "uc"].includes(b.tur) ? b.tur : "seviye";
+    const esik = Number(String(b.esik ?? "").replace(",", "."));
+    if (!def || (tur !== "uc" && !Number.isFinite(esik)) || (tur === "hareket" && !(esik > 0))) return Response.json({ hata: "Gösterge veya eşik geçersiz" }, { status: 400 });
     const son = Number(b.son);
-    const yon = b.yon === "asagi" || b.yon === "yukari" ? b.yon : Number.isFinite(son) && esik < son ? "asagi" : "yukari";
+    let yon;
+    if (tur === "seviye") yon = b.yon === "asagi" || b.yon === "yukari" ? b.yon : Number.isFinite(son) && esik < son ? "asagi" : "yukari";
+    else yon = b.yon === "asagi" || b.yon === "yukari" ? b.yon : "ikisi";
     const mine = list.filter((a) => a.cihaz === device);
     if (mine.length >= 20) return Response.json({ hata: "En fazla 20 alarm kurabilirsin" }, { status: 400 });
+    if (tur !== "seviye" && mine.some((a) => a.id === def.id && a.tur === tur && a.yon === yon)) return Response.json({ hata: "Bu gösterge için aynı alarm zaten kurulu" }, { status: 400 });
     const no = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    list.push({ no, cihaz: device, id: def.id, ad: def.ad, esik, yon, kuruldu: new Date().toISOString(), ...(custom ? { def: custom } : {}) });
+    list.push({ no, cihaz: device, id: def.id, ad: def.ad, tur, ...(tur !== "uc" ? { esik } : {}), ...(tur === "hareket" ? { birim: alarmBirim(def) } : {}), yon, kuruldu: new Date().toISOString(), ...(custom ? { def: custom } : {}) });
     await saveAlarms(env, list);
   } else if (request.method === "DELETE") {
     const no = new URL(request.url).searchParams.get("no");
@@ -1644,36 +1648,83 @@ async function handleAlarms(env, request) {
   return Response.json({ alarmlar: list.filter((a) => a.cihaz === device).map(({ cihaz, def, ...a }) => a) });
 }
 
+// Hareket alarmının birimi: göstergenin değişim türüne göre
+export function alarmBirim(def) {
+  const tur = def.degisim || (def.tip === "oran" ? "puan" : "yuzde");
+  return tur === "yuzde" ? "%" : tur === "bp" ? "bp" : tur === "puan" ? "puan" : def.birim || "";
+}
+
+// Son iki gözlem arasındaki değişim, alarm biriminde
+export function alarmDegisim(def, onceki, son) {
+  const tur = def.degisim || (def.tip === "oran" ? "puan" : "yuzde");
+  if (tur === "yuzde") return onceki ? ((son - onceki) / Math.abs(onceki)) * 100 : 0;
+  if (tur === "bp") return def.birim === "bp" ? son - onceki : (son - onceki) * 100;
+  return son - onceki;
+}
+
+const DONEM = { g: "1 günde", h: "1 haftada", a: "1 ayda", c: "1 çeyrekte" };
+
+// Bir alarmın tetiklenip tetiklenmediği. Döner: { metin } ya da null
+export function alarmTetik(a, k, def) {
+  const tur = a.tur || "seviye";
+  if (tur === "seviye") {
+    if ((a.yon === "yukari" && k.son >= a.esik) || (a.yon === "asagi" && k.son <= a.esik)) {
+      return { metin: `${fmtValue(def, a.esik)} ${a.yon === "yukari" ? "üstüne çıktı" : "altına indi"} · şu an ${k.deger} (${k.tarih})` };
+    }
+    return null;
+  }
+  const t = (k.gecmis && k.gecmis.t) || [], v = (k.gecmis && k.gecmis.v) || [];
+  const sonT = t[t.length - 1];
+  if (!sonT || a.son_tetik === sonT) return null; // aynı gözlem için bir kez
+  if (tur === "hareket") {
+    if (v.length < 2) return null;
+    const d = alarmDegisim(def, v[v.length - 2], v[v.length - 1]);
+    if (Math.abs(d) < a.esik || (a.yon === "yukari" && d < 0) || (a.yon === "asagi" && d > 0)) return null;
+    const dm = degisimMetni(def, v[v.length - 2], v[v.length - 1]);
+    return { metin: `${DONEM[def.frekansK || def.frekans] || "Son dönemde"} ${dm.metin} · şu an ${k.deger} (${k.tarih})`, sonT };
+  }
+  if (tur === "uc") {
+    const u = k.uc;
+    if (!u || u.tur === "seri") return null;
+    const yukari = u.tur === "zirve" || u.tur === "yuksek";
+    if ((a.yon === "yukari" && !yukari) || (a.yon === "asagi" && yukari)) return null;
+    return { metin: `${u.metin} · ${k.deger} (${k.tarih})`, sonT };
+  }
+  return null;
+}
+
 export async function checkAlarms(env, now = new Date()) {
   const list = await loadAlarms(env);
   if (!list.length) return { kontrol: 0, tetiklenen: 0 };
+  // Uç değer için 5 yıllık geçmiş gerekir; veriler veri deposundan okunur
   const ids = [...new Set(list.filter((a) => !a.def).map((a) => a.id))];
-  const { kartlar } = ids.length ? await buildIndicators(env, now, ids) : { kartlar: [] };
+  const defs = INDICATORS.filter((d) => ids.includes(d.id));
+  const kartlar = defs.length ? (await cardsFor(env, defs, now, 5)).filter(Boolean) : [];
   const customDefs = [...new Map(list.filter((a) => a.def).map((a) => [a.def.id, a.def])).values()];
-  const customK = customDefs.length ? (await cardsFor(env, customDefs, now, 0.25)).filter(Boolean) : [];
+  const customK = customDefs.length ? (await cardsFor(env, customDefs, now, 5)).filter(Boolean) : [];
   const val = Object.fromEntries(kartlar.concat(customK).map((k) => [k.id, k]));
+  const defOf = (a) => a.def || INDICATORS.find((d) => d.id === a.id);
   const fired = [];
   const keep = [];
   for (const a of list) {
     const k = val[a.id];
-    if (k && ((a.yon === "yukari" && k.son >= a.esik) || (a.yon === "asagi" && k.son <= a.esik))) fired.push({ a, k });
-    else keep.push(a);
+    const t = k ? alarmTetik(a, k, defOf(a)) : null;
+    if (t) {
+      fired.push({ a, k, t });
+      if ((a.tur || "seviye") !== "seviye") keep.push({ ...a, son_tetik: t.sonT }); // kalıcı alarmlar
+    } else keep.push(a);
   }
   if (fired.length) {
-    const defOf = (a) => a.def || INDICATORS.find((d) => d.id === a.id);
     await fetch("https://exp.host/--/api/v2/push/send", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(fired.map(({ a, k }) => ({
+      body: JSON.stringify(fired.map(({ a, t }) => ({
         to: a.cihaz, sound: "default", channelId: "tuik", data: { tab: "ind" },
-        title: `Alarm: ${a.ad}`,
-        body: `${fmtValue(defOf(a), a.esik)} ${a.yon === "yukari" ? "üstüne çıktı" : "altına indi"} · şu an ${k.deger} (${k.tarih})`,
+        title: `Alarm: ${a.ad}`, body: t.metin,
       }))),
     });
     await saveAlarms(env, keep);
-    for (const { a, k } of fired) {
-      await logInbox(env, { tur: "alarm", cihaz: a.cihaz, baslik: `Alarm: ${a.ad}`, metin: `${fmtValue(defOf(a), a.esik)} ${a.yon === "yukari" ? "üstüne çıktı" : "altına indi"} · ${k.deger}`, tab: "ind" });
-    }
+    for (const { a, t } of fired) await logInbox(env, { tur: "alarm", cihaz: a.cihaz, baslik: `Alarm: ${a.ad}`, metin: t.metin, tab: "ind" });
   }
   return { kontrol: list.length, tetiklenen: fired.length };
 }
@@ -1837,6 +1888,12 @@ async function handleMini(env, request, url) {
 
 // ------------------------------------------------------------ faiz kararı metinleri (TCMB, Fed, ECB)
 
+const KARAR_SAYFASI = {
+  TCMB: "https://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+menu/temel+faaliyetler/para+politikasi/ppk",
+  Fed: "https://www.federalreserve.gov/newsevents/pressreleases.htm",
+  ECB: "https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html",
+};
+
 export async function kararKontrol(env, now = new Date(), { fetchFn = fetch } = {}) {
   const out = [];
   for (const m of CB_MEETINGS) {
@@ -1846,8 +1903,9 @@ export async function kararKontrol(env, now = new Date(), { fetchFn = fetch } = 
     const gunu = m.zaman.slice(0, 10);
     const flag = `karar-bildirildi:${m.banka}:${todayTR(z)}`;
     if (env.CHAT && (await env.CHAT.get(flag))) { out.push({ banka: m.banka, durum: "zaten bildirildi" }); continue; }
+    let sonuc;
     try {
-      out.push(await kararIsle(env, m.banka, {
+      sonuc = await kararIsle(env, m.banka, {
         fetchFn, now, beklenenTarih: m.banka === "TCMB" ? todayTR(z) : gunu,
         bildir: async (k) => {
           if (env.CHAT) await env.CHAT.put(flag, "1", { expirationTtl: 3 * 86400 });
@@ -1855,10 +1913,24 @@ export async function kararKontrol(env, now = new Date(), { fetchFn = fetch } = 
           for (const id of tgIds(env)) await tg(env, "sendMessage", { chat_id: id, text: kararTelegram(k), disable_web_page_preview: true });
           await logInbox(env, { tur: "karar", baslik: `${BANKALAR[m.banka].ad} kararı`, metin: k.baslik, tab: "feed", veri: { id: k.id } });
         },
-      }));
+      });
     } catch (e) {
-      out.push({ banka: m.banka, hata: String(e && e.message).slice(0, 200) });
+      sonuc = { banka: m.banka, hata: String(e && e.message).slice(0, 200) };
     }
+    // Açıklamadan 1 saat sonra hâlâ yakalanamadıysa bir kez uyar
+    if (sonuc.durum !== "bildirildi" && now >= new Date(z.getTime() + 60 * 60000)) {
+      const uyari = `karar-kacirma:${m.banka}:${todayTR(z)}`;
+      const ppkBildirildi = m.banka === "TCMB" && env.CHAT && (await env.CHAT.get(`ppk-bildirildi:${todayTR(z)}`));
+      if (env.CHAT && !(await env.CHAT.get(uyari)) && !(env.CHAT && (await env.CHAT.get(flag)))) {
+        await env.CHAT.put(uyari, "1", { expirationTtl: 3 * 86400 });
+        const metin = `${BANKALAR[m.banka].ad} karar metni otomatik alınamadı${ppkBildirildi ? " (faiz kararı ayrıca bildirildi)" : ""}. Resmî sayfadan bakabilirsin.`;
+        await pushAll(env, `${BANKALAR[m.banka].ad} kararı`, metin, { tab: "feed" });
+        for (const id of tgIds(env)) await tg(env, "sendMessage", { chat_id: id, text: `⚠️ ${metin}\n${KARAR_SAYFASI[m.banka]}`, disable_web_page_preview: true });
+        await logInbox(env, { tur: "karar", baslik: `${BANKALAR[m.banka].ad} kararı`, metin, tab: "feed" });
+        sonuc = { ...sonuc, uyari: "kaçırma bildirimi gönderildi" };
+      }
+    }
+    out.push(sonuc);
   }
   return out.length ? out : { durum: "şu an karar penceresi yok" };
 }
