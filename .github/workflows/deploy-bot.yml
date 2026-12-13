@@ -56,6 +56,22 @@ jobs:
           test -n "$ID" || { echo "::error::KV alanı oluşturulamadı"; exit 1; }
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
           echo "KV: $ID"
+      - name: Veritabanı (D1)
+        continue-on-error: true
+        run: |
+          find_db() { wrangler d1 list --json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const a=JSON.parse(s);const n=a.find(x=>x.name==='veri-merkezi');console.log(n?n.uuid:'')}catch{console.log('')}})"; }
+          ID=$(find_db)
+          if [ -z "$ID" ]; then
+            wrangler d1 create veri-merkezi 2>&1 | tee d1.txt || true
+            ID=$(find_db)
+          fi
+          if [ -n "$ID" ]; then
+            printf '\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "veri-merkezi"\ndatabase_id = "%s"\n' "$ID" >> wrangler.toml
+            echo "D1=$ID" >> $GITHUB_ENV
+            echo "D1: $ID"
+          else
+            echo "::warning::D1 veritabanı oluşturulamadı. Cloudflare API anahtarına 'Account · D1 · Edit' izni eklenmeli. Bot veritabanısız (anlık çekimle) çalışmaya devam eder."
+          fi
       - name: Yayınla
         run: |
           wrangler deploy --var "ALLOWED_TG_IDS:${{ vars.TG_ALLOWED_IDS }}" --var "GEMINI_MODEL:${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}" 2>&1 | tee deploy.txt
@@ -88,6 +104,21 @@ jobs:
           echo
           curl -sS "https://api.telegram.org/bot$TG/setMyCommands" -H "content-type: application/json" \
             -d '{"commands":[{"command":"gostergeler","description":"Etkileşimli göstergeler"},{"command":"yeni","description":"Sohbeti sıfırla"},{"command":"yardim","description":"Örnek sorular"}]}' || true
+      - name: Veri deposunu doldur
+        if: env.D1 != ''
+        continue-on-error: true
+        run: |
+          SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
+          for i in 1 2 3 4 5 6 7 8; do
+            curl -sS -X POST "$URL/veri-yenile?parti=25" -H "x-kart: $SECRET" --max-time 300 | tee dolum.json; echo
+            node -e "const j=require('./dolum.json');process.exit(j.kalan>0?0:1)" || break
+          done
+          curl -sS "$URL/veri-durumu" -H "x-kart: $SECRET" > durum.json
+          {
+            echo "### Veri deposu (D1)"
+            node -e "const j=require('./durum.json');if(!j.veritabani){console.log('Veritabanı bağlı değil.');process.exit(0)}console.log('- Dolu seri: '+j.dolu+' / '+j.toplam);console.log('- Güncel olmayan: '+(j.eski.join(', ')||'yok'));console.log('- Hatalı: '+(j.hatali.join(' | ')||'yok'));console.log('- Son revizyonlar: '+((j.son_revizyonlar||[]).slice(0,5).map(r=>r.seri+' '+r.t+': '+r.eski+' → '+r.yeni).join('; ')||'yok'))"
+            echo ""
+          } >> $GITHUB_STEP_SUMMARY
       - name: Kurulum testi
         run: |
           sleep 5
