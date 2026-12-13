@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
@@ -6,7 +6,7 @@ import Svg, { Polyline } from 'react-native-svg';
 import { fmtNum, type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
 import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconPlus, IconSpark, IconStar } from './Icons';
-import { K_IND, trParts } from './cb';
+import { K_IND, K_IND_HIDDEN, trParts } from './cb';
 import { F, type Colors } from './theme';
 
 export type Hist = { t: string[]; v: number[] };
@@ -17,7 +17,7 @@ export type Card = {
   deger: string;
   son?: number;
   tarih: string;
-  degisim: { metin: string; yon: number; kiyas: string };
+  degisim: { metin: string; yon: number; kiyas: string; tur?: string };
   not: string;
   kod: string;
   kaynak?: string;
@@ -26,6 +26,12 @@ export type Card = {
   gecmis?: Hist;
   grafik: ChartData;
   ozel?: boolean;
+  secili?: boolean;
+  varsayilan?: boolean;
+  kategori?: string;
+  kisaAd?: string;
+  hesap?: string;
+  mevsim?: string;
 };
 type Ppk = {
   faiz: number; son_karar: string; degisim: number; sonraki: string | null;
@@ -34,6 +40,14 @@ type Ppk = {
 };
 type Peer = { kod: string; ad: string; son: number; tarih: string; gecmis: Hist; guncel?: boolean; not?: string };
 type Kaynak = 'evds' | 'fred';
+type KatItem = { id: string; ad: string; kategori: string; grup: 'tr' | 'dunya'; kaynak: string; uretici: string; kod: string; frekans: string; mevsim?: string; varsayilan: boolean; secili: boolean; not?: string; hesap?: string };
+type Grup = 'fav' | 'tr' | 'dunya';
+const KATEGORI: Record<string, string> = {
+  para: 'Para politikası', enflasyon: 'Enflasyon', beklenti: 'Beklentiler', rezerv: 'Rezerv ve likidite', piyasa: 'Piyasalar',
+  banka: 'Bankacılık', faaliyet: 'İktisadi faaliyet', dis: 'Dış denge', kamu: 'Kamu maliyesi',
+  mb: 'Merkez bankaları', kenf: 'Enflasyon ve istihdam', tahvil: 'Tahvil', doviz: 'Döviz', risk: 'Risk', hisse: 'Hisse senetleri', emtia: 'Emtia', kfaaliyet: 'Ekonomik faaliyet',
+};
+const FREKANS: Record<string, string> = { g: 'günlük', h: 'haftalık', a: 'aylık', c: 'çeyreklik' };
 type Donusum = 'duzey' | 'aylik' | 'yillik';
 type Preview = { def: { ad: string; grup: 'tr' | 'dunya'; birim: string; frekans: string; not: string }; kart: { ad: string; deger: string; tarih: string; degisim: { metin: string; yon: number }; kaynakAd: string } | null };
 type Peers = { baslik: string; kaynak: string; ulkeler: Peer[] };
@@ -126,7 +140,19 @@ export function IndicatorsScreen({
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<Card | null>(null);
   const [cardW, setCardW] = useState(0);
-  const [grup, setGrup] = useState<'tr' | 'dunya'>('tr');
+  const [grup, setGrup] = useState<Grup>(favs.length ? 'fav' : 'tr');
+  const [kat, setKat] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [showHidden, setShowHidden] = useState(false);
+  const [addTab, setAddTab] = useState<'katalog' | 'kod'>('katalog');
+  const [katalog, setKatalog] = useState<KatItem[] | null>(null);
+  const [katQuery, setKatQuery] = useState('');
+  const [katBusy, setKatBusy] = useState<string | null>(null);
+  const [katErr, setKatErr] = useState<string | null>(null);
+  const katChanged = useRef(false);
+  const migrated = useRef(false);
+  const picked = useRef(false);
+  useEffect(() => { if (!picked.current && favs.length) setGrup('fav'); }, [favs.length]);
   const [cmpMode, setCmpMode] = useState(false);
   const [cmpSel, setCmpSel] = useState<Card[]>([]);
   const [cmpOpen, setCmpOpen] = useState(false);
@@ -163,6 +189,16 @@ export function IndicatorsScreen({
       setData(j);
       AsyncStorage.setItem(K_IND, JSON.stringify(j)).catch(() => {});
       refreshWidget(j);
+      if (!migrated.current) {
+        migrated.current = true;
+        const have = new Set((j.kartlar || []).map((k: Card) => k.id));
+        const missing = favs.filter((id) => !have.has(id) && !id.startsWith('oz_'));
+        if (missing.length) {
+          api('/katalog', { method: 'POST', body: JSON.stringify({ ids: missing }) })
+            .then(() => api('/gostergeler')).then((j2) => { setData(j2); AsyncStorage.setItem(K_IND, JSON.stringify(j2)).catch(() => {}); refreshWidget(j2); })
+            .catch(() => {});
+        }
+      }
       api('/alarmlar').then((a) => setAlarms(a.alarmlar || [])).catch(() => {});
     } catch (e: any) {
       setErr(e?.message ?? String(e));
@@ -173,18 +209,31 @@ export function IndicatorsScreen({
 
   useEffect(() => {
     AsyncStorage.getItem(K_IND).then((v) => { if (v) setData(JSON.parse(v)); }).catch(() => {});
+    AsyncStorage.getItem(K_IND_HIDDEN).then((v) => { if (v) setHidden(JSON.parse(v)); }).catch(() => {});
   }, []);
+  const toggleHidden = (id: string) => {
+    const next = hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id];
+    setHidden(next);
+    AsyncStorage.setItem(K_IND_HIDDEN, JSON.stringify(next)).catch(() => {});
+  };
   useEffect(() => { if (token) load(); }, [token, load]);
 
-  const cards = (data?.kartlar ?? []).filter((k) => (k.grup ?? 'tr') === grup)
-    .map((k, i) => ({ k, i, f: favs.indexOf(k.id) }))
-    .sort((a, b) => (a.f < 0 ? 1e3 + a.i : a.f) - (b.f < 0 ? 1e3 + b.i : b.f))
-    .map((x) => x.k);
+  const allCards = data?.kartlar ?? [];
+  const groupCards = grup === 'fav'
+    ? favs.map((id) => allCards.find((k) => k.id === id)).filter((k): k is Card => !!k)
+    : allCards.filter((k) => (k.grup ?? 'tr') === grup)
+      .map((k, i) => ({ k, i, f: favs.indexOf(k.id) }))
+      .sort((a, b) => (a.f < 0 ? 1e3 + a.i : a.f) - (b.f < 0 ? 1e3 + b.i : b.f))
+      .map((x) => x.k);
+  const cats = grup === 'fav' ? [] : [...new Set(groupCards.map((k) => k.kategori).filter((x): x is string => !!x))];
+  const inCat = groupCards.filter((k) => !kat || k.kategori === kat);
+  const hiddenHere = grup === 'fav' ? [] : inCat.filter((k) => hidden.includes(k.id));
+  const cards = grup === 'fav' || showHidden ? inCat : inCat.filter((k) => !hidden.includes(k.id));
   useEffect(() => {
     if (data?.kartlar && onNames) onNames(Object.fromEntries(data.kartlar.map((k) => [k.id, k.ad])));
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const upd = data?.guncelleme ? new Date(data.guncelleme) : null;
-  const updText = upd ? `${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')} itibarıyla · ${grup === 'tr' ? 'TCMB EVDS' : 'FRED, BIS, Borsa İstanbul'}` : '';
+  const updText = upd ? `${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')} itibarıyla güncellendi` : '';
 
   const pressCard = (k: Card) => {
     if (!cmpMode) { setAlarmInput(''); setAlarmErr(null); setOpen(k); return; }
@@ -214,11 +263,40 @@ export function IndicatorsScreen({
     try { const j = await api(`/alarmlar?no=${encodeURIComponent(no)}`, { method: 'DELETE' }); setAlarms(j.alarmlar || []); } catch {}
   };
 
+  const loadKatalog = async () => {
+    setKatErr(null);
+    try { const j = await api('/katalog'); setKatalog(j.katalog || []); } catch (e: any) { setKatErr(e?.message ?? String(e)); }
+  };
+  const toggleKatalog = async (it: KatItem) => {
+    if (it.varsayilan) { if (hidden.includes(it.id)) { toggleHidden(it.id); katChanged.current = true; } return; }
+    setKatBusy(it.id); setKatErr(null);
+    try {
+      const j = await api('/katalog', { method: 'POST', body: JSON.stringify({ id: it.id, ekle: !it.secili }) });
+      const sec: string[] = j.secim || [];
+      setKatalog((prev) => (prev ?? []).map((x) => ({ ...x, secili: sec.includes(x.id) })));
+      katChanged.current = true;
+    } catch (e: any) { setKatErr(e?.message ?? String(e)); }
+    finally { setKatBusy(null); }
+  };
+  const closeAdd = () => {
+    setAddOpen(false);
+    if (katChanged.current) { katChanged.current = false; load(); }
+  };
+  const removeSecili = async (k: Card) => {
+    try {
+      await api('/katalog', { method: 'POST', body: JSON.stringify({ id: k.id, ekle: false }) });
+      if (favs.includes(k.id)) onToggleFav?.(k.id);
+      setOpen(null);
+      await load();
+    } catch (e: any) { setAlarmErr(e?.message ?? String(e)); }
+  };
   const openAdd = () => {
+    setAddTab('katalog'); setKatQuery(''); katChanged.current = false;
+    if (!katalog) loadKatalog(); else loadKatalog();
     setFKaynak(grup === 'dunya' ? 'fred' : 'evds'); setFKod(''); setFDon('duzey'); setFAd(''); setFBirim('');
     setPreview(null); setAddErr(null); setAddOpen(true);
   };
-  const formBody = (onizleme: boolean) => JSON.stringify({ kaynak: fKaynak, kod: fKod.trim(), donusum: fDon, ad: fAd.trim(), birim: fBirim.trim(), grup, onizleme });
+  const formBody = (onizleme: boolean) => JSON.stringify({ kaynak: fKaynak, kod: fKod.trim(), donusum: fDon, ad: fAd.trim(), birim: fBirim.trim(), grup: grup === 'fav' ? (fKaynak === 'fred' ? 'dunya' : 'tr') : grup, onizleme });
   const doPreview = async () => {
     if (!fKod.trim()) { setAddErr('Seri kodunu yaz'); return; }
     Keyboard.dismiss(); setAddBusy(true); setAddErr(null); setPreview(null);
@@ -231,7 +309,7 @@ export function IndicatorsScreen({
     try {
       const j = await api('/ozel-gosterge', { method: 'POST', body: formBody(false) });
       setAddOpen(false);
-      if (j.eklendi?.grup) setGrup(j.eklendi.grup);
+      if (j.eklendi?.grup && grup !== 'fav') setGrup(j.eklendi.grup);
       await load();
     } catch (e: any) { setAddErr(e?.message ?? String(e)); }
     finally { setAddBusy(false); }
@@ -283,12 +361,24 @@ export function IndicatorsScreen({
         </View>
 
         <View style={s.seg}>
-          {([['tr', 'Türkiye'], ['dunya', 'Dünya']] as const).map(([k, l]) => (
-            <Pressable key={k} onPress={() => setGrup(k)} style={[s.segItem, grup === k && s.segOn]}>
+          {([['fav', 'Favoriler'], ['tr', 'Türkiye'], ['dunya', 'Dünya']] as const).map(([k, l]) => (
+            <Pressable key={k} onPress={() => { picked.current = true; setGrup(k); setKat(null); setShowHidden(false); }} style={[s.segItem, grup === k && s.segOn]}>
               <Text style={[s.segText, grup === k && s.segTextOn]}>{l}</Text>
             </Pressable>
           ))}
         </View>
+        {cats.length > 1 && !cmpMode && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+            {[null, ...cats].map((ct) => (
+              <Pressable key={ct ?? 'tum'} onPress={() => setKat(ct)} style={[s.chip, kat === ct && s.chipOn]}>
+                <Text style={[s.chipText, kat === ct && s.chipTextOn]}>{ct ? KATEGORI[ct] ?? ct : 'Tümü'}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+        {grup === 'fav' && data && !favs.length && (
+          <Text style={[s.note, { marginBottom: 12 }]}>Henüz favori yok. Türkiye ve Dünya’daki kartlarda ☆ işaretine dokunarak ekleyebilirsin; favoriler burada ve widget’ta görünür.</Text>
+        )}
 
         {cmpMode && (
           <View style={s.cmpBanner}>
@@ -298,7 +388,7 @@ export function IndicatorsScreen({
         {err && <Text style={s.err}>{err}</Text>}
         {!data && loading && <ActivityIndicator style={{ marginTop: 40 }} color={c.accent} />}
 
-        {grup === 'tr' && ppk && !cmpMode && (
+        {grup === 'tr' && !kat && ppk && !cmpMode && (
           <View style={s.ppk}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <View>
@@ -348,7 +438,7 @@ export function IndicatorsScreen({
           </View>
         )}
 
-        {grup === 'dunya' && peers && peers.ulkeler.length > 0 && !cmpMode && (
+        {grup === 'dunya' && (!kat || kat === 'mb') && peers && peers.ulkeler.length > 0 && !cmpMode && (
           <Pressable style={({ pressed }) => [s.peers, pressed && { opacity: 0.85 }]} onPress={() => setPeersOpen(true)}>
             <Text style={s.peersTitle}>Politika faizleri</Text>
             <Text style={s.peersSub}>{peers.kaynak}</Text>
@@ -377,9 +467,9 @@ export function IndicatorsScreen({
             const sel = cmpSel.some((x) => x.id === k.id);
             const hasAlarm = alarms.some((a) => a.id === k.id);
             return (
-              <Pressable key={k.id} style={({ pressed }) => [s.card, sel && { borderColor: c.accent }, pressed && { opacity: 0.8 }]} onPress={() => pressCard(k)}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={[s.cardName, { flex: 1 }]} numberOfLines={1}>{k.ad}</Text>
+              <Pressable key={k.id} style={({ pressed }) => [s.card, sel && { borderColor: c.accent }, hidden.includes(k.id) && grup !== 'fav' && { opacity: 0.5 }, pressed && { opacity: 0.8 }]} onPress={() => pressCard(k)}>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
+                  <Text style={[s.cardName, { flex: 1 }]} numberOfLines={2}>{k.ad}</Text>
                   {hasAlarm && <IconBell size={13} color={c.accent} />}
                   {!cmpMode && (
                     <Pressable onPress={() => onToggleFav?.(k.id)} hitSlop={10}>
@@ -391,7 +481,8 @@ export function IndicatorsScreen({
                 <Text style={[s.change, { color: k.degisim.yon > 0 ? c.accent : k.degisim.yon < 0 ? '#2F6FD0' : c.muted }]} numberOfLines={1}>
                   {k.degisim.yon > 0 ? '▲' : k.degisim.yon < 0 ? '▼' : '•'} {k.degisim.metin}
                 </Text>
-                <View style={{ marginTop: 10 }}>
+                <Text style={s.cardKiyas} numberOfLines={1}>{k.degisim.kiyas}</Text>
+                <View style={{ marginTop: 8 }}>
                   {cardW > 0 && <Spark data={k.grafik.series[0].data.filter((v): v is number => v != null)} color={k.degisim.yon < 0 ? '#2F6FD0' : c.accent} width={cardW - 32} />}
                 </View>
                 <Text style={s.cardDate}>{k.tarih} · {k.kaynak ?? 'TCMB EVDS'}</Text>
@@ -402,10 +493,15 @@ export function IndicatorsScreen({
             <Pressable style={({ pressed }) => [s.card, s.addCard, pressed && { opacity: 0.7 }]} onPress={openAdd}>
               <View style={s.addCircle}><IconPlus size={22} color={c.accent} /></View>
               <Text style={s.addTitle}>Gösterge ekle</Text>
-              <Text style={s.addSub}>EVDS veya FRED seri koduyla</Text>
+              <Text style={s.addSub}>Katalogdan veya seri koduyla</Text>
             </Pressable>
           )}
         </View>
+        {hiddenHere.length > 0 && !cmpMode && (
+          <Pressable onPress={() => setShowHidden(!showHidden)} hitSlop={6} style={{ marginTop: 14 }}>
+            <Text style={s.linkText}>{showHidden ? 'Gizli kartları sakla' : `${hiddenHere.length} gizli kart · göster`}</Text>
+          </Pressable>
+        )}
         {grup === 'dunya' && data && !cards.length && !loading && (
           <Text style={s.note}>Dünya verileri için sunucuda FRED anahtarı gerekiyor; eklendiyse aşağı çekip yenile.</Text>
         )}
@@ -479,7 +575,19 @@ export function IndicatorsScreen({
               ))}
 
               {!!open.not && <Text style={[s.note, { marginTop: 18 }]}>{open.not}</Text>}
-              <Text style={s.note}>Seri kodu: {open.kod} · {open.kaynak ?? 'TCMB EVDS'}{open.ozel ? ' · senin eklediğin gösterge' : ''}</Text>
+              {!!open.hesap && <Text style={s.note}>Hesaplama: {open.hesap}</Text>}
+              <Text style={s.note}>Seri kodu: {open.kod} · {open.kaynak ?? 'TCMB EVDS'}{open.mevsim ? ` · ${open.mevsim === 'MA' ? 'mevsimsellikten arındırılmış' : 'mevsim ve takvim etkisinden arındırılmış'}` : ''}{open.ozel ? ' · senin eklediğin gösterge' : open.secili ? ' · katalogdan eklendi' : ''}</Text>
+              {!open.ozel && !open.secili && (
+                <Pressable style={({ pressed }) => [s.removeBtn, { borderColor: c.line }, pressed && { opacity: 0.7 }]} onPress={() => { toggleHidden(open.id); setOpen(null); }}>
+                  <Text style={[s.removeText, { color: c.text }]}>{hidden.includes(open.id) ? 'Kartı yeniden göster' : 'Kartı gizle'}</Text>
+                </Pressable>
+              )}
+              {open.secili && (
+                <Pressable style={({ pressed }) => [s.removeBtn, pressed && { opacity: 0.7 }]} onPress={() => removeSecili(open)}>
+                  <IconClose size={16} color={c.accent} />
+                  <Text style={s.removeText}>Göstergelerden kaldır</Text>
+                </Pressable>
+              )}
               {open.ozel && (
                 <Pressable style={({ pressed }) => [s.removeBtn, pressed && { opacity: 0.7 }]} onPress={() => removeCustom(open)}>
                   <IconClose size={16} color={c.accent} />
@@ -499,16 +607,61 @@ export function IndicatorsScreen({
       </Modal>
 
       {/* Gösterge ekle */}
-      <Modal visible={addOpen} animationType="slide" onRequestClose={() => setAddOpen(false)}>
+      <Modal visible={addOpen} animationType="slide" onRequestClose={closeAdd}>
         <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
           <View style={s.modalBar}>
-            <Pressable style={s.circleBtn} onPress={() => setAddOpen(false)} hitSlop={8}>
+            <Pressable style={s.circleBtn} onPress={closeAdd} hitSlop={8}>
               <IconChevronLeft size={22} color={c.text} />
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
             <Text style={s.mName}>Gösterge ekle</Text>
-            <Text style={s.mTitle}>{grup === 'tr' ? 'Türkiye' : 'Dünya'} listesine eklenir. Yalnızca bu telefonda görünür.</Text>
+            <View style={[s.seg, { marginTop: 14 }]}>
+              {([['katalog', 'Katalog'], ['kod', 'Kod ile']] as const).map(([k, l]) => (
+                <Pressable key={k} onPress={() => setAddTab(k)} style={[s.segItem, addTab === k && s.segOn]}>
+                  <Text style={[s.segText, addTab === k && s.segTextOn]}>{l}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {addTab === 'katalog' ? (
+              <>
+                <TextInput value={katQuery} onChangeText={setKatQuery} placeholder="Ara: kira, PCE, rezerv…" placeholderTextColor={c.faint} style={s.alarmInput} autoCorrect={false} />
+                <Text style={s.note}>Doğrulanmış resmi kaynaklı seriler. ✓ olanlar listende; varsayılanlar her zaman listededir.</Text>
+                {katErr && <Text style={[s.err, { marginTop: 10 }]}>{katErr}</Text>}
+                {!katalog && !katErr && <ActivityIndicator style={{ marginTop: 30 }} color={c.accent} />}
+                {katalog && (() => {
+                  const q = katQuery.trim().toLocaleLowerCase('tr');
+                  const list = katalog.filter((it) => (grup === 'fav' || it.grup === grup) && (!q || `${it.ad} ${it.kod} ${it.uretici} ${KATEGORI[it.kategori] ?? ''}`.toLocaleLowerCase('tr').includes(q)));
+                  const groups = [...new Set(list.map((it) => it.kategori))];
+                  if (!list.length) return <Text style={[s.note, { marginTop: 16 }]}>Sonuç yok. Kod ile ekleme sekmesini deneyebilirsin.</Text>;
+                  return groups.map((g) => (
+                    <View key={g}>
+                      <Text style={s.section}>{KATEGORI[g] ?? g}{grup === 'fav' ? '' : ''}</Text>
+                      {list.filter((it) => it.kategori === g).map((it) => {
+                        const on = it.varsayilan ? !hidden.includes(it.id) : it.secili;
+                        return (
+                          <Pressable key={it.id} onPress={() => toggleKatalog(it)} disabled={katBusy === it.id || (it.varsayilan && on)} style={({ pressed }) => [s.katRow, pressed && { opacity: 0.7 }]}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={s.katName}>{it.ad}</Text>
+                              <Text style={s.katMeta} numberOfLines={1}>{it.uretici} · {FREKANS[it.frekans] ?? it.frekans}{it.mevsim && it.mevsim !== 'ham' ? ' · MA' : ''}{it.hesap ? ' · hesaplama' : ''}</Text>
+                            </View>
+                            {katBusy === it.id ? <ActivityIndicator size="small" color={c.accent} /> : it.varsayilan && on ? (
+                              <Text style={s.katDefault}>varsayılan</Text>
+                            ) : (
+                              <View style={[s.katBtn, on && { backgroundColor: c.accent, borderColor: c.accent }]}>
+                                {on ? <Text style={[s.katBtnText, { color: c.onAccent }]}>✓</Text> : <IconPlus size={16} color={c.accent} />}
+                              </View>
+                            )}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ));
+                })()}
+              </>
+            ) : (
+            <>
+            <Text style={s.mTitle}>{grup === 'dunya' ? 'Dünya' : grup === 'tr' ? 'Türkiye' : fKaynak === 'fred' ? 'Dünya' : 'Türkiye'} listesine eklenir. Yalnızca bu telefonda görünür.</Text>
 
             <Text style={s.section}>Kaynak</Text>
             <View style={s.seg}>
@@ -577,7 +730,9 @@ export function IndicatorsScreen({
                 </>
               )}
             </Pressable>
-            <Text style={s.hint}>Önce kod denenir ve son değer gösterilir; doğruysa ekleyebilirsin. En fazla 20 gösterge.</Text>
+            <Text style={s.hint}>Önce kod denenir ve son değer gösterilir; doğruysa ekleyebilirsin.</Text>
+            </>
+            )}
           </ScrollView>
         </View>
       </Modal>
@@ -704,5 +859,17 @@ const makeStyles = (c: Colors) =>
     removeBtn: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 999, paddingVertical: 12, marginTop: 16, borderWidth: 1.5, borderColor: c.accent },
     removeText: { color: c.accent, fontFamily: F.b, fontSize: 14 },
     peerDate: { color: c.faint, fontFamily: F.m, fontSize: 10 },
+    cardKiyas: { color: c.faint, fontFamily: F.m, fontSize: 10.5, marginTop: 1 },
+    chip: { backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+    chipOn: { backgroundColor: c.text },
+    chipText: { color: c.muted, fontFamily: F.sb, fontSize: 12.5 },
+    chipTextOn: { color: c.bg },
+    linkText: { color: c.accent, fontFamily: F.sb, fontSize: 13, textAlign: 'center' },
+    katRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
+    katName: { color: c.text, fontFamily: F.sb, fontSize: 14.5 },
+    katMeta: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 2 },
+    katDefault: { color: c.faint, fontFamily: F.m, fontSize: 11.5 },
+    katBtn: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: c.accent, alignItems: 'center', justifyContent: 'center' },
+    katBtnText: { fontFamily: F.b, fontSize: 15 },
   });
 

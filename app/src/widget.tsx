@@ -9,10 +9,10 @@ const K_WIDGET = 'widget-cache-v1';
 const ACCENT = '#D50032';
 const BLUE = '#2F6FD0';
 
-type WCard = { id: string; ad: string; deger: string; degisim: { metin: string; yon: number }; kisa?: number[]; grafik?: { series: { data: (number | null)[] }[] } };
+type WCard = { id: string; ad: string; kisaAd?: string; deger: string; degisim: { metin: string; yon: number }; kisa?: number[]; grafik?: { series: { data: (number | null)[] }[] } };
 type WData = { guncelleme: string; ppk?: { faiz: number; sonraki: string | null } | null; kartlar: WCard[] };
 
-const SHORT: Record<string, string> = { usd: 'Dolar/TL', eur: 'Euro/TL', tufe: 'Yıllık TÜFE', altin: 'Altın (ons)', ufe: 'Yıllık Yİ-ÜFE', rezerv: 'TCMB rezervi', beklenti: 'TÜFE beklentisi', aylik_tufe: 'Aylık TÜFE', aylik_ufe: 'Aylık Yİ-ÜFE' };
+const SHORT: Record<string, string> = { tufe: 'Yıllık TÜFE', altin: 'Altın (ons)', ufe: 'Yıllık Yİ-ÜFE', rezerv: 'TCMB rezervi', beklenti: 'TÜFE beklentisi', aylik_tufe: 'Aylık TÜFE', aylik_ufe: 'Aylık Yİ-ÜFE', usd: 'USD/TL', eur: 'EUR/TL' };
 
 function spark(data: number[], color: string, w = 64, h = 22) {
   if (data.length < 2) return null;
@@ -31,7 +31,7 @@ function Row({ k, dark, compact }: { k: WCard; dark: boolean; compact: boolean }
     return (
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', paddingVertical: 3 }}>
         <FlexWidget style={{ flex: 1 }}>
-          <TextWidget text={SHORT[k.id] ?? k.ad} maxLines={1} truncate="END" style={{ fontSize: 12, color: dark ? '#A0A5AD' : '#6E737B' }} />
+          <TextWidget text={SHORT[k.id] ?? k.kisaAd ?? k.ad} maxLines={1} truncate="END" style={{ fontSize: 12, color: dark ? '#A0A5AD' : '#6E737B' }} />
         </FlexWidget>
         {svg ? <SvgWidget svg={svg} style={{ width: 48, height: 18, marginHorizontal: 6 }} /> : null}
         <FlexWidget style={{ flexDirection: 'column', alignItems: 'flex-end' }}>
@@ -45,7 +45,7 @@ function Row({ k, dark, compact }: { k: WCard; dark: boolean; compact: boolean }
   return (
     <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', paddingVertical: 4 }}>
       <FlexWidget style={{ flex: 1 }}>
-        <TextWidget text={SHORT[k.id] ?? k.ad} style={{ fontSize: 12, color: dark ? '#A0A5AD' : '#6E737B' }} />
+        <TextWidget text={SHORT[k.id] ?? k.kisaAd ?? k.ad} style={{ fontSize: 12, color: dark ? '#A0A5AD' : '#6E737B' }} />
         <TextWidget text={k.deger} style={{ fontSize: 17, fontWeight: '700', color: dark ? '#F1F2F3' : '#121417' }} />
       </FlexWidget>
       {svg ? <SvgWidget svg={svg} style={{ width: 64, height: 22, marginRight: 8 }} /> : null}
