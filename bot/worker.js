@@ -10,6 +10,7 @@
 
 import { MINI_HTML } from "./mini.js";
 import { KATALOG, ERISILEMEYEN, KATEGORILER } from "./katalog.js";
+import { ucDeger, hesapla, enflasyonPatikasi, gerekliAylik, reelFaiz } from "./hesap.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
@@ -209,6 +210,45 @@ export const TOOL_DECLS = [
     parameters: { type: "OBJECT", properties: {} },
   },
   {
+    name: "katalog_gostergesi",
+    description: "Veri Merkezi kataloğundaki bir göstergenin doğrulanmış geçmişini veri deposundan getirir (en fazla 10 yıl) ve tarihsel uç değer analizini ekler: 'X'ten bu yana en yüksek', kayıt, yüzdelik, üst üste artış/düşüş. Katalogdaki göstergeler için evds_seri_verisi yerine ÖNCE bunu kullan.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        id: { type: "STRING", description: "Gösterge kimliği (GÖSTERGE KİMLİKLERİ listesinden, ör. tufe, usd, reel_faiz_bek)" },
+        baslangic: { type: "STRING", description: "YYYY-MM-DD; boşsa günlük 1 ay, aylık 12 ay, çeyreklik 2 yıl" },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "hesapla",
+    description: "Kesin hesap makinesi. Yanıtta kullanacağın HER türetilmiş sayıyı (reel faiz, yıllıklandırma, bileşik değişim, yüzde değişim, fark, ortalama) bununla hesapla; kafadan hesap yapma.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        islem: { type: "STRING", description: "reel_faiz (a=nominal %, b=enflasyon %) | yillik_bilesik (a=aylık %) | donem_yillik (a=toplam değişim %, b=ay sayısı) | aylik_esdeger (a=toplam değişim %, b=ay sayısı) | bilesik (liste=dönemsel % değerleri) | yuzde_degisim (a=eski, b=yeni) | fark (a=eski, b=yeni; baz puan da döner) | ortalama (liste)" },
+        a: { type: "NUMBER" },
+        b: { type: "NUMBER" },
+        liste: { type: "STRING", description: "Boşlukla ayrılmış sayılar, ondalık ayırıcı nokta (ör. '2.1 1.8 1.5')" },
+      },
+      required: ["islem"],
+    },
+  },
+  {
+    name: "enflasyon_senaryosu",
+    description: "Aylık enflasyon varsayımına göre yıllık TÜFE patikasını baz etkisiyle hesaplar ('aylık %1,5 gelirse yıl sonu yıllık ne olur'). hedef_yillik verilirse o orana ulaşmak için gereken sabit aylık oranı da verir. Gerçekleşmeleri veri deposundan alır.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        aylik_varsayim: { type: "STRING", description: "Tek değer (her ay aynı) ya da ay ay boşlukla ayrılmış değerler, ör. '1.5' veya '2 1.8 1.6'" },
+        ay_sayisi: { type: "INTEGER", description: "Kaç ay ileri; boşsa yıl sonuna kadar (Aralık verisi açıklandıysa gelecek yıl sonuna)" },
+        hedef_yillik: { type: "NUMBER", description: "İsteğe bağlı hedef yıllık oran (%)" },
+        seri: { type: "STRING", description: "aylik_tufe (varsayılan) | aylik_ufe" },
+      },
+    },
+  },
+  {
     name: "tuik_bultenleri",
     description: "TÜİK Cep arşivindeki son TÜİK bülten özetlerini (başlık, dönem, tarih, özet, temel rakamlar) getirir. Bülten içeriği, manşet rakamı veya 'bugün ne açıklandı' soruları için kullan.",
     parameters: {
@@ -290,6 +330,9 @@ export async function runTool(env, name, args) {
       })),
     };
   }
+  if (name === "katalog_gostergesi") return katalogGostergesi(env, args);
+  if (name === "hesapla") return hesapla(args || {});
+  if (name === "enflasyon_senaryosu") return enflasyonSenaryosu(env, args || {});
   throw new Error(`Bilinmeyen araç: ${name}`);
 }
 
@@ -472,6 +515,15 @@ ${cat}
 
 FRED KATALOĞU (küresel veriler; fred_seri_verisi ile)
 ${fred}
+
+GÖSTERGE KİMLİKLERİ (katalog_gostergesi ile; veri deposundan, doğrulanmış)
+${INDICATORS.map((d) => `${d.id}: ${d.ad}`).join("; ")}
+
+HESAP KURALLARI
+- Reel faiz, yıllıklandırma, bileşik değişim, yüzde değişim, fark gibi türetilmiş her sayıyı hesapla aracıyla üret; kendin hesaplama.
+- "Aylık X gelirse yıllık ne olur", "yıl sonu %Y için aylık ne gerekir", baz etkisi soruları için enflasyon_senaryosu aracını kullan. Senaryo sonuçlarını "varsayıma dayalı hesap" diye belirt; tahmin değildir.
+- Reel politika faizi için katalogdaki reel_faiz_bek (12 ay sonrası beklentiye göre, ex-ante) ve reel_faiz_gerc (gerçekleşen yıllık TÜFE'ye göre, ex-post) göstergelerini kullan.
+- Uç değer ifadelerini ("… bu yana en yüksek") yalnızca katalog_gostergesi çıktısındaki uc alanından aktar.
 
 Toplantı tarihleri ve son PPK kararları için merkez_bankasi_takvimi aracını kullan. Kaynağı "FRED" veya "TCMB EVDS" diye belirt.
 
@@ -812,13 +864,18 @@ export function indicatorCard(def, rows, now = new Date()) {
   }
   const tail = all.slice(-30);
   const hist = downsample(all, def.frekans);
+  let uc = null;
+  try {
+    const u = ucDeger(all, def.frekansK || def.frekans);
+    if (u && u.metin) uc = { metin: u.metin, yon: u.tespit ? u.tespit.yon : u.seri.yon, tur: u.tespit ? u.tespit.tur : "seri", ...(u.tespit && u.tespit.ozet ? { kisa: u.tespit.ozet } : {}) };
+  } catch {}
   return {
     id: def.id, grup: def.grup || "tr", ad: def.ad, deger: fmtValue(def, last), son: last, tarih: def.frekansK === "c" ? `${Math.ceil(Number(lastT.slice(5, 7)) / 3)}. çeyrek ${lastT.slice(0, 4)}` : isoLabel(lastT, def.frekans),
     degisim, not: def.not || "", kod: def.kod, kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "hesap" ? `Hesaplama (${def.uretici || "EVDS"})` : "TCMB EVDS", ...(def.ozel ? { ozel: true } : {}),
     birim: def.birim, frekans: def.frekans, frekansK: def.frekansK || def.frekans,
     ...(def.kategori ? { kategori: def.kategori } : {}), ...(def.kisa ? { kisaAd: def.kisa } : {}), ...(def.varsayilan ? { varsayilan: true } : {}),
     ...(def.mevsim && def.mevsim !== "ham" ? { mevsim: def.mevsim } : {}), ...(def.hesap ? { hesap: def.hesap } : {}),
-    gecmis: { t: hist.map((p) => p[0]), v: hist.map((p) => p[1]) },
+    gecmis: { t: hist.map((p) => p[0]), v: hist.map((p) => p[1]) }, ...(uc ? { uc } : {}),
     // eski uygulama sürümleri için (v1.5)
     grafik: { title: def.ad, type: "line", labels: tail.map((p) => isoLabel(p[0], def.frekans)), series: [{ label: def.ad, data: tail.map((p) => p[1]) }] },
   };
@@ -876,6 +933,11 @@ export async function hesapRows(env, def, start, end) {
       while (j < kararlar.length && kararlar[j][0] <= t) faiz = kararlar[j++][1];
       return faiz == null ? null : [t, Math.round((v - faiz) * 100)];
     }).filter(Boolean);
+  }
+  if (def.id === "reel_faiz_bek" || def.id === "reel_faiz_gerc") {
+    const kod = def.id === "reel_faiz_bek" ? "TP.PKAUO.S01.E.U" : "TP.TUKFIY2025.GENEL";
+    const [enf, pol] = await Promise.all([evdsAll(env, kod, start, end, def.id === "reel_faiz_gerc" ? "3" : ""), politikaAylik(env, minusDays(start, 40), end)]);
+    return dated(enf).map(([t, v]) => (pol.has(t.slice(0, 7)) ? [t, reelFaiz(pol.get(t.slice(0, 7)), v)] : null)).filter(Boolean);
   }
   throw new Error(`Hesap yöntemi tanımlı değil: ${def.id}`);
 }
@@ -1134,6 +1196,67 @@ async function rowsFor(env, def, start, now = new Date()) {
   if (env.DB && !def.ozel) rows = await readRows(env, def.id, start).catch(() => null);
   if (!rows || rows.length < 2) rows = (await seriesRows(env, def, start, todayTR(now))).map(([t, v]) => [isoDate(t), v]);
   return rows.filter((r) => typeof r[1] === "number").map(([t, v]) => [t, Math.round(v * (def.olcek || 1) * 10000) / 10000]);
+}
+
+// ------------------------------------------------------------ Aşama 6: asistan araçları (veri deposu + hesaplama motoru)
+
+const VARSAYILAN_GERI = { g: 31, h: 92, a: 366, c: 731, karar: 731 };
+
+export async function katalogGostergesi(env, args, now = new Date()) {
+  const id = String(args.id || "").trim();
+  const def = INDICATORS.find((d) => d.id === id) || INDICATORS.find((d) => d.kod === id);
+  if (!def) throw new Error(`Katalogda yok: ${id}. GÖSTERGE KİMLİKLERİ listesinden seç.`);
+  if (def.kaynak === "fred" && !env.FRED_API_KEY) throw new Error("FRED anahtarı tanımlı değil");
+  const fk = def.frekansK || def.frekans;
+  const on = new Date(now.getTime() - 10 * 366 * 86400000).toISOString().slice(0, 10);
+  const all = await rowsFor(env, def, on, now);
+  if (!all.length) throw new Error("Veri yok");
+  const bas = /^\d{4}-\d{2}-\d{2}$/.test(String(args.baslangic || "")) ? args.baslangic
+    : new Date(now.getTime() - (VARSAYILAN_GERI[fk] || 366) * 86400000).toISOString().slice(0, 10);
+  const sonN = { a: 12, c: 8, h: 13 }[fk];
+  const secili = !args.baslangic && sonN ? all.slice(-sonN) : all.filter(([t]) => t >= bas);
+  const rows = secili.length > 120 ? secili.slice(-120) : secili;
+  const uc = ucDeger(all, fk);
+  const out = {
+    id: def.id, ad: def.ad, birim: def.birim, frekans: { g: "günlük", h: "haftalık", a: "aylık", c: "çeyreklik" }[fk] || fk,
+    kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "hesap" ? `Hesaplama: ${def.hesap || ""}` : "TCMB EVDS",
+    seri_kodu: def.kod, formul: def.formul || def.units || "duzey", ...(def.mevsim && def.mevsim !== "ham" ? { mevsim: def.mevsim } : {}),
+    rows, total: secili.length, truncated: secili.length > 120,
+    uc: uc ? {
+      degerlendirme: uc.tespit ? uc.tespit.metin : "Belirgin bir uç değer yok",
+      ...(uc.seri ? { ust_uste: uc.seri.metin } : {}),
+      veri_baslangici: uc.kapsam_baslangic, en_yuksek: uc.en_yuksek, en_dusuk: uc.en_dusuk,
+      yuzdelik: `Son değer, ${uc.kapsam_baslangic} sonrasındaki gözlemlerin %${uc.yuzdelik}'inden yüksek`,
+    } : null,
+    seriler: [{ kod: def.kod, ad: def.kisa || def.ad }],
+  };
+  Object.defineProperty(out, "_tum", { value: secili, enumerable: false });
+  return out;
+}
+
+export async function enflasyonSenaryosu(env, args, now = new Date()) {
+  const id = args.seri === "aylik_ufe" ? "aylik_ufe" : "aylik_tufe";
+  const def = INDICATORS.find((d) => d.id === id);
+  const start = new Date(now.getTime() - 3 * 366 * 86400000).toISOString().slice(0, 10);
+  const rows = await rowsFor(env, def, start, now);
+  const vs = String(args.aylik_varsayim ?? "").split(/[;\s]+/).filter(Boolean).map((x) => Number(x.replace(",", ".")));
+  const ufuk = Number(args.ay_sayisi) > 0 ? Math.min(36, Math.round(Number(args.ay_sayisi))) : null;
+  const out = { seri: def.ad, kaynak: `TCMB EVDS ${def.kod} (aylık % değişim)` };
+  if (vs.length && vs.every(Number.isFinite)) Object.assign(out, enflasyonPatikasi(rows, vs, ufuk));
+  if (Number.isFinite(Number(args.hedef_yillik)) && args.hedef_yillik !== null && args.hedef_yillik !== undefined && args.hedef_yillik !== "") {
+    const p = enflasyonPatikasi(rows, 0, ufuk).patika;
+    out.hedef = { yillik: Number(args.hedef_yillik), hedef_ay: p[p.length - 1].ay, gereken_sabit_aylik: gerekliAylik(rows, Number(args.hedef_yillik), ufuk) };
+  }
+  if (!out.patika && !out.hedef) throw new Error("aylik_varsayim ya da hedef_yillik gerekli");
+  return out;
+}
+
+// Politika faizi, ay sonu (BIS aylık serisi; PPK karar tablosunun kapsadığı aylar kararlardan)
+export async function politikaAylik(env, start, end) {
+  const [bis, kararlar] = await Promise.all([evdsAll(env, "TP.BISPOLFAIZ.TUR", start, end).catch(() => []), ppkDecisions(env)]);
+  const m = new Map(dated(bis).map(([t, v]) => [t.slice(0, 7), v]));
+  if (kararlar.length) for (const [t, v] of stepMonths(kararlar, kararlar[0][0].slice(0, 7), end)) m.set(t.slice(0, 7), v);
+  return m;
 }
 
 // Bir göstergenin tüm geçmişi (en fazla 10 yıl) ve grafik üzerinde işaretlenecek olaylar
