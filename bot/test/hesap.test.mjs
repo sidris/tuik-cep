@@ -54,3 +54,18 @@ const gun = (i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().s
 const gr = [[gun(0), 5], ...Array.from({ length: 300 }, (_, i) => [gun(i + 1), 10 + (i % 7)]), [gun(301), 6]];
 assert.equal(ucDeger(gr, "g").metin, "1 Ocak 2026'dan bu yana en düşük");
 console.log("Aşama 6 hesap testleri geçti: reel faiz, yıllıklandırma, baz etkisi, uç değerler");
+
+// Veri kartı: uzun tutarlar sütuna sığar
+import { kisaDeger, sigdir, cardSvg } from "../render.js";
+assert.equal(kisaDeger("25 milyar 874 milyon dolar"), "25,9 mlr $");
+assert.equal(kisaDeger("706 milyon dolar"), "706 mn $");
+assert.equal(kisaDeger("%30,08"), "%30,08");
+const W = (1080 - 144) / 3 - 36;
+for (const v of ["25 milyar 874 milyon dolar", "1.234.567 kişi", "%30,08"]) {
+  const f = sigdir(v, W, 54);
+  assert.ok(f.lines.length <= 2 && f.lines.every((l) => l.length * f.size * 0.58 <= W + 1), v);
+}
+const svg = cardSvg({ title: "Dış Ticaret", ai: { rakamlar: [{ etiket: "İhracat", deger: "25 milyar 874 milyon dolar" }], ozet: "a ".repeat(400) } });
+assert.ok(svg.includes("25,9 mlr $") || svg.includes("25 milyar 874 milyon dolar"));
+assert.ok(svg.includes("…"));
+console.log("Veri kartı testleri geçti");
