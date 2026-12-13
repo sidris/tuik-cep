@@ -992,17 +992,158 @@ export async function buildPolicyPeers(env, now = new Date()) {
 
 export async function cardsFor(env, defs, now = new Date(), years = 5) {
   const today = todayTR(now);
+  const meta = env.DB ? await seriMeta(env).catch(() => ({})) : {};
   return Promise.all(defs.map(async (def) => {
     try {
       if (def.kaynak === "fred" && !env.FRED_API_KEY) return null;
       const back = def.frekans === "a" ? years * 366 + 430 : years * 366 + 40;
       const start = new Date(now.getTime() - Math.max(back, 200) * 86400000).toISOString().slice(0, 10);
-      return indicatorCard(def, await seriesRows(env, def, start, today), now);
+      let rows = null, cekim = null;
+      // Önce veritabanı (Aşama 3); yoksa ya da boşsa kaynaktan canlı çek
+      if (env.DB && !def.ozel) {
+        rows = await readRows(env, def.id, start).catch(() => null);
+        cekim = meta[def.id] ? meta[def.id].son_cekim : null;
+      }
+      if (!rows || rows.length < 2) {
+        rows = await seriesRows(env, def, start, today);
+        cekim = new Date(now).toISOString();
+      }
+      const card = indicatorCard(def, rows, now);
+      if (card) {
+        card.cekim = cekim;
+        const son = card.gecmis.t[card.gecmis.t.length - 1];
+        const gecikme = Math.round((now - new Date(son)) / 86400000);
+        if (gecikme > (def.gecikme ?? GECIKME_SINIRI[def.frekansK || def.frekans] ?? 120)) card.eski = true;
+      }
+      return card;
     } catch (e) {
       console.log("gösterge hatası", def.id, e && e.message);
       return null;
     }
   }));
+}
+
+// ------------------------------------------------------------ veri deposu (Cloudflare D1)
+// Seriler frekansına göre düzenli çekilip saklanır; kullanıcı isteği kaynağa değil veritabanına gider.
+// Her gözlemin ilk açıklanan değeri ve sonraki revizyonları tutulur (revizyon takibi için temel).
+
+// Bir seri "eski" sayılmadan önce son gözlemden bu yana geçebilecek en uzun süre (gün)
+export const GECIKME_SINIRI = { g: 7, h: 14, a: 80, c: 200 };
+// Yenileme aralığı (dakika)
+const YENILEME = { g: 60, h: 360, a: 360, c: 720 };
+// Yeniden çekilen geri pencere (gün): son gözlemden bu kadar öncesi de yeniden alınır, revizyonları yakalamak için
+const GERI_PENCERE = { g: 20, h: 60, a: 400, c: 800 };
+const DOLDURMA_YIL = 10;
+
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS seri (id TEXT PRIMARY KEY, son_cekim TEXT, son_gozlem TEXT, gozlem_sayisi INTEGER, hata TEXT)",
+  "CREATE TABLE IF NOT EXISTS gozlem (seri TEXT NOT NULL, t TEXT NOT NULL, v REAL NOT NULL, ilk_v REAL, ilk_cekim TEXT, guncelleme TEXT, PRIMARY KEY (seri, t)) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS revizyon (seri TEXT NOT NULL, t TEXT NOT NULL, eski REAL, yeni REAL, tarih TEXT)",
+  "CREATE INDEX IF NOT EXISTS revizyon_seri ON revizyon (seri, tarih)",
+];
+let schemaHazir = false;
+export async function ensureSchema(env) {
+  if (schemaHazir || !env.DB) return;
+  await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q)));
+  schemaHazir = true;
+}
+
+export async function seriMeta(env) {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare("SELECT id, son_cekim, son_gozlem, gozlem_sayisi, hata FROM seri").all();
+  return Object.fromEntries((results || []).map((r) => [r.id, r]));
+}
+
+export async function readRows(env, id, start) {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare("SELECT t, v FROM gozlem WHERE seri = ?1 AND t >= ?2 ORDER BY t").bind(id, start).all();
+  return (results || []).map((r) => [r.t, r.v]);
+}
+
+// Yeni gözlemleri ekler, değişenleri günceller ve revizyon kaydı düşer. Döner: { yeni, revize }
+export async function storeRows(env, id, rows, now = new Date()) {
+  await ensureSchema(env);
+  const clean = rows.filter((r) => typeof r[1] === "number" && Number.isFinite(r[1])).map(([t, v]) => [isoDate(t), v]);
+  if (!clean.length) return { yeni: 0, revize: 0 };
+  const zaman = new Date(now).toISOString();
+  const { results } = await env.DB.prepare("SELECT t, v FROM gozlem WHERE seri = ?1 AND t >= ?2").bind(id, clean[0][0]).all();
+  const mevcut = new Map((results || []).map((r) => [r.t, r.v]));
+  const stmts = [];
+  let yeni = 0, revize = 0;
+  const ins = env.DB.prepare("INSERT INTO gozlem (seri, t, v, ilk_v, ilk_cekim, guncelleme) VALUES (?1, ?2, ?3, ?3, ?4, ?4)");
+  const upd = env.DB.prepare("UPDATE gozlem SET v = ?3, guncelleme = ?4 WHERE seri = ?1 AND t = ?2");
+  const rev = env.DB.prepare("INSERT INTO revizyon (seri, t, eski, yeni, tarih) VALUES (?1, ?2, ?3, ?4, ?5)");
+  for (const [t, v] of clean) {
+    if (!mevcut.has(t)) { stmts.push(ins.bind(id, t, v, zaman)); yeni++; }
+    else if (Math.abs(mevcut.get(t) - v) > 1e-6 * Math.max(1, Math.abs(v))) {
+      stmts.push(upd.bind(id, t, v, zaman), rev.bind(id, t, mevcut.get(t), v, zaman)); revize++;
+    }
+  }
+  for (let i = 0; i < stmts.length; i += 200) await env.DB.batch(stmts.slice(i, i + 200));
+  return { yeni, revize };
+}
+
+// Vadesi gelen serileri kaynaktan çekip saklar. parti: tek çalıştırmada en fazla kaç seri
+export async function refreshSeries(env, now = new Date(), parti = Number(env.YENILE_PARTI || 30)) {
+  if (!env.DB) return { durum: "veritabanı yok" };
+  const meta = await seriMeta(env);
+  const today = todayTR(now);
+  const defs = INDICATORS.filter((d) => !(d.kaynak === "fred" && !env.FRED_API_KEY));
+  const due = defs.map((d) => ({ d, m: meta[d.id] }))
+    .filter(({ d, m }) => !m || !m.son_cekim || (now - new Date(m.son_cekim)) / 60000 >= (YENILEME[d.frekansK] ?? 360) - 5)
+    .sort((a, b) => String(a.m?.son_cekim || "").localeCompare(String(b.m?.son_cekim || "")));
+  const secilen = due.slice(0, parti);
+  const sonuc = { vadesi_gelen: due.length, islenen: 0, yeni: 0, revize: 0, hata: [] };
+  const upsertMeta = env.DB.prepare("INSERT INTO seri (id, son_cekim, son_gozlem, gozlem_sayisi, hata) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(id) DO UPDATE SET son_cekim = excluded.son_cekim, son_gozlem = COALESCE(excluded.son_gozlem, seri.son_gozlem), gozlem_sayisi = COALESCE(excluded.gozlem_sayisi, seri.gozlem_sayisi), hata = excluded.hata");
+  for (let i = 0; i < secilen.length; i += 6) {
+    await Promise.all(secilen.slice(i, i + 6).map(async ({ d, m }) => {
+      const zaman = new Date(now).toISOString();
+      try {
+        const gun = m && m.son_gozlem ? GERI_PENCERE[d.frekansK] ?? 400 : DOLDURMA_YIL * 366;
+        const ref = m && m.son_gozlem ? m.son_gozlem : today;
+        const start = new Date(new Date(ref).getTime() - gun * 86400000).toISOString().slice(0, 10);
+        const rows = await seriesRows(env, d, start, today);
+        const r = await storeRows(env, d.id, rows, now);
+        const last = rows.filter((x) => typeof x[1] === "number").map((x) => isoDate(x[0])).pop() || null;
+        const say = (m && m.gozlem_sayisi ? m.gozlem_sayisi : 0) + r.yeni;
+        await upsertMeta.bind(d.id, zaman, last, say, null).run();
+        sonuc.islenen++; sonuc.yeni += r.yeni; sonuc.revize += r.revize;
+      } catch (e) {
+        const msg = String(e && e.message).slice(0, 200);
+        await upsertMeta.bind(d.id, zaman, null, null, msg).run().catch(() => {});
+        sonuc.hata.push(`${d.id}: ${msg}`);
+      }
+    }));
+  }
+  sonuc.kalan = Math.max(0, due.length - secilen.length);
+  return sonuc;
+}
+
+// Veri güncelliği raporu (uygulama ve kurulum özeti için)
+async function handleVeriDurumu(env, request) {
+  const device = String(request.headers.get("x-device") || "").trim();
+  const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN || "");
+  if (!deviceAllowed(env, device) && request.headers.get("x-kart") !== secret) return Response.json({ hata: "Yetkisiz" }, { status: 403 });
+  if (!env.DB) return Response.json({ veritabani: false });
+  const meta = await seriMeta(env);
+  const now = new Date();
+  const seriler = INDICATORS.map((d) => {
+    const m = meta[d.id] || {};
+    const gecikme = m.son_gozlem ? Math.round((now - new Date(m.son_gozlem)) / 86400000) : null;
+    return { id: d.id, ad: d.ad, son_gozlem: m.son_gozlem || null, son_cekim: m.son_cekim || null, gozlem: m.gozlem_sayisi || 0, hata: m.hata || null,
+      eski: gecikme != null && gecikme > (d.gecikme ?? GECIKME_SINIRI[d.frekansK] ?? 120) };
+  });
+  const { results } = await env.DB.prepare("SELECT seri, t, eski, yeni, tarih FROM revizyon ORDER BY tarih DESC LIMIT 20").all();
+  return Response.json({ veritabani: true, toplam: seriler.length, dolu: seriler.filter((x) => x.gozlem > 0).length, eski: seriler.filter((x) => x.eski).map((x) => x.id), hatali: seriler.filter((x) => x.hata).map((x) => `${x.id}: ${x.hata}`), son_revizyonlar: results || [], seriler });
+}
+
+async function handleVeriYenile(env, request) {
+  const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN || "");
+  if (request.headers.get("x-kart") !== secret) return new Response("yetkisiz", { status: 403 });
+  const parti = Number(new URL(request.url).searchParams.get("parti") || env.YENILE_PARTI || 30);
+  const r = await refreshSeries(env, new Date(), parti);
+  if (env.CHAT && r.yeni) await env.CHAT.delete(IND_CACHE).catch(() => {});
+  return Response.json(r);
 }
 
 export async function buildIndicators(env, now = new Date(), only = null) {
@@ -1026,7 +1167,7 @@ async function handleIndicators(env, request) {
   if (!body) {
     const data = await buildIndicators(env);
     body = JSON.stringify(data);
-    if (env.CHAT && data.kartlar.length) await env.CHAT.put(IND_CACHE, body, { expirationTtl: 3 * 3600 });
+    if (env.CHAT && data.kartlar.length) await env.CHAT.put(IND_CACHE, body, { expirationTtl: env.DB ? 900 : 3 * 3600 });
   }
   const d = JSON.parse(body);
   const mine = await customCards(env, device, fresh);
@@ -1047,7 +1188,7 @@ const CUSTOM_CARDS = (device) => `ozel-kart-v2:${device}`;
 const SECIM_KEY = (device) => `secim-v1:${device}`;
 export const loadSecim = async (env, device) => (env.CHAT && device ? JSON.parse((await env.CHAT.get(SECIM_KEY(device))) || "[]") : []);
 // Ücretsiz Workers planında istek başına alt istek sınırı (50) nedeniyle cihaz başına ek gösterge sayısı sınırlı
-const maxEkstra = (env) => Number(env.MAX_EKSTRA || 15);
+const maxEkstra = (env) => Number(env.MAX_EKSTRA || (env.DB ? 60 : 15));
 export const loadCustom = async (env, device) => (env.CHAT && device ? JSON.parse((await env.CHAT.get(CUSTOM_KEY(device))) || "[]") : []);
 
 // donusum: "duzey" | "aylik" (önceki döneme göre %) | "yillik" (yıllık %)
@@ -1137,7 +1278,7 @@ async function customCards(env, device, fresh = false) {
     if (c) return JSON.parse(c);
   }
   const cards = (await cardsFor(env, defs)).filter(Boolean).map((k) => (secim.includes(k.id) ? { ...k, secili: true } : k));
-  await env.CHAT.put(CUSTOM_CARDS(device), JSON.stringify(cards), { expirationTtl: 3 * 3600 });
+  await env.CHAT.put(CUSTOM_CARDS(device), JSON.stringify(cards), { expirationTtl: env.DB ? 900 : 3 * 3600 });
   return cards;
 }
 
@@ -1616,6 +1757,8 @@ export default {
     if (url.pathname === "/alarmlar") return handleAlarms(env, request);
     if (url.pathname === "/ozel-gosterge") return handleCustom(env, request);
     if (url.pathname === "/katalog") return handleKatalog(env, request);
+    if (url.pathname === "/veri-durumu") return handleVeriDurumu(env, request);
+    if (url.pathname === "/veri-yenile" && request.method === "POST") return handleVeriYenile(env, request);
     if (url.pathname === "/bildirimler") return handleInbox(env, request);
     if (url.pathname === "/haftalik-veri") return handleWeeklyData(env, request, url);
     if (url.pathname === "/mini" || url.pathname.startsWith("/mini/")) return handleMini(env, request, url);
@@ -1632,7 +1775,11 @@ export default {
     const run = (name, p) => ctx.waitUntil(p.then((r) => console.log(name, JSON.stringify(r))).catch((e) => console.log(name, "hatası", e && e.message)));
     if (min === 0) {
       if (h === 6 && dow >= 1 && dow <= 5) run("sabah özeti", morningBrief(env, t));
-      run("alarm", checkAlarms(env, t));
+      // Önce veriyi tazele, sonra alarmları kontrol et
+      run("veri+alarm", refreshSeries(env, t).catch((e) => ({ hata: e && e.message })).then(async (r) => {
+        if (env.CHAT && r && r.yeni) await env.CHAT.delete(IND_CACHE).catch(() => {});
+        return { veri: r, alarm: await checkAlarms(env, t) };
+      }));
     }
     if ((h === 11 || h === 12) && dow >= 1 && dow <= 5) run("ppk", checkPpk(env, t));
   },
