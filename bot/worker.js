@@ -12,6 +12,7 @@ import { MINI_HTML } from "./mini.js";
 import { KATALOG, ERISILEMEYEN, KATEGORILER } from "./katalog.js";
 import { ucDeger, hesapla, enflasyonPatikasi, gerekliAylik, reelFaiz } from "./hesap.js";
 import { ANLIK, anlikFiyatlar, anlikUygula } from "./anlik.js";
+import { BANKALAR, kararIsle, kararlar, ozetKayit, kararTelegram } from "./karar.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
@@ -250,6 +251,11 @@ export const TOOL_DECLS = [
     },
   },
   {
+    name: "karar_metinleri",
+    description: "TCMB, Fed ve ECB'nin son faiz kararı metinlerini, Türkçe özetlerini ve önceki karara göre değişen ifadeleri getirir. 'Son Fed kararında ne değişti', 'PPK metninde ne dedi' gibi sorular için.",
+    parameters: { type: "OBJECT", properties: { banka: { type: "STRING", description: "TCMB | Fed | ECB; boşsa üçü de" } } },
+  },
+  {
     name: "tuik_bultenleri",
     description: "TÜİK Cep arşivindeki son TÜİK bülten özetlerini (başlık, dönem, tarih, özet, temel rakamlar) getirir. Bülten içeriği, manşet rakamı veya 'bugün ne açıklandı' soruları için kullan.",
     parameters: {
@@ -332,6 +338,11 @@ export async function runTool(env, name, args) {
     };
   }
   if (name === "katalog_gostergesi") return katalogGostergesi(env, args);
+  if (name === "karar_metinleri") {
+    const b = BANKALAR[args.banka] ? [args.banka] : Object.keys(BANKALAR);
+    const l = await kararlar(env);
+    return { kararlar: b.flatMap((x) => l.filter((k) => k.banka === x).slice(0, 2)).map((k) => ({ banka: k.banka, tarih: k.tarih, baslik: k.baslik, ozet: k.ozet, one_cikanlar: k.one_cikanlar, degisen_ifadeler: k.degisen_ifadeler, kaynak: k.url, metin: String(k.metin || "").slice(0, 3000) })) };
+  }
   if (name === "hesapla") return hesapla(args || {});
   if (name === "enflasyon_senaryosu") return enflasyonSenaryosu(env, args || {});
   throw new Error(`Bilinmeyen araç: ${name}`);
@@ -526,6 +537,7 @@ HESAP KURALLARI
 - Reel politika faizi için katalogdaki reel_faiz_bek (12 ay sonrası beklentiye göre, ex-ante) ve reel_faiz_gerc (gerçekleşen yıllık TÜFE'ye göre, ex-post) göstergelerini kullan.
 - Uç değer ifadelerini ("… bu yana en yüksek") yalnızca katalog_gostergesi çıktısındaki uc alanından aktar.
 
+Faiz kararı metinleri, karar gerekçesi ve önceki metne göre değişen ifadeler için karar_metinleri aracını kullan; metni yorumlama, yalnızca aktar.
 Toplantı tarihleri ve son PPK kararları için merkez_bankasi_takvimi aracını kullan. Kaynağı "FRED" veya "TCMB EVDS" diye belirt.
 
 Katalogda olmayan bir veri için evds_veri_gruplari → evds_seri_listesi → evds_seri_verisi sırasını izle.
@@ -1823,6 +1835,56 @@ async function handleMini(env, request, url) {
 
 // ------------------------------------------------------------ PPK kararını otomatik yakalama
 
+// ------------------------------------------------------------ faiz kararı metinleri (TCMB, Fed, ECB)
+
+export async function kararKontrol(env, now = new Date(), { fetchFn = fetch } = {}) {
+  const out = [];
+  for (const m of CB_MEETINGS) {
+    if (!BANKALAR[m.banka]) continue;
+    const z = new Date(m.zaman);
+    if (now < new Date(z.getTime() + 2 * 60000) || now > new Date(z.getTime() + 5 * 3600000)) continue;
+    const gunu = m.zaman.slice(0, 10);
+    const flag = `karar-bildirildi:${m.banka}:${todayTR(z)}`;
+    if (env.CHAT && (await env.CHAT.get(flag))) { out.push({ banka: m.banka, durum: "zaten bildirildi" }); continue; }
+    try {
+      out.push(await kararIsle(env, m.banka, {
+        fetchFn, now, beklenenTarih: m.banka === "TCMB" ? todayTR(z) : gunu,
+        bildir: async (k) => {
+          if (env.CHAT) await env.CHAT.put(flag, "1", { expirationTtl: 3 * 86400 });
+          await pushAll(env, `${BANKALAR[m.banka].ad} kararı`, k.baslik, { tab: "feed", karar: k.id });
+          for (const id of tgIds(env)) await tg(env, "sendMessage", { chat_id: id, text: kararTelegram(k), disable_web_page_preview: true });
+          await logInbox(env, { tur: "karar", baslik: `${BANKALAR[m.banka].ad} kararı`, metin: k.baslik, tab: "feed", veri: { id: k.id } });
+        },
+      }));
+    } catch (e) {
+      out.push({ banka: m.banka, hata: String(e && e.message).slice(0, 200) });
+    }
+  }
+  return out.length ? out : { durum: "şu an karar penceresi yok" };
+}
+
+async function handleKararlar(env, request, url) {
+  const device = String(request.headers.get("x-device") || "").trim();
+  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  const l = await kararlar(env);
+  const id = url.searchParams.get("id");
+  if (id) {
+    const k = l.find((x) => x.id === id);
+    return k ? Response.json(k) : Response.json({ hata: "Bulunamadı" }, { status: 404 });
+  }
+  return Response.json({ kararlar: l.map(ozetKayit) });
+}
+
+// Kurulumda: her bankanın son kararını (bildirim göndermeden) kaydeder; sonraki karar buna göre karşılaştırılır
+async function handleKararYenile(env, request) {
+  if (request.headers.get("x-kart") !== (await webhookSecret(env.TELEGRAM_BOT_TOKEN || ""))) return Response.json({ hata: "Yetkisiz" }, { status: 403 });
+  const out = [];
+  for (const b of Object.keys(BANKALAR)) {
+    try { out.push(await kararIsle(env, b)); } catch (e) { out.push({ banka: b, hata: String(e && e.message).slice(0, 200) }); }
+  }
+  return Response.json({ sonuc: out });
+}
+
 const PPK_KV = "ppk-kararlar-v1";
 export async function ppkDecisions(env) {
   const extra = env.CHAT ? JSON.parse((await env.CHAT.get(PPK_KV)) || "[]") : [];
@@ -1872,6 +1934,12 @@ export async function checkPpk(env, now = new Date(), { force = false, fetchHtml
     await env.CHAT.delete(IND_CACHE);
   }
   const metin = ppkText(p);
+  // Karar metni akışı bildirdiyse ayrıca bildirme; metin henüz yakalanmadıysa 20 dakika sonra kısa bildirim gönder
+  if (env.CHAT && (await env.CHAT.get(`karar-bildirildi:TCMB:${today}`))) return { durum: "kaydedildi (karar metni bildirildi)", metin };
+  if (meeting && now < new Date(new Date(meeting.zaman).getTime() + 20 * 60000)) {
+    if (env.CHAT) await env.CHAT.delete(flag); // faiz kaydedildi, bildirim için tekrar denenecek
+    return { durum: "karar metni bekleniyor", metin };
+  }
   await pushAll(env, "PPK kararı", metin, { tab: "ind" });
   for (const id of tgIds(env)) await tg(env, "sendMessage", { chat_id: id, text: `🏦 PPK kararı\n${metin}\n\nKaynak: TCMB` });
   await logInbox(env, { tur: "ppk", baslik: "PPK kararı", metin, tab: "ind" });
@@ -2008,6 +2076,8 @@ export default {
     if (url.pathname === "/ozel-gosterge") return handleCustom(env, request);
     if (url.pathname === "/katalog") return handleKatalog(env, request);
     if (url.pathname === "/veri-durumu") return handleVeriDurumu(env, request);
+    if (url.pathname === "/kararlar") return handleKararlar(env, request, url);
+    if (url.pathname === "/karar-yenile" && request.method === "POST") return handleKararYenile(env, request);
     if (url.pathname === "/seri") return handleSeri(env, request, url);
     if (url.pathname === "/karsilastir") return handleKarsilastir(env, request, url);
     if (url.pathname === "/veri-yenile" && request.method === "POST") return handleVeriYenile(env, request);
@@ -2034,5 +2104,6 @@ export default {
       }));
     }
     if ((h === 11 || h === 12) && dow >= 1 && dow <= 5) run("ppk", checkPpk(env, t));
+    run("karar", kararKontrol(env, t));
   },
 };
