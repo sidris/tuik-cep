@@ -5,6 +5,8 @@ import Constants from 'expo-constants';
 import Svg, { Polyline } from 'react-native-svg';
 import { fmtNum, type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
+import { SinceView } from './Since';
+import type { ChartEvents } from './Chart';
 import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconPlus, IconSpark, IconStar } from './Icons';
 import { K_IND, K_IND_HIDDEN, trParts } from './cb';
 import { F, type Colors } from './theme';
@@ -77,7 +79,20 @@ function monthly(h: Hist) {
 }
 
 // Birimler aynıysa olduğu gibi; farklıysa yüzde olmayan seriler yıllık % değişime çevrilir (ör. kur değişimi vs enflasyon)
-export function compareChart(a: { ad: string; birim?: string; h: Hist }, b: { ad: string; birim?: string; h: Hist }): ChartData & { donusum: boolean } {
+export type CmpMode = 'oto' | 'endeks' | 'cift';
+export function compareChart(a: { ad: string; birim?: string; h: Hist }, b: { ad: string; birim?: string; h: Hist }, mode: CmpMode = 'oto'): ChartData & { donusum: boolean } {
+  if (mode !== 'oto') {
+    const ma = monthly(a.h), mb = monthly(b.h);
+    const months = [...ma.keys()].filter((k) => mb.has(k)).sort();
+    const dates = months.map((k) => `${k}-01`);
+    if (mode === 'cift') {
+      return { title: '', type: 'line', labels: dates, dates, donusum: false, birim: unit(a.birim), birim2: unit(b.birim), eksen2: true,
+        series: [{ label: a.ad, data: months.map((k) => ma.get(k)!) }, { label: b.ad, data: months.map((k) => mb.get(k)!) }] };
+    }
+    const b0a = ma.get(months[0]) || 1, b0b = mb.get(months[0]) || 1;
+    return { title: '', type: 'line', labels: dates, dates, donusum: false,
+      series: [{ label: `${a.ad} (=100)`, data: months.map((k) => Math.round((ma.get(k)! / b0a) * 10000) / 100) }, { label: `${b.ad} (=100)`, data: months.map((k) => Math.round((mb.get(k)! / b0b) * 10000) / 100) }] };
+  }
   const same = (a.birim ?? '') === (b.birim ?? '');
   const prep = (x: { ad: string; birim?: string; h: Hist }) => {
     const m = monthly(x.h);
@@ -158,6 +173,9 @@ export function IndicatorsScreen({
   const [cmpMode, setCmpMode] = useState(false);
   const [cmpSel, setCmpSel] = useState<Card[]>([]);
   const [cmpOpen, setCmpOpen] = useState(false);
+  const [cmpKip, setCmpKip] = useState<CmpMode>('oto');
+  const [sinceOpen, setSinceOpen] = useState(false);
+  const [fullHist, setFullHist] = useState<{ id: string; t: string[]; v: number[]; olaylar?: ChartEvents } | null>(null);
   const [peersOpen, setPeersOpen] = useState(false);
   const [alarms, setAlarms] = useState<Alarm[]>([]);
   const [alarmInput, setAlarmInput] = useState('');
@@ -331,8 +349,20 @@ export function IndicatorsScreen({
     if (cmpSel.length !== 2) return null;
     const [a, b] = cmpSel;
     if (!a.gecmis || !b.gecmis) return null;
-    return compareChart({ ad: a.ad, birim: a.birim, h: a.gecmis }, { ad: b.ad, birim: b.birim, h: b.gecmis });
-  }, [cmpSel]);
+    return compareChart({ ad: a.ad, birim: a.birim, h: a.gecmis }, { ad: b.ad, birim: b.birim, h: b.gecmis }, cmpKip);
+  }, [cmpSel, cmpKip]);
+  // Gösterge ayrıntısı açılınca tüm geçmişi (10 yıla kadar) ve PPK/ER tarihlerini getir
+  useEffect(() => {
+    if (!open || (fullHist && fullHist.id === open.id)) return;
+    let iptal = false;
+    api(`/seri?id=${encodeURIComponent(open.id)}`).then((j) => { if (!iptal && j.t?.length > 1) setFullHist({ id: j.id, t: j.t, v: j.v, olaylar: j.olaylar }); }).catch(() => {});
+    return () => { iptal = true; };
+  }, [open?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const detailChart = (k: Card): ChartData => {
+    const base = cardChart(k);
+    if (fullHist && fullHist.id === k.id) return { ...base, labels: fullHist.t, dates: fullHist.t, series: [{ label: k.ad, data: fullHist.v }] };
+    return base;
+  };
   const peersChart = useMemo<ChartData | null>(() => {
     if (!peers || !peers.ulkeler.length) return null;
     const pick = peers.ulkeler.filter((u) => ['TUR', 'BRA', 'MEX', 'USA', 'XM'].includes(u.kod));
@@ -438,6 +468,16 @@ export function IndicatorsScreen({
               </Pressable>
             )}
           </View>
+        )}
+
+        {(grup === 'tr' || grup === 'fav') && !kat && !cmpMode && data && (
+          <Pressable style={({ pressed }) => [s.since, pressed && { opacity: 0.85 }]} onPress={() => setSinceOpen(true)}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.sinceTitle}>Son PPK’dan bu yana</Text>
+              <Text style={s.sinceSub}>Kur, faiz, rezerv ve piyasalarda değişim · Enflasyon Raporu, yılbaşı veya seçtiğin tarihe göre de</Text>
+            </View>
+            <Text style={s.sinceArrow}>›</Text>
+          </Pressable>
         )}
 
         {grup === 'dunya' && (!kat || kat === 'mb') && peers && peers.ulkeler.length > 0 && !cmpMode && (
@@ -547,7 +587,9 @@ export function IndicatorsScreen({
               <Text style={s.mName}>{open.ad}</Text>
               <Text style={s.mMeta}>{open.tarih} · {open.degisim.metin} {open.degisim.kiyas}</Text>
               <View style={s.panel}>
-                <ShareableChart chart={cardChart(open)} c={c} source={`Kaynak: ${open.kaynak ?? 'TCMB EVDS'} (${open.kod})`} />
+                <ShareableChart chart={detailChart(open)} c={c} tools title={open.ad} defaultPeriod="1Y"
+                  events={fullHist && fullHist.id === open.id ? fullHist.olaylar : undefined}
+                  source={`Kaynak: ${open.kaynak ?? 'TCMB EVDS'} (${open.kod})`} />
               </View>
               <Text style={s.hint}>Grafiğin üzerinde parmağını kaydırarak tarih tarih gezebilirsin.</Text>
 
@@ -741,6 +783,21 @@ export function IndicatorsScreen({
         </View>
       </Modal>
 
+      {/* Son PPK'dan bu yana */}
+      <Modal visible={sinceOpen} animationType="slide" onRequestClose={() => setSinceOpen(false)}>
+        <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+          <View style={s.modalBar}>
+            <Pressable style={s.circleBtn} onPress={() => setSinceOpen(false)} hitSlop={8}>
+              <IconChevronLeft size={22} color={c.text} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+            <Text style={[s.mName, { marginBottom: 12 }]}>Bu yana ne değişti?</Text>
+            {sinceOpen && <SinceView c={c} api={api} extraIds={favs.filter((id) => !id.startsWith('oz_')).slice(0, 20)} />}
+          </ScrollView>
+        </View>
+      </Modal>
+
       {/* Karşılaştırma */}
       <Modal visible={cmpOpen} animationType="slide" onRequestClose={() => { setCmpOpen(false); setCmpSel([]); }}>
         <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
@@ -752,13 +809,24 @@ export function IndicatorsScreen({
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
             <Text style={s.mName}>Karşılaştırma</Text>
             <Text style={s.mTitle}>{cmpSel.map((x) => x.ad).join(' · ')}</Text>
+            <View style={[s.seg, { marginTop: 14 }]}>
+              {([['oto', 'Otomatik'], ['endeks', "100'e endeks"], ['cift', 'Çift eksen']] as const).map(([k, l]) => (
+                <Pressable key={k} onPress={() => setCmpKip(k)} style={[s.segItem, cmpKip === k && s.segOn]}>
+                  <Text style={[s.segText, cmpKip === k && s.segTextOn]}>{l}</Text>
+                </Pressable>
+              ))}
+            </View>
             {cmp ? (
               <>
                 <View style={[s.panel, { marginTop: 14 }]}>
                   <ShareableChart chart={cmp} c={c} source={`Kaynak: ${[...new Set(cmpSel.map((x) => x.kaynak ?? 'TCMB EVDS'))].join(', ')}`} />
                 </View>
                 <Text style={s.note}>
-                  {cmp.donusum
+                  {cmpKip === 'cift'
+                    ? 'Her seri kendi biriminde, ayrı eksende çizildi (soldaki ilk, sağdaki ikinci seri). Aylık değerler ayın son gözlemidir.'
+                    : cmpKip === 'endeks'
+                    ? 'İki seri de ortak dönemin ilk ayı 100 kabul edilerek endekslendi; böylece göreli değişimleri karşılaştırılır. Aylık değerler ayın son gözlemidir.'
+                    : cmp.donusum
                     ? 'Birimler farklı olduğu için yüzde cinsinden olmayan seri, bir önceki yılın aynı ayına göre yüzde değişime çevrildi; böylece iki seri aynı ölçekte (%) okunur. Aylık değerler ayın son gözlemidir.'
                     : 'İki seri aynı birimde, olduğu gibi gösteriliyor. Aylık değerler ayın son gözlemidir.'}
                 </Text>
@@ -863,6 +931,10 @@ const makeStyles = (c: Colors) =>
     removeBtn: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 999, paddingVertical: 12, marginTop: 16, borderWidth: 1.5, borderColor: c.accent },
     removeText: { color: c.accent, fontFamily: F.b, fontSize: 14 },
     peerDate: { color: c.faint, fontFamily: F.m, fontSize: 10 },
+    since: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderRadius: 22, padding: 16, marginBottom: 12 },
+    sinceTitle: { color: c.text, fontFamily: F.xb, fontSize: 16 },
+    sinceSub: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 3, lineHeight: 17 },
+    sinceArrow: { color: c.accent, fontFamily: F.b, fontSize: 28, marginLeft: 10 },
     cardKiyas: { color: c.faint, fontFamily: F.m, fontSize: 10.5, marginTop: 1 },
     chip: { backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
     chipOn: { backgroundColor: c.text },

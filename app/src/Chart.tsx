@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Easing, PanResponder, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { F } from './theme';
 
@@ -15,7 +15,12 @@ export type ChartData = {
   kaynak_adi?: string;
   /** Sunucunun hazırladığı tablo (en yeni üstte) */
   tablo?: { basliklar: string[]; satirlar: string[][]; not?: string } | null;
+  /** İkinci seri sağ eksende kendi ölçeğiyle çizilir (çift eksen) */
+  eksen2?: boolean;
+  birim2?: string;
 };
+
+export type ChartEvents = { ppk?: string[]; er?: string[] };
 
 export function spanLabel(days: number) {
   if (days >= 330) return `${Math.round(days / 365.25)}Y`;
@@ -84,6 +89,22 @@ const PERIODS: Period[] = [
   { key: '5Y', label: '5Y', days: 1830 },
   { key: 'T', label: 'Tümü', days: 1e6 },
 ];
+// Gelişmiş görünüm (gösterge ayrıntısı): daha fazla dönem ve özel başlangıçlar
+const PERIODS_FULL: Period[] = [
+  { key: '1H', label: '1H', days: 7 },
+  { key: '1A', label: '1A', days: 31 },
+  { key: '3A', label: '3A', days: 92 },
+  { key: '6A', label: '6A', days: 183 },
+  { key: 'YB', label: 'Yılbaşı', days: -1 },
+  { key: 'PPK', label: 'Son PPK', days: -1 },
+  { key: 'ER', label: 'Son ER', days: -1 },
+  { key: '1Y', label: '1Y', days: 366 },
+  { key: '3Y', label: '3Y', days: 1096 },
+  { key: '5Y', label: '5Y', days: 1830 },
+  { key: '10Y', label: '10Y', days: 3653 },
+  { key: 'T', label: 'Tümü', days: 1e6 },
+];
+const MAX_POINTS = 900;
 
 const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 export function labelFromIso(iso: string, monthly: boolean) {
@@ -94,8 +115,13 @@ export function labelFromIso(iso: string, monthly: boolean) {
 let gid = 0;
 
 export function MiniChart({
-  chart, c, height = 170, interactive = true, defaultPeriod,
-}: { chart: ChartData; c: Colors; height?: number; interactive?: boolean; defaultPeriod?: string }) {
+  chart, c, height = 170, interactive = true, defaultPeriod, tools = false, events,
+}: { chart: ChartData; c: Colors; height?: number; interactive?: boolean; defaultPeriod?: string; tools?: boolean; events?: ChartEvents }) {
+  const [ma, setMa] = useState(false);
+  const [avgOn, setAvgOn] = useState(false);
+  const [mmOn, setMmOn] = useState(false);
+  const [evOn, setEvOn] = useState(false);
+  const [idx100, setIdx100] = useState(false);
   const [w, setW] = useState(0);
   const [active, setActive] = useState<number | null>(null);
   const idRef = useRef(`g${++gid}`);
@@ -104,8 +130,24 @@ export function MiniChart({
   // Dönem seçimi (yalnızca tarih bilgisi varsa)
   const dates = chart.dates && chart.dates.length === chart.labels.length ? chart.dates : null;
   const spanDays = dates ? (Date.parse(dates[dates.length - 1]) - Date.parse(dates[0])) / 86400000 : 0;
+  const lastDate = dates ? dates[dates.length - 1] : '';
+  const specialStart = (key: string): string | null => {
+    if (!dates) return null;
+    if (key === 'YB') return `${lastDate.slice(0, 4)}-01-01`;
+    const list = key === 'PPK' ? events?.ppk : key === 'ER' ? events?.er : null;
+    const d = list ? [...list].filter((x) => x <= lastDate).pop() : null;
+    return d ?? null;
+  };
   const periods = useMemo(() => {
     if (!dates || dates.length < 12) return [];
+    if (tools) {
+      const monthlyT = dates.every((d) => d.endsWith('-01'));
+      return PERIODS_FULL.filter((p) => {
+        if (p.days === -1) { const st = specialStart(p.key); return !!st && st > dates[0] && dates.filter((d) => d >= st).length >= 2; }
+        if (monthlyT && p.days < 100) return false;
+        return p.days < spanDays * 0.95 || p.key === 'T';
+      });
+    }
     const ps = PERIODS.filter((p) => p.days < spanDays * 0.9 || p.key === 'T');
     // aylık serilerde 1A anlamsız
     const monthly = dates.every((d) => d.endsWith('-01'));
@@ -113,7 +155,7 @@ export function MiniChart({
     // "Tümü" düğmesi istenen aralığın adını taşır (ör. 2Y)
     const full = spanLabel(spanDays);
     return out.map((p) => (p.key === 'T' && !out.some((q) => q.key !== 'T' && q.label === full) ? { ...p, label: full } : p));
-  }, [dates, spanDays]);
+  }, [dates, spanDays, tools, events]); // eslint-disable-line react-hooks/exhaustive-deps
   const [period, setPeriod] = useState<string>(defaultPeriod ?? 'T');
   useEffect(() => {
     if (!periods.length) return;
@@ -123,19 +165,47 @@ export function MiniChart({
 
   const start = useMemo(() => {
     if (!dates || !periods.length) return 0;
-    const p = PERIODS.find((x) => x.key === period);
+    const p = PERIODS_FULL.find((x) => x.key === period);
     if (!p || p.key === 'T') return 0;
-    const from = new Date(Date.parse(dates[dates.length - 1]) - p.days * 86400000).toISOString().slice(0, 10);
+    const from = p.days === -1 ? specialStart(p.key) ?? dates[0] : new Date(Date.parse(dates[dates.length - 1]) - p.days * 86400000).toISOString().slice(0, 10);
     const i = dates.findIndex((d) => d >= from);
     return Math.max(0, Math.min(i, dates.length - 2));
-  }, [dates, period, periods.length]);
+  }, [dates, period, periods.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const monthly = !!dates && dates.every((d) => d.endsWith('-01'));
-  const labels = dates ? dates.slice(start).map((d) => labelFromIso(d, monthly)) : chart.labels;
-  const series = chart.series.map((s) => ({ ...s, data: s.data.slice(start) }));
+  // Hareketli ortalama penceresi: aylık 3, haftalık 4, günlük 20 gözlem
+  const maWin = monthly ? 3 : dates && dates.length > 1 && (Date.parse(dates[dates.length - 1]) - Date.parse(dates[dates.length - 2])) / 86400000 >= 5 ? 4 : 20;
+  const { labels, series, visDates, dashed } = useMemo(() => {
+    let idx: number[] = [];
+    const total = (dates ? dates.length : chart.labels.length) - start;
+    const step = total > MAX_POINTS ? Math.ceil(total / MAX_POINTS) : 1;
+    for (let i = start; i < start + total; i += step) idx.push(i);
+    if (idx[idx.length - 1] !== start + total - 1) idx.push(start + total - 1);
+    const base = chart.series.map((s) => ({ label: s.label, data: idx.map((i) => s.data[i] ?? null) }));
+    const dashedL: boolean[] = base.map(() => false);
+    if (tools && ma && chart.series[0]) {
+      const src = chart.series[0].data;
+      const maFull = src.map((_, i) => {
+        if (i < maWin - 1) return null;
+        const w = src.slice(i - maWin + 1, i + 1);
+        return w.some((v) => v == null) ? null : (w as number[]).reduce((a, b) => a + b, 0) / maWin;
+      });
+      base.push({ label: `Hareketli ort. (${maWin} ${monthly ? 'ay' : 'gözlem'})`, data: idx.map((i) => maFull[i]) });
+      dashedL.push(true);
+    }
+    const out = tools && idx100 ? base.map((s) => { const b = s.data.find((v) => v != null && v !== 0); return { ...s, data: s.data.map((v) => (v == null || !b ? null : Math.round((v / b) * 10000) / 100)) }; }) : base;
+    const vd = dates ? idx.map((i) => dates[i]) : null;
+    return { labels: vd ? vd.map((d) => labelFromIso(d, monthly)) : idx.map((i) => chart.labels[i]), series: out, visDates: vd, dashed: dashedL };
+  }, [chart, start, dates, tools, ma, idx100, maWin, monthly]);
+  const birim = tools && idx100 ? undefined : chart.birim;
   const n = labels.length;
 
-  const all = series.flatMap((s) => s.data).filter((v): v is number => v != null);
+  const dual = !!chart.eksen2 && series.length >= 2 && !(tools && idx100);
+  const all = series.filter((_, i) => !(dual && i === 1)).flatMap((s) => s.data).filter((v): v is number => v != null);
+  const all2 = dual ? series[1].data.filter((v): v is number => v != null) : [];
+  let lo2 = all2.length ? Math.min(...all2) : 0, hi2 = all2.length ? Math.max(...all2) : 1;
+  if (lo2 === hi2) { lo2 -= 1; hi2 += 1; }
+  { const p2 = (hi2 - lo2) * 0.08; lo2 -= p2; hi2 += p2; }
   let min = all.length ? Math.min(...all) : 0;
   let max = all.length ? Math.max(...all) : 1;
   if (chart.type === 'bar') { min = Math.min(0, min); max = Math.max(0, max); }
@@ -148,6 +218,8 @@ export function MiniChart({
   const ih = height - PAD.top - PAD.bottom;
   const x = (i: number) => PAD.left + (n <= 1 ? iw / 2 : (i * iw) / (n - 1));
   const y = (v: number) => PAD.top + ih - ((v - lo) / (hi - lo)) * ih;
+  const y2 = (v: number) => PAD.top + ih - ((v - lo2) / (hi2 - lo2)) * ih;
+  const yOf = (si: number) => (dual && si === 1 ? y2 : y);
 
   const main = series[0];
   const lastIdx = (() => { for (let i = main.data.length - 1; i >= 0; i--) if (main.data[i] != null) return i; return -1; })();
@@ -191,11 +263,35 @@ export function MiniChart({
     onPanResponderTerminate: () => { setActive(null); lastTick.current = -1; },
   }), [interactive]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const lines = useMemo(() => series.map((s) => {
+  const lines = useMemo(() => series.map((s, si) => {
     const pts: [number, number][] = [];
-    s.data.forEach((v, i) => { if (v != null) pts.push([x(i), y(v)]); });
+    const yy = yOf(si);
+    s.data.forEach((v, i) => { if (v != null) pts.push([x(i), yy(v)]); });
     return { pts, d: smoothPath(pts), len: polyLen(pts) };
-  }), [w, start, chart, lo, hi]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [w, series, lo, hi, lo2, hi2]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // İstatistikler (seçili dönem, ana seri)
+  const mainVals = series[0] ? series[0].data.map((v, i) => [v, i] as [number | null, number]).filter((p): p is [number, number] => p[0] != null) : [];
+  const stats = useMemo(() => {
+    if (!mainVals.length) return null;
+    let mi = mainVals[0], mx = mainVals[0], sum = 0;
+    for (const p of mainVals) { if (p[0] < mi[0]) mi = p; if (p[0] > mx[0]) mx = p; sum += p[0]; }
+    const last = mainVals[mainVals.length - 1][0];
+    const below = mainVals.filter((p) => p[0] < last).length;
+    return { min: mi, max: mx, avg: sum / mainVals.length, pct: Math.round((below / Math.max(1, mainVals.length - 1)) * 100) };
+  }, [series]); // eslint-disable-line react-hooks/exhaustive-deps
+  const eventMarks = useMemo(() => {
+    if (!tools || !evOn || !visDates || !events) return [] as { i: number; k: string }[];
+    const out: { i: number; k: string }[] = [];
+    for (const [k, list] of [['PPK', events.ppk ?? []], ['ER', events.er ?? []]] as const) {
+      for (const d of list) {
+        if (d < visDates[0] || d > visDates[visDates.length - 1]) continue;
+        const i = visDates.findIndex((v) => v >= d);
+        if (i >= 0) out.push({ i, k });
+      }
+    }
+    return out;
+  }, [tools, evOn, visDates, events]);
 
   const area = useMemo(() => {
     const p = lines[0]?.pts;
@@ -215,11 +311,11 @@ export function MiniChart({
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 2, marginBottom: 6, minHeight: 34 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexShrink: 1 }}>
           {headVal != null && series.length === 1 && (
-            <Text style={{ color: c.text, fontSize: 24, fontFamily: F.xb, letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{fmtNum(headVal, chart.birim)}</Text>
+            <Text style={{ color: c.text, fontSize: 24, fontFamily: F.xb, letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{fmtNum(headVal, birim)}</Text>
           )}
           {chg != null && Math.abs(chg) > 0 && (
             <Text style={{ color: chg > 0 ? c.accent : '#2F6FD0', fontSize: 12, fontFamily: F.b, fontVariant: ['tabular-nums'] }}>
-              {chg > 0 ? '▲' : '▼'} {chart.birim === '%' ? `${fmtNum(Math.abs(chg))} puan` : firstVal ? `%${fmtNum(Math.abs((chg / firstVal) * 100))}` : ''}
+              {chg > 0 ? '▲' : '▼'} {birim === '%' ? `${fmtNum(Math.abs(chg))} puan` : firstVal ? `%${fmtNum(Math.abs((chg / firstVal) * 100))}` : ''}
             </Text>
           )}
         </View>
@@ -235,7 +331,7 @@ export function MiniChart({
               <View key={si} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: palette[si % palette.length] }} />
                 <Text style={{ color: c.text, fontSize: 12, fontFamily: F.m }} numberOfLines={1}>
-                  {s.label}{v != null ? `  ${fmtNum(v, chart.birim)}` : ''}
+                  {s.label}{dual && si === 1 ? ' (sağ eksen)' : ''}{v != null ? `  ${fmtNum(v, dual && si === 1 ? chart.birim2 : birim)}` : ''}
                 </Text>
               </View>
             );
@@ -274,7 +370,9 @@ export function MiniChart({
                   {!!area && series.length === 1 && (
                     <AnimatedPath d={area} fill={`url(#${gradId})`} opacity={prog.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 0, 1] })} />
                   )}
-                  {lines.map((l, si) => (
+                  {lines.map((l, si) => dashed[si] ? (
+                    <Path key={si} d={l.d} fill="none" stroke={c.muted} strokeWidth={1.6} strokeDasharray="5,4" strokeLinecap="round" />
+                  ) : (
                     <AnimatedPath key={si} d={l.d} fill="none" stroke={palette[si % palette.length]} strokeWidth={si === 0 ? 2.5 : 2}
                       strokeLinejoin="round" strokeLinecap="round" strokeDasharray={[l.len, l.len]}
                       strokeDashoffset={prog.interpolate({ inputRange: [0, 1], outputRange: [l.len, 0] })} />
@@ -282,13 +380,25 @@ export function MiniChart({
                 </>
               )}
 
+            {eventMarks.map((e, k) => (
+              <Line key={`e${k}`} x1={x(e.i)} x2={x(e.i)} y1={PAD.top} y2={height - PAD.bottom} stroke={e.k === 'PPK' ? c.accent : '#2F6FD0'} strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3,3" />
+            ))}
+            {tools && avgOn && stats && (
+              <Line x1={PAD.left} x2={w - PAD.right} y1={y(stats.avg)} y2={y(stats.avg)} stroke={c.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="6,4" />
+            )}
+            {tools && mmOn && stats && chart.type === 'line' && (
+              <>
+                <Circle cx={x(stats.max[1])} cy={y(stats.max[0])} r={4.5} fill="none" stroke={c.accent} strokeWidth={2} />
+                <Circle cx={x(stats.min[1])} cy={y(stats.min[0])} r={4.5} fill="none" stroke="#2F6FD0" strokeWidth={2} />
+              </>
+            )}
             {active != null && (
               <Line x1={x(active)} x2={x(active)} y1={PAD.top - 4} y2={height - PAD.bottom} stroke={c.text} strokeOpacity={0.35} strokeWidth={1} />
             )}
             {chart.type === 'line' && active != null && series.map((s, si) => {
               const v = s.data[active];
               return v == null ? null : (
-                <Circle key={si} cx={x(active)} cy={y(v)} r={5} fill={palette[si % palette.length]} stroke={c.card} strokeWidth={2.5} />
+                <Circle key={si} cx={x(active)} cy={yOf(si)(v)} r={5} fill={palette[si % palette.length]} stroke={c.card} strokeWidth={2.5} />
               );
             })}
             {chart.type === 'line' && active == null && lastIdx >= 0 && main.data[lastIdx] != null && (
@@ -306,12 +416,57 @@ export function MiniChart({
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
         <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>{labels[0]}</Text>
         <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m, fontVariant: ['tabular-nums'] }}>
-          {all.length && w >= 330 ? `en düşük ${fmtNum(Math.min(...all), chart.birim)} · en yüksek ${fmtNum(Math.max(...all), chart.birim)}` : ''}
+          {all.length && w >= 330 && !tools ? `en düşük ${fmtNum(Math.min(...all), birim)} · en yüksek ${fmtNum(Math.max(...all), birim)}` : ''}
         </Text>
         <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>{labels[n - 1]}</Text>
       </View>
 
-      {periods.length > 1 && (
+      {dual && (
+        <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m, marginTop: 4 }}>
+          Sol eksen: {series[0].label} ({fmtNum(lo, birim)} – {fmtNum(hi, birim)}) · Sağ eksen: {series[1].label} ({fmtNum(lo2, chart.birim2)} – {fmtNum(hi2, chart.birim2)})
+        </Text>
+      )}
+      {tools && stats && (
+        <View style={{ marginTop: 8, gap: 2 }}>
+          <Text style={{ color: c.muted, fontSize: 11.5, fontFamily: F.m, fontVariant: ['tabular-nums'] }}>
+            En düşük {fmtNum(stats.min[0], birim)} ({labels[stats.min[1]]}) · En yüksek {fmtNum(stats.max[0], birim)} ({labels[stats.max[1]]})
+          </Text>
+          <Text style={{ color: c.muted, fontSize: 11.5, fontFamily: F.m, fontVariant: ['tabular-nums'] }}>
+            Dönem ortalaması {fmtNum(stats.avg, birim)} · Son değer dönemin %{stats.pct} yüzdelik diliminde
+          </Text>
+        </View>
+      )}
+      {tools && periods.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12 }} contentContainerStyle={{ gap: 6 }}>
+          {periods.map((p) => {
+            const on = p.key === period;
+            return (
+              <Pressable key={p.key} onPress={() => { tick(); setPeriod(p.key); }} hitSlop={4}
+                style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? c.text : (c.surface ?? c.card) }}>
+                <Text style={{ color: on ? (c.raised ?? '#fff') : c.muted, fontSize: 12, fontFamily: on ? F.b : F.sb }}>{p.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+      {tools && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 6 }}>
+          {([
+            ['ma', 'Hareketli ort.', ma, setMa],
+            ['avg', 'Ortalama', avgOn, setAvgOn],
+            ['mm', 'En düşük/yüksek', mmOn, setMmOn],
+            ...(events && ((events.ppk?.length ?? 0) + (events.er?.length ?? 0)) ? [['ev', 'PPK · ER', evOn, setEvOn]] : []),
+            ['idx', "100'e endeksle", idx100, setIdx100],
+          ] as [string, string, boolean, (v: boolean) => void][]).map(([k, l, on, set]) => (
+            <Pressable key={k} onPress={() => { tick(); set(!on); }} hitSlop={4}
+              style={{ paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1.2, borderColor: on ? c.accent : c.line, backgroundColor: on ? c.accent : 'transparent' }}>
+              <Text style={{ color: on ? '#fff' : c.text, fontSize: 12, fontFamily: F.sb }}>{l}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      {tools && evOn && <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m, marginTop: 6 }}>Kırmızı kesikli: PPK kararları · Mavi kesikli: Enflasyon Raporu</Text>}
+      {!tools && periods.length > 1 && (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, backgroundColor: c.surface ?? c.card, borderRadius: 999, padding: 3 }}>
           {periods.map((p) => {
             const on = p.key === period;
