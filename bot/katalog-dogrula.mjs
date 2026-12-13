@@ -39,7 +39,7 @@ for (const d of KATALOG) {
     rec.gozlem = rows.length;
     const gecikme = Math.round((now - new Date(rec.son_tarih)) / 86400000);
     rec.gecikme_gun = gecikme;
-    rec.durum = gecikme > (MAX_GECIKME[d.frekans] ?? 120) ? "ESKİ" : "tamam";
+    rec.durum = gecikme > (d.gecikme ?? MAX_GECIKME[d.frekans] ?? 120) ? "ESKİ" : "tamam";
   } catch (e) {
     rec.durum = "HATA";
     rec.hata = String(e && e.message).replace(env.FRED_API_KEY, "***").replace(env.EVDS_API_KEY, "***").slice(0, 160);
