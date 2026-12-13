@@ -113,10 +113,10 @@ jobs:
             curl -sS -X POST "$URL/veri-yenile?parti=25" -H "x-kart: $SECRET" --max-time 300 | tee dolum.json; echo
             node -e "const j=require('./dolum.json');process.exit(j.kalan>0?0:1)" || break
           done
-          curl -sS "$URL/veri-durumu" -H "x-kart: $SECRET" > durum.json
+          curl -sS "$URL/veri-durumu?anlik=1" -H "x-kart: $SECRET" > durum.json
           {
             echo "### Veri deposu (D1)"
-            node -e "const j=require('./durum.json');if(!j.veritabani){console.log('Veritabanı bağlı değil.');process.exit(0)}console.log('- Dolu seri: '+j.dolu+' / '+j.toplam);console.log('- Güncel olmayan: '+(j.seriler.filter(x=>x.eski).map(x=>x.id+' (son gözlem '+x.son_gozlem+', çekim '+String(x.son_cekim).slice(0,16)+')').join(', ')||'yok'));console.log('- Hatalı: '+(j.hatali.join(' | ')||'yok'));console.log('- Son revizyonlar: '+((j.son_revizyonlar||[]).slice(0,5).map(r=>r.seri+' '+r.t+': '+r.eski+' → '+r.yeni).join('; ')||'yok'))"
+            node -e "const j=require('./durum.json');if(!j.veritabani){console.log('Veritabanı bağlı değil.');process.exit(0)}console.log('- Dolu seri: '+j.dolu+' / '+j.toplam);console.log('- Güncel olmayan: '+(j.seriler.filter(x=>x.eski).map(x=>x.id+' (son gözlem '+x.son_gozlem+', çekim '+String(x.son_cekim).slice(0,16)+')').join(', ')||'yok'));console.log('- Hatalı: '+(j.hatali.join(' | ')||'yok'));console.log('- Son revizyonlar: '+((j.son_revizyonlar||[]).slice(0,5).map(r=>r.seri+' '+r.t+': '+r.eski+' → '+r.yeni).join('; ')||'yok'));const a=j.anlik||{};console.log('- Anlık fiyatlar: '+(Object.entries(a).map(([k,x])=>k+' '+(x.hata?'YOK ('+x.hata+')':x.v+' ['+x.kaynak+', '+String(x.t).slice(5,16)+']')).join('; ')||'yok'))"
             echo ""
           } >> $GITHUB_STEP_SUMMARY
       - name: Kurulum testi
