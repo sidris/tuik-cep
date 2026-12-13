@@ -562,3 +562,43 @@ function fakeD1() {
   assert.ok(st.dolu > 60);
 }
 console.log("Aşama 3 testleri geçti: veri deposu, tazeleme, revizyon, güncellik");
+
+// Aşama 4–5: tam seri ve "son PPK'dan bu yana"
+import { buildKarsilastirma, referansTarih, degisimMetni } from "../worker.js";
+{
+  const DB = fakeD1();
+  const env9 = { EVDS_API_KEY: "k", DB, EXPO_PUSH_TOKENS: "ExponentPushToken[a]" };
+  const now = new Date("2026-12-13T09:00:00Z");
+  const gunler = (from, to, f) => { const out = []; for (let t = Date.parse(from); t <= Date.parse(to); t += 86400000) { const d = new Date(t); if (d.getUTCDay() % 6) out.push([d.toISOString().slice(0, 10), f(d)]); } return out; };
+  await storeRows(env9, "usd", gunler("2026-09-01", "2026-12-11", (d) => (d < new Date("2026-12-10") ? 50 : 51)), now);
+  await storeRows(env9, "rezerv", [["2026-11-27", 136000], ["2026-12-04", 140249], ["2026-12-11", 144449]], now); // haftalık; PPK günü (10 Ara) gözlem yok
+  globalThis.fetch = async () => { throw new Error("kaynağa gidilmemeli"); };
+  const r = await referansTarih(env9, "ppk", now);
+  assert.equal(r.tarih, "2026-12-10");
+  assert.equal((await referansTarih(env9, "yilbasi", now)).tarih, "2025-12-31");
+  assert.equal((await referansTarih(env9, "er", now)).tarih, "2026-11-12");
+  await assert.rejects(() => referansTarih(env9, "2027-01-01", now));
+  const k = await buildKarsilastirma(env9, "er", ["usd", "rezerv"], now);
+  const usd = k.satirlar.find((x) => x.id === "usd");
+  assert.equal(usd.ref_tarih, "2026-11-12");
+  assert.equal(usd.degisim.metin, "+%2,00");
+  const kp = await buildKarsilastirma(env9, "ppk", ["rezerv"], now);
+  const rez = kp.satirlar.find((x) => x.id === "rezerv");
+  assert.equal(rez.ref_tarih, "2026-12-04");
+  assert.ok(rez.not, "en yakın önceki gözlem notu");
+  assert.match(rez.degisim.metin, /^\+4,2 mlr \$ \(%3,0\)$/);
+  const k2 = await buildKarsilastirma(env9, "ppk", ["usd"], now);
+  assert.equal(k2.satirlar[0].ref_deger, "51,0000 TL");
+  assert.equal(k2.satirlar[0].degisim.metin, "+%0,00");
+  assert.equal(degisimMetni({ degisim: "bp", birim: "%" }, 36, 35.5).metin, "−50 bp");
+  // uç noktalar
+  const H9 = { "x-device": "ExponentPushToken[a]" };
+  const seri = await (await worker.fetch(new Request("https://x/seri?id=usd", { headers: H9 }), env9, {})).json();
+  assert.equal(seri.t[0], "2026-09-01");
+  assert.ok(seri.olaylar.ppk.includes("2026-12-10") && seri.olaylar.er.includes("2026-11-12"));
+  const kk = await worker.fetch(new Request("https://x/karsilastir?ref=ppk", { headers: H9 }), env9, {});
+  assert.equal(kk.status, 200);
+  assert.equal((await worker.fetch(new Request("https://x/karsilastir?ref=bozuk", { headers: H9 }), env9, {})).status, 400);
+  assert.equal((await worker.fetch(new Request("https://x/seri?id=usd", { headers: { "x-device": "z" } }), env9, {})).status, 403);
+}
+console.log("Aşama 4–5 testleri geçti: tam seri, son PPK/ER/yılbaşından bu yana");
