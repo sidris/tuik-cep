@@ -151,6 +151,35 @@ function wrap(text, max) {
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [p, q]) => a.replace(p, q), String(t || ""));
 
+// Uzun tutarları kısalt: "25 milyar 874 milyon dolar" → "25,9 mlr $"
+export function kisaDeger(s) {
+  const t = String(s || "").trim();
+  const birim = (u) => { u = String(u || "").trim(); return /^dolar/i.test(u) ? " $" : /^(avro|euro)/i.test(u) ? " €" : /^(TL|lira)/i.test(u) ? " TL" : u ? " " + u : ""; };
+  let m = t.match(/^([-−]?)(\d+)\s*milyar\s*(\d+)\s*milyon\s*(.*)$/i);
+  if (m) return `${m[1]}${(Number(m[2]) + Number(m[3]) / 1000).toFixed(1).replace(".", ",")} mlr${birim(m[4])}`;
+  m = t.match(/^([-−]?[\d.,]+)\s*(milyar|milyon|bin)\s*(.*)$/i);
+  if (m) return `${m[1]} ${{ milyar: "mlr", milyon: "mn" }[m[2].toLowerCase()] || m[2]}${birim(m[3])}`;
+  return t;
+}
+// Manrope kalın rakam/harf için ortalama genişlik (em)
+const genislik = (s, size) => String(s).length * size * 0.58;
+
+// Değeri sütuna sığdır: önce kısalt, sonra küçült, gerekirse iki satıra böl
+export function sigdir(deger, maxW, base) {
+  let val = String(deger || "");
+  if (genislik(val, base) > maxW) val = kisaDeger(val);
+  let size = base;
+  while (size > 44 && genislik(val, size) > maxW) size -= 2;
+  if (genislik(val, size) <= maxW) return { lines: [val], size };
+  size = base;
+  let lines = wrap(val, Math.max(4, Math.floor(maxW / (size * 0.58))));
+  while (size > 34 && (lines.length > 2 || lines.some((l) => genislik(l, size) > maxW))) {
+    size -= 2;
+    lines = wrap(val, Math.max(4, Math.floor(maxW / (size * 0.58))));
+  }
+  return { lines: lines.slice(0, 2), size };
+}
+
 export function cardSvg(item, { width = 1080, height = 1080 } = {}) {
   const ai = item.ai || {};
   const figs = (ai.rakamlar || []).slice(0, 3);
@@ -167,14 +196,16 @@ export function cardSvg(item, { width = 1080, height = 1080 } = {}) {
   let yy = 420;
   if (figs.length) {
     const colW = (width - 144) / figs.length;
+    const fit = figs.map((f) => sigdir(f.deger, colW - 36, figs.length > 2 ? 54 : 66));
+    const ek = Math.max(0, ...fit.map((x) => (x.lines.length - 1) * Math.round(x.size * 1.05)));
     figs.forEach((f, i) => {
       const cx = 72 + i * colW;
-      if (i) out += `<line x1="${cx - 18}" x2="${cx - 18}" y1="${yy - 40}" y2="${yy + 120}" stroke="${LINE}" stroke-width="2"/>`;
+      if (i) out += `<line x1="${cx - 18}" x2="${cx - 18}" y1="${yy - 40}" y2="${yy + 120 + ek}" stroke="${LINE}" stroke-width="2"/>`;
       wrap(f.etiket, 18).slice(0, 2).forEach((l, j) => { out += T(cx, yy + j * 32, l, { size: 26, weight: 600, color: MUTED }); });
-      out += T(cx, yy + 100, f.deger, { size: figs.length > 2 ? 54 : 66, weight: 800, spacing: -1 });
-      if (f.degisim) out += T(cx, yy + 142, f.degisim, { size: 24, weight: 600, color: MUTED });
+      fit[i].lines.forEach((l, j) => { out += T(cx, yy + 100 + j * Math.round(fit[i].size * 1.05), l, { size: fit[i].size, weight: 800, spacing: -1 }); });
+      if (f.degisim) out += T(cx, yy + 142 + ek, f.degisim, { size: 24, weight: 600, color: MUTED });
     });
-    yy += 220;
+    yy += 220 + ek;
   }
   if (bk && bk.beklenen) {
     out += `<rect x="72" y="${yy}" width="${width - 144}" height="190" rx="28" fill="${SURFACE}"/>`;
@@ -187,7 +218,11 @@ export function cardSvg(item, { width = 1080, height = 1080 } = {}) {
     yy += 230;
   }
   if (ai.ozet && yy < height - 260) {
-    wrap(ai.ozet, 52).slice(0, Math.floor((height - 140 - yy) / 42)).forEach((l, i) => { out += T(72, yy + 20 + i * 42, l, { size: 28, weight: 500, color: INK }); });
+    const satir = wrap(ai.ozet, 62);
+    const sigan = Math.floor((height - 140 - yy) / 42);
+    const goster = satir.slice(0, sigan);
+    if (satir.length > sigan && goster.length) goster[goster.length - 1] = goster[goster.length - 1].replace(/[\s,.;:]*$/, "") + "…";
+    goster.forEach((l, i) => { out += T(72, yy + 20 + i * 42, l, { size: 28, weight: 500, color: INK }); });
   }
   out += `<line x1="72" x2="${width - 72}" y1="${height - 96}" y2="${height - 96}" stroke="${LINE}" stroke-width="2"/>`;
   out += T(72, height - 50, bk && bk.kaynak ? `Kaynak: TÜİK · Beklenti: ${bk.kaynak}` : "Kaynak: TÜİK", { size: 20, weight: 500, color: FAINT });
