@@ -11,6 +11,7 @@
 import { MINI_HTML } from "./mini.js";
 import { KATALOG, ERISILEMEYEN, KATEGORILER } from "./katalog.js";
 import { ucDeger, hesapla, enflasyonPatikasi, gerekliAylik, reelFaiz } from "./hesap.js";
+import { ANLIK, anlikFiyatlar, anlikUygula } from "./anlik.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
@@ -1055,6 +1056,7 @@ export async function buildPolicyPeers(env, now = new Date()) {
 export async function cardsFor(env, defs, now = new Date(), years = 5) {
   const today = todayTR(now);
   const meta = env.DB ? await seriMeta(env).catch(() => ({})) : {};
+  const anl = defs.some((d) => ANLIK[d.id]) ? await anlikFiyatlar(env).catch(() => ({})) : {};
   return Promise.all(defs.map(async (def) => {
     try {
       if (def.kaynak === "fred" && !env.FRED_API_KEY) return null;
@@ -1070,9 +1072,15 @@ export async function cardsFor(env, defs, now = new Date(), years = 5) {
         rows = await seriesRows(env, def, start, today);
         cekim = new Date(now).toISOString();
       }
+      let anlik = null;
+      if (ANLIK[def.id] && !def.olcek && !def.ozel) {
+        const norm = rows.filter((r) => typeof r[1] === "number").map(([t, v]) => [isoDate(t), v]);
+        ({ rows, anlik } = anlikUygula(def, norm, anl[def.id], now));
+      }
       const card = indicatorCard(def, rows, now);
       if (card) {
         card.cekim = cekim;
+        if (anlik) card.anlik = { deger: fmtValue(def, anlik.deger), zaman: anlik.zaman, kaynak: anlik.kaynak, mod: anlik.mod };
         const son = card.gecmis.t[card.gecmis.t.length - 1];
         const gecikme = Math.round((now - new Date(son)) / 86400000);
         if (gecikme > (def.gecikme ?? GECIKME_SINIRI[def.frekansK || def.frekans] ?? 120)) card.eski = true;
@@ -1195,7 +1203,15 @@ async function rowsFor(env, def, start, now = new Date()) {
   let rows = null;
   if (env.DB && !def.ozel) rows = await readRows(env, def.id, start).catch(() => null);
   if (!rows || rows.length < 2) rows = (await seriesRows(env, def, start, todayTR(now))).map(([t, v]) => [isoDate(t), v]);
-  return rows.filter((r) => typeof r[1] === "number").map(([t, v]) => [t, Math.round(v * (def.olcek || 1) * 10000) / 10000]);
+  let out = rows.filter((r) => typeof r[1] === "number").map(([t, v]) => [t, Math.round(v * (def.olcek || 1) * 10000) / 10000]);
+  let anlik = null;
+  if (ANLIK[def.id] && !def.olcek && !def.ozel) {
+    const anl = await anlikFiyatlar(env).catch(() => ({}));
+    ({ rows: out, anlik } = anlikUygula(def, out, anl[def.id], now));
+  }
+  // Kullanılan anlık fiyat bilgisi (JSON'a girmez)
+  Object.defineProperty(out, "_anlik", { value: anlik, enumerable: false });
+  return out;
 }
 
 // ------------------------------------------------------------ Aşama 6: asistan araçları (veri deposu + hesaplama motoru)
@@ -1229,6 +1245,8 @@ export async function katalogGostergesi(env, args, now = new Date()) {
       yuzdelik: `Son değer, ${uc.kapsam_baslangic} sonrasındaki gözlemlerin %${uc.yuzdelik}'inden yüksek`,
     } : null,
     seriler: [{ kod: def.kod, ad: def.kisa || def.ad }],
+    ...(all._anlik ? { anlik_fiyat: { deger: all._anlik.deger, zaman_utc: all._anlik.zaman, kaynak: all._anlik.kaynak,
+      not: all._anlik.mod === "yan" ? "Resmî seri TCMB kurudur; bu, piyasadaki anlık kurdur." : "Son satır resmî seri değil, anlık piyasa fiyatıdır (yetkili kaynak değil)." } } : {}),
   };
   Object.defineProperty(out, "_tum", { value: secili, enumerable: false });
   return out;
@@ -1365,7 +1383,8 @@ async function handleVeriDurumu(env, request) {
       eski: gecikme != null && gecikme > (d.gecikme ?? GECIKME_SINIRI[d.frekansK] ?? 120) };
   });
   const { results } = await env.DB.prepare("SELECT seri, t, eski, yeni, tarih FROM revizyon ORDER BY tarih DESC LIMIT 20").all();
-  return Response.json({ veritabani: true, toplam: seriler.length, dolu: seriler.filter((x) => x.gozlem > 0).length, eski: seriler.filter((x) => x.eski).map((x) => x.id), hatali: seriler.filter((x) => x.hata).map((x) => `${x.id}: ${x.hata}`), son_revizyonlar: results || [], seriler });
+  const anl = await anlikFiyatlar(env, { zorla: new URL(request.url).searchParams.get("anlik") === "1" }).catch((e) => ({ _hata: String(e && e.message) }));
+  return Response.json({ anlik: anl, veritabani: true, toplam: seriler.length, dolu: seriler.filter((x) => x.gozlem > 0).length, eski: seriler.filter((x) => x.eski).map((x) => x.id), hatali: seriler.filter((x) => x.hata).map((x) => `${x.id}: ${x.hata}`), son_revizyonlar: results || [], seriler });
 }
 
 async function handleVeriYenile(env, request) {
@@ -1398,7 +1417,7 @@ async function handleIndicators(env, request) {
   if (!body) {
     const data = await buildIndicators(env);
     body = JSON.stringify(data);
-    if (env.CHAT && data.kartlar.length) await env.CHAT.put(IND_CACHE, body, { expirationTtl: env.DB ? 900 : 3 * 3600 });
+    if (env.CHAT && data.kartlar.length) await env.CHAT.put(IND_CACHE, body, { expirationTtl: env.DB ? 300 : 3 * 3600 });
   }
   const d = JSON.parse(body);
   const mine = await customCards(env, device, fresh);

@@ -175,7 +175,7 @@ export const KATALOG = [
   f({ id: "nikkei", ad: "Nikkei 225", kisa: "Nikkei", orijinal: "Nikkei Stock Average, Nikkei 225", kategori: "hisse", uretici: "Nikkei", kod: "NIKKEI225", birim: "endeks", frekans: "g", degisim: "yuzde" }),
 
   // ---------------------------------------------------------------- Dünya · emtia
-  f({ id: "brent", ad: "Brent Petrol", kisa: "Brent", orijinal: "Crude Oil Prices: Brent - Europe", kategori: "emtia", uretici: "EIA", kod: "DCOILBRENTEU", birim: "$", frekans: "g", degisim: "yuzde", varsayilan: true }),
+  e({ id: "brent", ad: "Brent Petrol", kisa: "Brent", orijinal: "Avrupa Brent Petrol Spot FOB Fiyatı", kategori: "emtia", grup: "dunya", uretici: "EIA (TCMB EVDS üzerinden)", kod: "TP.BRENTPETROL.EUBP", birim: "$", frekans: "g", degisim: "yuzde", varsayilan: true, not: "Resmî seri EIA spot fiyatıdır (1-2 gün gecikmeli); kartın son değeri gün içinde ICE Brent vadeli anlık fiyatıyla güncellenir." }),
   f({ id: "wti", ad: "WTI Petrol", kisa: "WTI", orijinal: "Crude Oil Prices: West Texas Intermediate", kategori: "emtia", uretici: "EIA", kod: "DCOILWTICO", birim: "$", frekans: "g", degisim: "yuzde" }),
   e({ id: "altin", ad: "Ons Altın", kisa: "Ons altın", orijinal: "Altın - Kapanış Fiyatı - USD/ons (BİST)", kategori: "emtia", grup: "dunya", uretici: "Borsa İstanbul", kod: "TP.ALTINPIYASA.KAP03", birim: "$", frekans: "g", degisim: "yuzde", varsayilan: true }),
   f({ id: "bakir", ad: "Bakır", kisa: "Bakır", orijinal: "Global price of Copper", kategori: "emtia", uretici: "IMF", kod: "PCOPPUSDM", birim: "$/ton", frekans: "a", degisim: "yuzde" }),
