@@ -1,20 +1,5 @@
 [
  {
-  "title": "Hizmet Üretim Endeksi",
-  "date": "2026-12-15",
-  "source_id": 58337
- },
- {
-  "title": "Ücretli Çalışan İstatistikleri",
-  "date": "2026-12-15",
-  "source_id": 57962
- },
- {
-  "title": "İnşaat Üretim Endeksi",
-  "date": "2026-12-15",
-  "source_id": 58323
- },
- {
   "title": "Tarım Ürünleri Üretici Fiyat Endeksi",
   "date": "2026-12-16",
   "source_id": 57973
@@ -93,6 +78,21 @@
   "title": "Dış Ticaret Endeksleri",
   "date": "2027-01-13",
   "source_id": 58248
+ },
+ {
+  "title": "Hizmet Üretim Endeksi",
+  "date": "2027-01-15",
+  "source_id": 58332
+ },
+ {
+  "title": "Ücretli Çalışan İstatistikleri",
+  "date": "2027-01-15",
+  "source_id": 57957
+ },
+ {
+  "title": "İnşaat Üretim Endeksi",
+  "date": "2027-01-15",
+  "source_id": 58317
  },
  {
   "title": "İl Bazında Gayrisafi Yurt İçi Hasıla",

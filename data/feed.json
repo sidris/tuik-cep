@@ -1,5 +1,598 @@
 [
  {
+  "id": 58332,
+  "title": "Hizmet Üretim Endeksi",
+  "period": "Ekim 2026",
+  "date": "2026-12-15T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58332",
+  "headline": "Hizmet üretim endeksi yıllık %1,1 arttı",
+  "next_release": "15 Ocak 2027",
+  "charts": [
+   {
+    "title": "Hizmet üretim endeksi yıllık değişim oranları (%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Hizmet üretim endeksi yıllık değişim oranları (%)",
+      "data": [
+       1.4,
+       3.1,
+       7.1,
+       1.5,
+       1.6,
+       4.0,
+       4.3,
+       3.8,
+       2.4,
+       3.9,
+       3.0,
+       3.2,
+       4.1,
+       4.0,
+       -0.5,
+       2.3,
+       2.7,
+       2.4,
+       0.1,
+       1.7,
+       3.1,
+       2.6,
+       3.3,
+       1.1
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Hizmet üretim endeksi aylık değişim oranı (%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Hizmet üretim endeksi aylık değişim oranı (%)",
+      "data": [
+       -0.2,
+       1.1,
+       3.4,
+       -1.7,
+       0.2,
+       -0.3,
+       1.7,
+       -0.7,
+       -0.8,
+       0.8,
+       -0.3,
+       0.4,
+       -0.1,
+       0.9,
+       -0.3,
+       1.0,
+       0.2,
+       -0.4,
+       -0.5,
+       0.8,
+       0.8,
+       0.2,
+       0.1,
+       -1.3
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Hizmet üretim endeksi Ekim 2026'da yıllık %1,1 arttı, aylık %1,3 azaldı",
+   "ozet": "Hizmet üretim endeksi 2026 yılı Ekim ayında bir önceki yılın aynı ayına göre %1,1 artarken, bir önceki aya göre %1,3 azaldı. Yıllık bazda en güçlü artış %5,3 ile bilgi ve iletişim ile mesleki, bilimsel ve teknik hizmetlerde gerçekleşirken, gayrimenkul hizmetleri %5,2 geriledi. Aylık bazda ise incelenen tüm alt sektörlerde üretim azalış kaydetti.",
+   "one_cikanlar": [
+    "Hizmet üretim endeksi yıllık %1,1 artış gösterdi.",
+    "Endeks bir önceki aya göre %1,3 azaldı.",
+    "Yıllık bazda bilgi ve iletişim ile mesleki, bilimsel ve teknik hizmetler %5,3 büyüdü.",
+    "Aylık bazda tüm sektörler daralırken en fazla azalış %2,9 ile mesleki, bilimsel ve teknik hizmetlerde oldu."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Hizmet üretim endeksi (yıllık)",
+     "deger": "%1,1",
+     "degisim": "önceki ay yıllık: %2,1"
+    },
+    {
+     "etiket": "Hizmet üretim endeksi (aylık)",
+     "deger": "%1,3 azalış",
+     "degisim": "önceki ay: %0,3 azalış"
+    },
+    {
+     "etiket": "Bilgi ve iletişim (yıllık)",
+     "deger": "%5,3",
+     "degisim": "önceki ay yıllık: %3,5"
+    },
+    {
+     "etiket": "Mesleki, bilimsel ve teknik (yıllık)",
+     "deger": "%5,3",
+     "degisim": "önceki ay yıllık: %10,4"
+    },
+    {
+     "etiket": "Gayrimenkul hizmetleri (yıllık)",
+     "deger": "%5,2 azalış",
+     "degisim": "önceki ay yıllık: %1,9"
+    },
+    {
+     "etiket": "İdari ve destek hizmetleri (yıllık)",
+     "deger": "%2,4 azalış",
+     "degisim": "önceki ay yıllık: %7,3 azalış"
+    }
+   ],
+   "yorum": "Eylül ayındaki %2,1'lik yıllık artış Ekim'de %1,1'e yavaşlarken, bilgi ve iletişim ile mesleki hizmetler büyümeyi sürükleyen, gayrimenkul ile idari ve destek hizmetleri ise frenleyen sektörler oldu. Aylık bazda ise tüm alt kalemlerin daralmasıyla endeksteki azalış bir önceki aydaki %0,3 seviyesinden %1,3'e derinleşti.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-15T07:01:07+00:00"
+ },
+ {
+  "id": 58317,
+  "title": "İnşaat Üretim Endeksi",
+  "period": "Ekim 2026",
+  "date": "2026-12-15T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58317",
+  "headline": "İnşaat üretimi yıllık %9,4 azaldı",
+  "next_release": "15 Ocak 2027",
+  "charts": [
+   {
+    "title": "İnşaat üretim endeksi yıllık değişimleri(%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "İnşaat üretim endeksi yıllık değişimleri(%)",
+      "data": [
+       7.4,
+       10.9,
+       8.7,
+       6.1,
+       4.2,
+       2.4,
+       12.2,
+       16.4,
+       15.4,
+       16.2,
+       20.7,
+       19.1,
+       13.5,
+       7.5,
+       7.8,
+       5.7,
+       -1.1,
+       1.9,
+       -3.2,
+       -5.7,
+       -4.5,
+       2.3,
+       -6.4,
+       -9.4
+      ]
+     }
+    ]
+   },
+   {
+    "title": "İnşaat üretim endeksi aylık değişimleri(%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "İnşaat üretim endeksi aylık değişimleri(%)",
+      "data": [
+       3.7,
+       6.9,
+       1.2,
+       0.5,
+       -1.4,
+       -2.9,
+       4.0,
+       3.0,
+       0.7,
+       -2.2,
+       5.7,
+       -0.8,
+       -0.8,
+       1.5,
+       0.8,
+       -2.1,
+       -6.8,
+       -0.5,
+       -0.4,
+       -0.3,
+       1.4,
+       3.9,
+       -2.9,
+       -3.6
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "İnşaat üretimi Ekim 2026'da yıllık %9,4 azaldı",
+   "ozet": "İnşaat üretimi 2026 yılı Ekim ayında bir önceki yılın aynı ayına göre %9,4, bir önceki aya göre ise %3,6 azaldı. Yıllık bazda bina inşaatı %12,2 ve özel inşaat faaliyetleri %11,2 gerilerken, bina dışı yapıların inşaatı %7,5 artış kaydetti. Aylık bazda da bina inşaatı ve özel inşaat faaliyetleri %4,2 daralırken bina dışı yapılar %0,2 arttı.",
+   "one_cikanlar": [
+    "İnşaat üretimi yıllık %9,4 azaldı (Eylül: %-6,3)",
+    "İnşaat üretimi aylık %3,6 azaldı (Eylül: %-2,7)",
+    "Bina inşaatı endeksi yıllık %12,2, aylık %4,2 geriledi",
+    "Bina dışı yapıların inşaatı yıllık %7,5, aylık %0,2 arttı"
+   ],
+   "rakamlar": [
+    {
+     "etiket": "İnşaat Üretimi (Yıllık)",
+     "deger": "%-9,4",
+     "degisim": "önceki ay: %-6,3"
+    },
+    {
+     "etiket": "İnşaat Üretimi (Aylık)",
+     "deger": "%-3,6",
+     "degisim": "önceki ay: %-2,7"
+    },
+    {
+     "etiket": "Bina İnşaatı (Yıllık)",
+     "deger": "%-12,2",
+     "degisim": "önceki ay: %-9,3"
+    },
+    {
+     "etiket": "Bina Dışı Yapıların İnşaatı (Yıllık)",
+     "deger": "%7,5",
+     "degisim": "önceki ay: %12,7"
+    },
+    {
+     "etiket": "Özel İnşaat Faaliyetleri (Yıllık)",
+     "deger": "%-11,2",
+     "degisim": "önceki ay: %-8,9"
+    },
+    {
+     "etiket": "Bina Dışı Yapıların İnşaatı (Aylık)",
+     "deger": "%0,2",
+     "degisim": "önceki ay: %-0,3"
+    }
+   ],
+   "yorum": "İnşaat üretimindeki yıllık daralma bina inşaatı ve özel inşaat faaliyetlerindeki gerilemeyle Eylül ayındaki %6,3'ten %9,4'e derinleşmiştir. Bina dışı yapıların inşaatındaki artış ise yıllık bazda %12,7'den %7,5'e yavaşlamıştır.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-15T07:01:15+00:00"
+ },
+ {
+  "id": 57957,
+  "title": "Ücretli Çalışan İstatistikleri",
+  "period": "Ekim 2026",
+  "date": "2026-12-15T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/57957",
+  "headline": "Ücretli çalışan sayısı yıllık %1,2 arttı",
+  "next_release": "15 Ocak 2027",
+  "charts": [
+   {
+    "title": "Ücretli çalışanlar, Ekim 2026",
+    "type": "bar",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Ücretli çalışanlar",
+      "data": [
+       15740143.0,
+       15583773.0,
+       15410257.0,
+       15297723.0,
+       15320850.0,
+       15662751.0,
+       15892187.0,
+       15932665.0,
+       16114128.0,
+       16089037.0,
+       16180976.0,
+       16041887.0,
+       15904091.0,
+       15780063.0,
+       15459562.0,
+       15512578.0,
+       15612596.0,
+       15992134.0,
+       15977001.0,
+       16359973.0,
+       16449218.0,
+       16430123.0,
+       16453984.0,
+       16240768.0
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Ücretli çalışanların aylık değişim oranları",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "B-N Toplam (Sanayi, inşaat, ticaret ve hizmetler)",
+      "data": [
+       0.2,
+       0.0,
+       0.2,
+       -0.3,
+       -0.2,
+       0.7,
+       0.2,
+       -0.3,
+       0.3,
+       0.0,
+       0.3,
+       0.1,
+       0.2,
+       0.1,
+       -0.3,
+       0.4,
+       0.2,
+       0.4,
+       -0.6,
+       1.0,
+       0.1,
+       0.0,
+       0.0,
+       -0.1
+      ]
+     },
+     {
+      "label": "B-E-Sanayi",
+      "data": [
+       -0.1,
+       -0.1,
+       -0.4,
+       -0.4,
+       -0.6,
+       0.2,
+       -0.4,
+       -0.6,
+       0.0,
+       -0.5,
+       -0.2,
+       -0.4,
+       -0.1,
+       0.0,
+       -0.4,
+       0.1,
+       -0.3,
+       0.3,
+       -0.9,
+       0.9,
+       0.0,
+       -0.2,
+       -0.3,
+       -0.3
+      ]
+     },
+     {
+      "label": "F-İnşaat",
+      "data": [
+       0.2,
+       0.2,
+       1.9,
+       -1.2,
+       -0.7,
+       2.7,
+       1.0,
+       -0.3,
+       0.9,
+       0.3,
+       0.7,
+       0.5,
+       0.5,
+       0.4,
+       -1.7,
+       1.1,
+       0.9,
+       0.7,
+       -1.3,
+       1.9,
+       -0.1,
+       -0.1,
+       -0.3,
+       -0.5
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Ücretli çalışan sayısı Ekim 2026'da yıllık %1,2 arttı, aylık %0,1 azaldı",
+   "ozet": "Sanayi, inşaat ve ticaret-hizmet sektörleri toplamında ücretli çalışan sayısı 2026 Ekim ayında bir önceki yılın aynı ayına göre %1,2 artarak 16 milyon 240 bin 768 kişi oldu. Mevsim etkisinden arındırılmış ücretli çalışan sayısı ise bir önceki aya göre %0,1 azaldı. Yıllık bazda ticaret-hizmet sektöründe %2,6 ve inşaat sektöründe %0,2 artış yaşanırken, sanayi sektöründe çalışan sayısı %1,0 geriledi.",
+   "one_cikanlar": [
+    "Toplam ücretli çalışan sayısı yıllık 198 bin 881 kişi artarak 16 milyon 240 bin 768'e çıktı.",
+    "Aylık bazda ücretli çalışan sayısı %0,1 azaldı.",
+    "Yıllık bazda en güçlü artış %2,6 ile ticaret-hizmet sektöründe kaydedildi.",
+    "Sanayi sektöründe ücretli çalışan sayısı yıllık %1,0, aylık %0,3 azalış gösterdi."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Toplam ücretli çalışan",
+     "deger": "16 240 768",
+     "degisim": "yıllık: %1,2"
+    },
+    {
+     "etiket": "Aylık değişim (toplam)",
+     "deger": "%0,1 azalış",
+     "degisim": "önceki aya göre: -%0,1"
+    },
+    {
+     "etiket": "Sanayi",
+     "deger": "4 775 978",
+     "degisim": "yıllık: -%1,0"
+    },
+    {
+     "etiket": "İnşaat",
+     "deger": "2 032 549",
+     "degisim": "yıllık: %0,2"
+    },
+    {
+     "etiket": "Ticaret ve hizmetler",
+     "deger": "9 432 241",
+     "degisim": "yıllık: %2,6"
+    }
+   ],
+   "yorum": "Yıllık artışı ticaret-hizmet sektörü sırtlarken, sanayi sektöründeki gerileme toplam istihdamı frenledi. Eylül ayında %1,7 olan yıllık büyüme ve %0,2 olan aylık artış, Ekim ayında sırasıyla %1,2 ve -%0,1'e gerileyerek ivme kaybına işaret etti.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-15T07:00:45+00:00"
+ },
+ {
   "id": 58281,
   "title": "Ciro Endeksleri",
   "period": "Ekim 2026",
