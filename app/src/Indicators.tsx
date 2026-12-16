@@ -20,6 +20,7 @@ export type Card = {
   son?: number;
   tarih: string;
   degisim: { metin: string; yon: number; kiyas: string; tur?: string };
+  degisim30?: { metin: string; yon: number; kiyas: string };
   not: string;
   kod: string;
   kaynak?: string;
@@ -51,7 +52,7 @@ export function anlikSaat(iso: string) {
 type Ppk = {
   faiz: number; son_karar: string; degisim: number; sonraki: string | null;
   beklenti: { deger: number; anket: string } | null; gelecek_yil_sonu_beklenti: number | null;
-  kararlar: { t: string; v: number }[]; not: string;
+  kararlar: { t: string; v: number }[]; not: string; ana_egilim?: { deger: number; tarih: string };
 };
 type Peer = { kod: string; ad: string; son: number; tarih: string; gecmis: Hist; guncel?: boolean; not?: string };
 type Kaynak = 'evds' | 'fred';
@@ -456,7 +457,14 @@ export function IndicatorsScreen({
                   {trDate(ppk.son_karar)} kararı · {ppk.degisim === 0 ? 'sabit' : `${ppk.degisim > 0 ? '+' : '−'}${Math.abs(ppk.degisim)} baz puan`}
                 </Text>
               </View>
-              {ppk.sonraki && (
+              {ppk.ana_egilim && (
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={s.ppkLabel}>Ana eğilim (yıllık.)</Text>
+                  <Text style={[s.ppkValue, { fontSize: 26 }]}>%{ppk.ana_egilim.deger.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</Text>
+                  <Text style={s.ppkMeta}>{ppk.ana_egilim.tarih}</Text>
+                </View>
+              )}
+              {ppk.sonraki && !ppk.ana_egilim && (
                 <View style={s.ppkPill}>
                   <IconClock size={14} color={c.onAccent} />
                   <Text style={s.ppkPillText}>{countdown(ppk.sonraki, now)}</Text>
@@ -615,7 +623,7 @@ export function IndicatorsScreen({
             </View>
             <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
               <Text style={s.mName}>{open.ad}</Text>
-              <Text style={s.mMeta}>{open.tarih} · {open.degisim.metin} {open.degisim.kiyas}</Text>
+              <Text style={s.mMeta}>{open.tarih} · {open.degisim.metin} {open.degisim.kiyas}{open.degisim30 ? ` · ${open.degisim30.kiyas} ${open.degisim30.metin}` : ''}</Text>
               {!!open.uc && <Text style={[s.ucLine, { color: open.uc.yon > 0 ? c.accent : '#2F6FD0' }]}>{open.uc.metin}</Text>}
               {!!open.anlik && <Text style={s.liveLine}>{open.anlik.mod === 'yan' ? `Piyasada şu an ${open.anlik.deger}` : 'Son değer anlık piyasa fiyatı'} · {anlikSaat(open.anlik.zaman)} · {open.anlik.kaynak}</Text>}
               <View style={s.panel}>

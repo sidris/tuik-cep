@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { F } from './theme';
@@ -33,7 +33,7 @@ type Colors = { text: string; muted: string; line: string; accent: string; card:
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-const PAD = { top: 12, right: 10, bottom: 6, left: 6 };
+const PAD = { top: 22, right: 10, bottom: 24, left: 6 };
 export const SERIES_COLORS = (accent: string) => [accent, '#2F6FD0', '#1F9D74', '#E08A00', '#7A5AE0', '#6E737B', '#C2185B', '#00838F'];
 
 export function fmtNum(v: number, birim?: string) {
@@ -248,6 +248,18 @@ export function MiniChart({
   const padL = Math.max(...tkEt.map((e) => e.length)) * 6 + 8;
   const padR = tk2 ? Math.max(...tk2Et.map((e) => e.length)) * 6 + 8 : PAD.right;
   const iw = Math.max(0, w - padL - padR);
+  // x ekseni: eşit aralıklı tarih etiketleri
+  const xTik = (() => {
+    if (n < 1) return [] as number[];
+    const lw = Math.max(...labels.map((t) => String(t ?? '').length)) * 6.2 + 16;
+    const nT = Math.max(2, Math.min(5, Math.floor(iw / lw) + 1));
+    const adim = Math.max(1, Math.ceil((n - 1) / (nT - 1)));
+    const out: number[] = [];
+    for (let i = 0; i < n - 1; i += adim) out.push(i);
+    if (out.length > 1 && ((n - 1 - out[out.length - 1]) * iw) / Math.max(1, n - 1) < lw) out.pop();
+    out.push(n - 1);
+    return out;
+  })();
   const ih = height - PAD.top - PAD.bottom;
   const x = (i: number) => padL + (n <= 1 ? iw / 2 : (i * iw) / (n - 1));
   const y = (v: number) => PAD.top + ih - ((v - lo) / (hi - lo)) * ih;
@@ -257,6 +269,13 @@ export function MiniChart({
   const main = series[0];
   const lastIdx = (() => { for (let i = main.data.length - 1; i >= 0; i--) if (main.data[i] != null) return i; return -1; })();
   const shown = active ?? lastIdx;
+  // En yüksek / en düşük: grafiğin içinde, noktanın yanında (araç modunda kendi işaretleri var)
+  const uc = (() => {
+    if (tools) return null;
+    let ia = -1, ib = -1;
+    main.data.forEach((v, i) => { if (v == null) return; if (ia < 0 || v > (main.data[ia] as number)) ia = i; if (ib < 0 || v < (main.data[ib] as number)) ib = i; });
+    return ia >= 0 && ib >= 0 && ia !== ib ? { max: ia, min: ib } : null;
+  })();
 
   // Çizim animasyonu (dönem değişince yeniden)
   const prog = useRef(new Animated.Value(0)).current;
@@ -389,6 +408,22 @@ export function MiniChart({
             {tk2 && tk2.t.map((g, i) => (
               <SvgText key={`yr${i}`} x={w - padR + 6} y={y2(g) + 3.5} fontSize={10} fill={palette[1]} textAnchor="start">{tk2Et[i]}</SvgText>
             ))}
+            {xTik.map((i) => {
+              const t = String(labels[i] ?? ''), yar = t.length * 3.1;
+              return <SvgText key={`xl${i}`} x={Math.max(padL + yar, Math.min(w - padR - yar, x(i)))} y={height - 6} fontSize={10.5} fill={c.muted} textAnchor="middle">{t}</SvgText>;
+            })}
+            {uc && (['max', 'min'] as const).map((k) => {
+              const i = uc[k], v = main.data[i] as number, px = x(i);
+              const an = px < padL + 60 ? 'start' : px > w - padR - 60 ? 'end' : 'middle';
+              const yy = k === 'max' || (chart.type === 'bar' && v >= 0) ? y(v) - 9 : y(v) + 17;
+              const metin = (k === 'max' ? 'en yüksek ' : 'en düşük ') + fmtNum(v, birim);
+              return (
+                <Fragment key={`uc${k}`}>
+                  <SvgText x={px} y={yy} fontSize={10.5} fontWeight="700" fill={c.card} stroke={c.card} strokeWidth={3} textAnchor={an}>{metin}</SvgText>
+                  <SvgText x={px} y={yy} fontSize={10.5} fontWeight="700" fill={c.muted} textAnchor={an}>{metin}</SvgText>
+                </Fragment>
+              );
+            })}
             {chart.type === 'bar' && lo < 0 && <Line x1={padL} x2={w - padR} y1={y(0)} y2={y(0)} stroke={c.muted} strokeWidth={1} />}
 
             {chart.type === 'bar'
@@ -451,13 +486,6 @@ export function MiniChart({
         )}
       </View>
 
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-        <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>{labels[0]}</Text>
-        <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m, fontVariant: ['tabular-nums'] }}>
-          {all.length && w >= 330 && !tools ? `en düşük ${fmtNum(Math.min(...all), birim)} · en yüksek ${fmtNum(Math.max(...all), birim)}` : ''}
-        </Text>
-        <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m }}>{labels[n - 1]}</Text>
-      </View>
 
       {dual && (
         <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m, marginTop: 4 }}>
