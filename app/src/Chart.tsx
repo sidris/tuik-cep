@@ -107,9 +107,15 @@ const PERIODS_FULL: Period[] = [
 const MAX_POINTS = 900;
 
 const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-export function labelFromIso(iso: string, monthly: boolean) {
+export function labelFromIso(iso: string, monthly: boolean | 'c') {
   const [y, m, d] = iso.split('-');
+  if (monthly === 'c') return `${y}-Ç${Math.floor((Number(m) - 1) / 3) + 1}`;
   return monthly ? `${AY[Number(m) - 1]} ${y.slice(2)}` : `${d}.${m}.${y.slice(2)}`;
+}
+
+// Çeyreklik seri mi: tarihler çeyrek başı (Oca/Nis/Tem/Eki) ve aralar en az ~80 gün
+export function ceyrekMi(dates: string[]) {
+  return dates.length > 1 && dates.every((d) => /-(01|04|07|10)-01$/.test(d)) && dates.slice(1).every((d, i) => (Date.parse(d) - Date.parse(dates[i])) / 86400000 > 80);
 }
 
 let gid = 0;
@@ -172,9 +178,9 @@ export function MiniChart({
     return Math.max(0, Math.min(i, dates.length - 2));
   }, [dates, period, periods.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const monthly = !!dates && dates.every((d) => d.endsWith('-01'));
-  // Hareketli ortalama penceresi: aylık 3, haftalık 4, günlük 20 gözlem
-  const maWin = monthly ? 3 : dates && dates.length > 1 && (Date.parse(dates[dates.length - 1]) - Date.parse(dates[dates.length - 2])) / 86400000 >= 5 ? 4 : 20;
+  const monthly: boolean | 'c' = !!dates && dates.every((d) => d.endsWith('-01')) ? (ceyrekMi(dates) ? 'c' : true) : false;
+  // Hareketli ortalama penceresi: çeyreklik 4, aylık 3, haftalık 4, günlük 20 gözlem
+  const maWin = monthly === 'c' ? 4 : monthly ? 3 : dates && dates.length > 1 && (Date.parse(dates[dates.length - 1]) - Date.parse(dates[dates.length - 2])) / 86400000 >= 5 ? 4 : 20;
   const { labels, series, visDates, dashed } = useMemo(() => {
     let idx: number[] = [];
     const total = (dates ? dates.length : chart.labels.length) - start;
@@ -190,7 +196,7 @@ export function MiniChart({
         const w = src.slice(i - maWin + 1, i + 1);
         return w.some((v) => v == null) ? null : (w as number[]).reduce((a, b) => a + b, 0) / maWin;
       });
-      base.push({ label: `Hareketli ort. (${maWin} ${monthly ? 'ay' : 'gözlem'})`, data: idx.map((i) => maFull[i]) });
+      base.push({ label: `Hareketli ort. (${maWin} ${monthly === 'c' ? 'çeyrek' : monthly ? 'ay' : 'gözlem'})`, data: idx.map((i) => maFull[i]) });
       dashedL.push(true);
     }
     const out = tools && idx100 ? base.map((s) => { const b = s.data.find((v) => v != null && v !== 0); return { ...s, data: s.data.map((v) => (v == null || !b ? null : Math.round((v / b) * 10000) / 100)) }; }) : base;
