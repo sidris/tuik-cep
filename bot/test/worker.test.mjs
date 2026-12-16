@@ -701,3 +701,30 @@ import { anlikFiyatlar, anlikUygula } from "../anlik.js";
   assert.ok(!kart.eski);
 }
 console.log("Anlık fiyat testleri geçti");
+
+// Asistan sorduğunda seri tazelenir: KFE kasım verisi yayımlandı ama depoda ekim var
+import { seriTazele, yenilemeDk, katalogGostergesi as kg10 } from "../worker.js";
+{
+  const DB = fakeD1();
+  const envT = { EVDS_API_KEY: "k", DB, ANLIK_KAPALI: "1" };
+  const now = new Date("2026-12-16T07:45:00Z");
+  const kfe = IND3.find((d) => d.id === "kfe");
+  const aylar = Array.from({ length: 22 }, (_, i) => { const y = 2025 + Math.floor(i / 12), m = (i % 12) + 1; return [`${y}-${String(m).padStart(2, "0")}-01`, 30 + i * 0.1]; });
+  await storeRows(envT, "kfe", aylar, new Date("2026-12-16T03:00:00Z")); // 2025-01 … 2026-10
+  await DB.prepare("INSERT INTO seri (id, son_cekim, son_gozlem, gozlem_sayisi, hata) VALUES ('kfe', '2026-12-16T03:00:00.000Z', '2026-10-01', 22, NULL)").run();
+  let cagri = 0;
+  globalThis.fetch = async (u) => { cagri++; return Response.json({ items: [...aylar.slice(-12), ["2026-11-01", 33.5]].map(([t, v]) => ({ Tarih: t.slice(0, 7).replace(/-0?/, "-"), TP_KFE_TR: v })) }); };
+  const k = await kg10(envT, { id: "kfe" }, now);
+  assert.equal(k.rows[k.rows.length - 1][0], "2026-11-01", "kasım verisi soruda alınır");
+  assert.match(k.not_tazelik, /1 yeni gözlem/);
+  // 20 dakika içinde tekrar sorulursa kaynağa gidilmez
+  const once = cagri;
+  assert.equal((await seriTazele(envT, kfe, new Date("2026-12-16T07:55:00Z"))).durum, "taze");
+  assert.equal(cagri, once);
+  // Yayım saatlerinde aylık seriler 30 dakikada bir, akşam 6 saatte bir
+  assert.equal(yenilemeDk("a", new Date("2026-12-16T08:00:00Z")), 30);
+  assert.equal(yenilemeDk("a", new Date("2026-12-16T20:00:00Z")), 360);
+  assert.equal(yenilemeDk("a", new Date("2026-12-19T08:00:00Z")), 360, "cumartesi");
+  assert.equal(yenilemeDk("g", new Date("2026-12-16T08:00:00Z")), 60);
+}
+console.log("Tazelik testleri geçti: soruda anında tazeleme, yayım saatlerinde sık yenileme");
