@@ -148,7 +148,7 @@ assert.ok(JSON.stringify(ind).length < 400000);
 const H = { "x-device": "ExponentPushToken[a]" };
 const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
 assert.equal(g1.status, 200);
-assert.ok(kv.get("gostergeler-v4"));
+assert.ok(kv.get("gostergeler-v5"));
 const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
 assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
 let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
@@ -756,3 +756,18 @@ import { csvYap, csvDosyaAdi } from "../worker.js";
   assert.equal(csvDosyaAdi("GSYH Çeyreklik Büyüme (MTA)", new Date("2026-12-16T10:00:00Z")), "gsyh-ceyreklik-buyume-mta-2026-12-16.csv");
 }
 console.log("CSV testleri geçti");
+
+// GSYH çeyreklik ve yıllık kartları birbirinin son değerini taşır
+import { esliEkle } from "../worker.js";
+{
+  assert.ok(DEFAULT_IDS.includes("gsyh_yillik") && DEFAULT_IDS.indexOf("gsyh_yillik") < DEFAULT_IDS.indexOf("gsyh_ceyrek"));
+  const kartlar = esliEkle([
+    { id: "gsyh_yillik", ad: "GSYH Yıllık Büyüme", deger: "%2,95", tarih: "3. çeyrek 2026", degisim: { metin: "+0,71 puan" } },
+    { id: "gsyh_ceyrek", ad: "GSYH Çeyreklik Büyüme (MTA)", deger: "%0,61", tarih: "3. çeyrek 2026", degisim: { metin: "−0,44 puan" } },
+    { id: "tufe", ad: "Yıllık TÜFE", deger: "%30,08" },
+  ], [{ id: "gsyh_yillik", esli: "gsyh_ceyrek" }, { id: "gsyh_ceyrek", esli: "gsyh_yillik" }, { id: "tufe" }]);
+  assert.equal(kartlar[1].esli.deger, "%2,95");
+  assert.equal(kartlar[0].esli.id, "gsyh_ceyrek");
+  assert.equal(kartlar[2].esli, undefined);
+}
+console.log("Eşli gösterge testleri geçti");
