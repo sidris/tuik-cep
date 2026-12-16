@@ -13,6 +13,7 @@ import { KATALOG, ERISILEMEYEN, KATEGORILER } from "./katalog.js";
 import { ucDeger, hesapla, enflasyonPatikasi, gerekliAylik, reelFaiz } from "./hesap.js";
 import { ANLIK, anlikFiyatlar, anlikUygula, yahooGecmis } from "./anlik.js";
 import { BANKALAR, kararIsle, kararlar, ozetKayit, kararTelegram } from "./karar.js";
+import { gundemOlustur } from "./gundem.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
@@ -960,7 +961,6 @@ async function handleAnaEgilimYukle(env, request) {
   const rows = anaEgilimSatirlar(tablo);
   if (env.DB) {
     await ensureSchema(env);
-    await env.DB.prepare("DELETE FROM gozlem WHERE seri = ?1").bind("ana_egilim").run();
     await storeRows(env, "ana_egilim", rows, new Date());
   }
   await env.CHAT.delete(IND_CACHE).catch(() => {});
@@ -1277,6 +1277,7 @@ export async function refreshSeries(env, now = new Date(), parti = Number(env.YE
         const say = (m && m.gozlem_sayisi ? m.gozlem_sayisi : 0) + r.yeni;
         await upsertMeta.bind(d.id, zaman, last, say, null).run();
         sonuc.islenen++; sonuc.yeni += r.yeni; sonuc.revize += r.revize;
+        if (r.yeni && d.frekansK !== "g") sonuc.yeni_seri = [...(sonuc.yeni_seri || []), d.id];
       } catch (e) {
         const msg = String(e && e.message).slice(0, 200);
         await upsertMeta.bind(d.id, zaman, null, null, msg).run().catch(() => {});
@@ -1285,6 +1286,8 @@ export async function refreshSeries(env, now = new Date(), parti = Number(env.YE
     }));
   }
   sonuc.kalan = Math.max(0, due.length - secilen.length);
+  // Yeni açıklanan veri: gündem ve soru önerileri bir sonraki istekte yeniden üretilir
+  if (sonuc.yeni_seri && env.CHAT) await env.CHAT.delete(GUNDEM_KV).catch(() => {});
   return sonuc;
 }
 
@@ -1545,6 +1548,70 @@ export async function buildIndicators(env, now = new Date(), only = null) {
 
 const IND_CACHE = "gostergeler-v9";
 
+// ------------------------------------------------------------ ekonomik gündem ve akıllı soru önerileri
+
+const GUNDEM_KV = "gundem-v1";
+const TAKVIM_KV = "tuik-takvim-v1";
+
+// Son günlerde ilk kez açıklanan son gözlemler (günlük piyasa serileri hariç)
+export async function yeniAciklananlar(env, now = new Date(), gun = 7) {
+  if (!env.DB) return [];
+  await ensureSchema(env);
+  const sinir = new Date(now.getTime() - gun * 86400000).toISOString();
+  const { results } = await env.DB.prepare(
+    "SELECT g.seri, g.t, g.v, g.ilk_cekim FROM gozlem g JOIN (SELECT seri, MAX(t) AS mt FROM gozlem GROUP BY seri) m ON g.seri = m.seri AND g.t = m.mt WHERE g.ilk_cekim >= ?1"
+  ).bind(sinir).all();
+  const out = [];
+  for (const r of results || []) {
+    const def = INDICATORS.find((d) => d.id === r.seri);
+    if (!def || def.frekansK === "g") continue;
+    const p = await env.DB.prepare("SELECT t, v, ilk_cekim FROM gozlem WHERE seri = ?1 AND t < ?2 ORDER BY t DESC LIMIT 1").bind(r.seri, r.t).first();
+    // Toplu doldurma/göç sonrası tüm geçmiş aynı anda girer: önceki gözlem açıkça daha önce alınmış olmalı
+    if (!p || !p.ilk_cekim || Date.parse(r.ilk_cekim) - Date.parse(p.ilk_cekim) < 3600000) continue;
+    const olc = def.olcek || 1;
+    out.push({
+      id: def.id, t: isoDate(r.t), deger: fmtValue(def, r.v * olc), onceki_t: isoDate(p.t), onceki_deger: fmtValue(def, p.v * olc), ilk_cekim: r.ilk_cekim,
+      resmiSaat: /TÜİK/.test(def.uretici || "") ? "10:00" : null,
+    });
+  }
+  return out;
+}
+
+async function tuikTakvim(env) {
+  const c = env.CHAT ? await env.CHAT.get(TAKVIM_KV) : null;
+  if (c) return JSON.parse(c);
+  const repo = env.GITHUB_REPO || "sidris/tuik-cep";
+  const r = await fetch(`https://raw.githubusercontent.com/${repo}/main/data/calendar.json`);
+  if (!r.ok) throw new Error(`takvim alınamadı: HTTP ${r.status}`);
+  const cal = (await r.json()).map((x) => ({ title: x.title, date: x.date }));
+  if (env.CHAT) await env.CHAT.put(TAKVIM_KV, JSON.stringify(cal), { expirationTtl: 6 * 3600 });
+  return cal;
+}
+
+// Gündem + 4 kategoride soru havuzu; 15 dk önbellek, yeni veri gelince yenilenir. LLM çağrısı yok.
+export async function gundemHazirla(env, now = new Date(), { zorla = false } = {}) {
+  if (!zorla && env.CHAT) {
+    const c = await env.CHAT.get(GUNDEM_KV);
+    if (c) return JSON.parse(c);
+  }
+  const ind = env.CHAT ? await env.CHAT.get(IND_CACHE) : null;
+  const kartlar = ind ? JSON.parse(ind).kartlar || [] : (await buildIndicators(env, now)).kartlar || [];
+  const [yeniler, takvim, kl] = await Promise.all([
+    yeniAciklananlar(env, now).catch((e) => { console.log("gündem: yeni veri", e && e.message); return []; }),
+    tuikTakvim(env).catch((e) => { console.log("gündem: takvim", e && e.message); return []; }),
+    kararlar(env).catch(() => []),
+  ]);
+  const g = gundemOlustur({ kartlar, mevcut: new Set(INDICATORS.map((d) => d.id)), yeniler, takvim, toplantilar: CB_MEETINGS, kararlar: kl, now });
+  if (env.CHAT) await env.CHAT.put(GUNDEM_KV, JSON.stringify(g), { expirationTtl: 900 });
+  return g;
+}
+
+async function handleGundem(env, request) {
+  const device = String(request.headers.get("x-device") || "").trim();
+  if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+  return Response.json(await gundemHazirla(env));
+}
+
 async function handleIndicators(env, request) {
   const device = String(request.headers.get("x-device") || "").trim();
   if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
@@ -1562,8 +1629,9 @@ async function handleIndicators(env, request) {
   const mine = await customCards(env, device, fresh);
   if (mine.length) d.kartlar = d.kartlar.concat(mine);
   if (lite) {
+    const gd = await gundemHazirla(env).catch(() => null);
     return Response.json({
-      guncelleme: d.guncelleme, ppk: d.ppk ? { faiz: d.ppk.faiz, sonraki: d.ppk.sonraki } : null,
+      guncelleme: d.guncelleme, ppk: d.ppk ? { faiz: d.ppk.faiz, sonraki: d.ppk.sonraki } : null, ...(gd ? { gundem: gd.gundem } : {}),
       kartlar: d.kartlar.map(({ gecmis, grafik, ...k }) => ({ ...k, kisa: grafik ? grafik.series[0].data : [] })),
     });
   }
@@ -2333,6 +2401,7 @@ export default {
 
     if (url.pathname === "/chat" && request.method === "POST") return handleAppChat(env, request);
     if (url.pathname === "/gostergeler") return handleIndicators(env, request);
+    if (url.pathname === "/gundem") return handleGundem(env, request);
     if (url.pathname === "/alarmlar") return handleAlarms(env, request);
     if (url.pathname === "/ozel-gosterge") return handleCustom(env, request);
     if (url.pathname === "/katalog") return handleKatalog(env, request);
