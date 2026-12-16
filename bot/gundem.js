@@ -210,9 +210,13 @@ export function gundemOlustur({ kartlar = [], mevcut = new Set(), yeniler = [], 
     if (g.tur === "takvim" && g.onem >= 55 && kalan <= 2) ekle(g.kategori, g.soru, 180 - kalan * 10, "yakında açıklanacak");
   }
   // Uç değerler: tarihsel bağlamına göre olağan dışı seviyeler
-  for (const k of kartlar) {
+  // (kategori başına en fazla 2; karar vericiler için önemli göstergeler önce)
+  const ucSay = {};
+  for (const k of [...kartlar].sort((a, b) => (ONEM[b.id] || 20) - (ONEM[a.id] || 20))) {
     if (!k.uc || k.uc.tur === "seri" || !k.uc.metin) continue;
-    ekle(oneriKategorisi(k.kategori), `${k.kisaAd || k.ad} için son veri: ${k.uc.metin.charAt(0).toLowerCase()}${k.uc.metin.slice(1)}. Bu hareket tarihsel ortalamaya göre ne kadar sıra dışı?`, 120 + (ONEM[k.id] || 20) / 5, "olağan dışı değişim");
+    const kat = oneriKategorisi(k.kategori);
+    if ((ucSay[kat] = (ucSay[kat] || 0) + 1) > 2) continue;
+    ekle(kat, `${k.ad}: ${k.uc.metin}. Bu seviyeyi tarihsel bağlamı ve son eğilimiyle değerlendirir misin?`, 120 + (ONEM[k.id] || 20) / 5, "olağan dışı seviye");
   }
   for (const [kat, liste] of Object.entries(GENEL)) liste.forEach(([soru, gerek], i) => { if (var_(gerek)) ekle(kat, soru, 50 - i); });
 
