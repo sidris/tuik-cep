@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { F } from './theme';
 
 export type ChartData = {
@@ -41,6 +41,27 @@ export function fmtNum(v: number, birim?: string) {
   const s = v.toLocaleString('tr-TR', { minimumFractionDigits: birim ? Math.min(d, 2) : 0, maximumFractionDigits: d });
   if (birim === '%') return `%${s}`;
   return birim ? `${s} ${birim}` : s;
+}
+
+// Y ekseni: okunaklı (1-2-5) adımlarla 3-5 işaret ve kısa etiketler
+export function eksenTikleri(lo: number, hi: number, hedef = 4) {
+  const span = hi - lo;
+  if (!(span > 0) || !isFinite(span)) return { t: [lo], d: 0 };
+  const raw = span / hedef;
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / p;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+  const t: number[] = [];
+  for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + step * 1e-9; k++) t.push(k * step || 0);
+  const d = Math.max(0, Math.min(4, -Math.floor(Math.log10(step) + 1e-9)));
+  return { t, d };
+}
+export function eksenEtiket(v: number, d: number, birim?: string) {
+  const a = Math.abs(v);
+  const s = a >= 1e6 ? `${(v / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} mn`
+    : a >= 1e4 && d === 0 ? `${(v / 1e3).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} bin`
+    : v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  return birim === '%' ? `%${s}` : s;
 }
 
 let haptics: any = null;
@@ -220,9 +241,15 @@ export function MiniChart({
   const lo = chart.type === 'bar' ? min : min - padY;
   const hi = max + padY;
 
-  const iw = Math.max(0, w - PAD.left - PAD.right);
+  const tk = eksenTikleri(lo, hi);
+  const tkEt = tk.t.map((v) => eksenEtiket(v, tk.d, birim));
+  const tk2 = dual ? eksenTikleri(lo2, hi2) : null;
+  const tk2Et = tk2 ? tk2.t.map((v) => eksenEtiket(v, tk2.d, chart.birim2)) : [];
+  const padL = Math.max(...tkEt.map((e) => e.length)) * 6 + 8;
+  const padR = tk2 ? Math.max(...tk2Et.map((e) => e.length)) * 6 + 8 : PAD.right;
+  const iw = Math.max(0, w - padL - padR);
   const ih = height - PAD.top - PAD.bottom;
-  const x = (i: number) => PAD.left + (n <= 1 ? iw / 2 : (i * iw) / (n - 1));
+  const x = (i: number) => padL + (n <= 1 ? iw / 2 : (i * iw) / (n - 1));
   const y = (v: number) => PAD.top + ih - ((v - lo) / (hi - lo)) * ih;
   const y2 = (v: number) => PAD.top + ih - ((v - lo2) / (hi2 - lo2)) * ih;
   const yOf = (si: number) => (dual && si === 1 ? y2 : y);
@@ -250,8 +277,8 @@ export function MiniChart({
   }, [pulse]);
 
   // Parmakla gezinme
-  const geo = useRef({ n, padL: PAD.left, iw });
-  geo.current = { n, padL: PAD.left, iw };
+  const geo = useRef({ n, padL: padL, iw });
+  geo.current = { n, padL: padL, iw };
   const lastTick = useRef(-1);
   const pick = (px: number) => {
     const g = geo.current;
@@ -308,7 +335,6 @@ export function MiniChart({
   const headVal = shown >= 0 ? main.data[shown] : null;
   const firstVal = main.data.find((v) => v != null) ?? null;
   const chg = headVal != null && firstVal != null && chart.type === 'line' && active == null ? headVal - firstVal : null;
-  const grid = [0.25, 0.5, 0.75].map((f) => lo + (hi - lo) * f);
   const gradId = idRef.current;
 
   return (
@@ -354,10 +380,16 @@ export function MiniChart({
                 <Stop offset="1" stopColor={palette[0]} stopOpacity={0} />
               </LinearGradient>
             </Defs>
-            {grid.map((g, i) => (
-              <Line key={i} x1={PAD.left} x2={w - PAD.right} y1={y(g)} y2={y(g)} stroke={c.line} strokeWidth={1} strokeDasharray="2,5" />
+            {tk.t.map((g, i) => (
+              <Line key={i} x1={padL} x2={w - padR} y1={y(g)} y2={y(g)} stroke={c.line} strokeWidth={1} strokeDasharray="2,5" />
             ))}
-            {chart.type === 'bar' && lo < 0 && <Line x1={PAD.left} x2={w - PAD.right} y1={y(0)} y2={y(0)} stroke={c.muted} strokeWidth={1} />}
+            {tk.t.map((g, i) => (
+              <SvgText key={`yl${i}`} x={padL - 6} y={y(g) + 3.5} fontSize={10} fill={c.muted} textAnchor="end">{tkEt[i]}</SvgText>
+            ))}
+            {tk2 && tk2.t.map((g, i) => (
+              <SvgText key={`yr${i}`} x={w - padR + 6} y={y2(g) + 3.5} fontSize={10} fill={palette[1]} textAnchor="start">{tk2Et[i]}</SvgText>
+            ))}
+            {chart.type === 'bar' && lo < 0 && <Line x1={padL} x2={w - padR} y1={y(0)} y2={y(0)} stroke={c.muted} strokeWidth={1} />}
 
             {chart.type === 'bar'
               ? (() => {
@@ -390,7 +422,7 @@ export function MiniChart({
               <Line key={`e${k}`} x1={x(e.i)} x2={x(e.i)} y1={PAD.top} y2={height - PAD.bottom} stroke={e.k === 'PPK' ? c.accent : '#2F6FD0'} strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3,3" />
             ))}
             {tools && avgOn && stats && (
-              <Line x1={PAD.left} x2={w - PAD.right} y1={y(stats.avg)} y2={y(stats.avg)} stroke={c.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="6,4" />
+              <Line x1={padL} x2={w - padR} y1={y(stats.avg)} y2={y(stats.avg)} stroke={c.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="6,4" />
             )}
             {tools && mmOn && stats && chart.type === 'line' && (
               <>
