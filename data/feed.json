@@ -1,5 +1,124 @@
 [
  {
+  "id": 57974,
+  "title": "Tarım Ürünleri Üretici Fiyat Endeksi",
+  "period": "Kasım 2026",
+  "date": "2026-12-16T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/57974",
+  "headline": "Tarım ürünleri üretici fiyat endeksi (Tarım-ÜFE) yıllık %14,16 arttı, aylık %2,46 arttı",
+  "next_release": "15 Ocak 2027",
+  "charts": [
+   {
+    "title": "Tarım-ÜFE yıllık değişim oranı (%), Kasım 2026",
+    "type": "line",
+    "labels": [
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11"
+    ],
+    "series": [
+     {
+      "label": "Tarım-ÜFE yıllık değişim oranı (%)",
+      "data": [
+       37.01,
+       35.54,
+       29.89,
+       31.54,
+       27.5,
+       28.96,
+       50.31,
+       44.32,
+       41.55,
+       46.83,
+       45.4,
+       31.45,
+       36.01,
+       43.58,
+       40.1,
+       36.09,
+       42.53,
+       43.08,
+       9.55,
+       18.81,
+       21.91,
+       12.93,
+       9.69,
+       14.16
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Tarım-ÜFE Kasım'da aylık %2,46, yıllık %14,16 arttı",
+   "ozet": "Tarım Ürünleri Üretici Fiyat Endeksi (Tarım-ÜFE), 2026 yılı Kasım ayında bir önceki aya göre %2,46, bir önceki yılın aynı ayına göre %14,16 arttı. On iki aylık ortalamalara göre artış oranı %26,12 olarak gerçekleşti. Yıllık bazda en yüksek artış %75,41 ile sebze ve kavun-karpuz, kök ve yumrular alt grubunda görüldü.",
+   "one_cikanlar": [
+    "Yıllık Tarım-ÜFE artışı bir önceki aydaki %9,69 seviyesinden %14,16'ya yükseldi.",
+    "Aylık bazda tek yıllık bitkisel ürünlerde %9,67 artış görülürken, çok yıllık bitkisel ürünler %11,68 azaldı.",
+    "Canlı hayvanlar ve hayvansal ürünler grubunda aylık %1,96, yıllık %32,82 artış kaydedildi.",
+    "Aylık bazda en fazla azalış gösteren alt grup %24,85 ile tropikal ve subtropikal meyveler oldu."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Tarım-ÜFE (Aylık)",
+     "deger": "%2,46",
+     "degisim": "önceki ay: %1,02"
+    },
+    {
+     "etiket": "Tarım-ÜFE (Yıllık)",
+     "deger": "%14,16",
+     "degisim": "önceki ay: %9,69"
+    },
+    {
+     "etiket": "Tarım-ÜFE (12 Aylık Ort.)",
+     "deger": "%26,12",
+     "degisim": "önceki ay: %27,64"
+    },
+    {
+     "etiket": "Tek yıllık bitkisel ürünler",
+     "deger": "%9,67",
+     "degisim": "aylık değişim"
+    },
+    {
+     "etiket": "Çok yıllık bitkisel ürünler",
+     "deger": "-%11,68",
+     "degisim": "aylık değişim"
+    },
+    {
+     "etiket": "Canlı hayvanlar ve hayvansal ürünler",
+     "deger": "%1,96",
+     "degisim": "aylık değişim"
+    }
+   ],
+   "yorum": "Ekim ayında %9,69 olan yıllık Tarım-ÜFE artışı Kasım'da %14,16'ya hızlanırken, bu artışta yıllık bazda %42,49 yükselen tek yıllık bitkisel ürünler ile %32,82 artan canlı hayvanlar belirleyici oldu. Buna karşılık, yıllık bazda %32,90 ve aylık bazda %11,68 gerileyen çok yıllık bitkisel ürünler endeksteki yükselişi sınırlandırdı.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-16T07:00:50+00:00"
+ },
+ {
   "id": 58332,
   "title": "Hizmet Üretim Endeksi",
   "period": "Ekim 2026",
