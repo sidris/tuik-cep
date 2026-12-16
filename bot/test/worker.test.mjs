@@ -821,3 +821,54 @@ import { yahooGecmis } from "../anlik.js";
   assert.equal(INDICATORS.find((d) => d.id === "dxy").kaynak, "yahoo");
 }
 console.log("Ana eğilim testleri geçti");
+
+// Ekonomik gündem ve akıllı soru önerileri
+import { gundemOlustur, donemMetni, trGun } from "../gundem.js";
+import { yeniAciklananlar, CB_MEETINGS as TOPLANTILAR } from "../worker.js";
+{
+  const kartlar = [
+    { id: "tufe", ad: "Yıllık TÜFE", kategori: "enflasyon", frekansK: "a", kaynak: "TCMB EVDS" },
+    { id: "rezerv", ad: "Brüt Uluslararası Rezervler", kisaAd: "Brüt rezerv", kategori: "rezerv", frekansK: "h" },
+    { id: "usd", ad: "USD/TL", kategori: "piyasa", frekansK: "g", uc: { tur: "yuksek", yon: 1, metin: "Mart 2025'ten bu yana en yüksek" } },
+    { id: "gsyh_yillik", ad: "GSYH Yıllık Büyüme", kategori: "faaliyet", frekansK: "c" },
+  ];
+  const mevcut = new Set(INDICATORS.map((d) => d.id));
+  // 1) TÜFE bugün açıklandı → "Bugün Açıklanan Veriler", gerçekleşen/önceki ayrı alanlarda
+  const now = new Date("2026-12-03T08:30:00Z");
+  let g = gundemOlustur({ kartlar, mevcut, now, yeniler: [
+    { id: "tufe", t: "2026-11-01", deger: "%30,08", onceki_t: "2026-10-01", onceki_deger: "%29,77", ilk_cekim: "2026-12-03T07:05:00Z", resmiSaat: "10:00" },
+    { id: "rezerv", t: "2026-11-27", deger: "136,7 mlr $", onceki_t: "2026-11-20", onceki_deger: "135,1 mlr $", ilk_cekim: "2026-12-03T08:00:00Z" },
+  ] });
+  assert.equal(g.gundem.baslik, "Bugün Açıklanan Veriler");
+  assert.equal(g.gundem.ogeler[0].id, "tufe", "TÜFE önce gelir");
+  assert.deepEqual([g.gundem.ogeler[0].gercek, g.gundem.ogeler[0].onceki, g.gundem.ogeler[0].beklenti, g.gundem.ogeler[0].saat], ["%30,08", "%29,77", null, "10:00"]);
+  assert.equal(g.gundem.ogeler[1].saatTuru, "tespit");
+  assert.match(g.oneriler.enflasyon[0].soru, /^Kasım enflasyon verisinin öne çıkan unsurları/);
+  assert.match(g.oneriler.para[0].soru, /Brüt rezervler geçen haftaya göre/);
+  assert.ok(g.oneriler.piyasa.some((x) => /USD\/TL için son veri: mart 2025'ten bu yana en yüksek/.test(x.soru)), "uç değer sorusu");
+  for (const k of ["enflasyon", "para", "piyasa", "makro"]) assert.ok(g.oneriler[k].length >= 4, k);
+  // 2) Veri yok, PPK yarın → bugün açıklanacak yok; sıradaki önemli veri; PPK öncesi soru en üstte
+  g = gundemOlustur({ kartlar, mevcut, now: new Date("2027-01-20T09:00:00Z"), toplantilar: TOPLANTILAR, takvim: [{ title: "Tüketici Fiyat Endeksi, Aralık 2026", date: "2027-02-03" }] });
+  assert.equal(g.gundem.baslik, "Sıradaki Önemli Veri");
+  assert.equal(g.gundem.ogeler[0].banka, "TCMB");
+  assert.equal(g.gundem.ogeler[0].saat, "14:00");
+  assert.equal(g.oneriler.para[0].soru, "Son PPK toplantısından bu yana ekonomik görünüm nasıl değişti?");
+  // 3) Bugün TÜİK takvimi → "Bugün Açıklanacak Veriler"
+  g = gundemOlustur({ kartlar, mevcut, now: new Date("2027-02-03T05:00:00Z"), takvim: [{ title: "Tüketici Fiyat Endeksi, Ocak 2027", date: "2027-02-03" }, { title: "Konut Satış İstatistikleri", date: "2027-02-03" }] });
+  assert.equal(g.gundem.baslik, "Bugün Açıklanacak Veriler");
+  assert.deepEqual(g.gundem.ogeler.map((x) => x.ad), ["TÜFE", "Konut Satış İstatistikleri"]);
+  // 4) Fed kararı dün → "Öne Çıkan Gelişme" ve Fed sorusu
+  g = gundemOlustur({ kartlar, mevcut, now: new Date("2027-01-28T09:00:00Z"), kararlar: [{ banka: "Fed", tarih: "2027-01-27", baslik: "Fed faizi sabit tuttu", yakalama: "2027-01-27T19:05:00Z" }] });
+  assert.equal(g.gundem.baslik, "Öne Çıkan Gelişme");
+  assert.ok(g.oneriler.para.some((x) => x.soru.startsWith("Fed'in son kararının")));
+  assert.equal(donemMetni("2026-07-01", "c"), "3. çeyrek");
+  assert.equal(trGun("2026-12-03T22:30:00Z"), "2026-12-04");
+  // 5) D1: yalnızca gerçekten yeni açıklanan son gözlem; toplu doldurma sayılmaz
+  const DB = fakeD1(); const envY = { DB };
+  await storeRows(envY, "tufe", [["2026-09-01", 32.87], ["2026-10-01", 29.77]], new Date("2026-11-03T07:05:00Z"));
+  await storeRows(envY, "tufe", [["2026-11-01", 30.08]], new Date("2026-12-03T07:05:00Z"));
+  await storeRows(envY, "issizlik", [["2026-09-01", 8.4], ["2026-10-01", 8.3]], new Date("2026-12-02T09:00:00Z"));
+  const y = await yeniAciklananlar(envY, new Date("2026-12-03T09:00:00Z"));
+  assert.deepEqual(y.map((x) => [x.id, x.deger, x.onceki_deger, x.resmiSaat]), [["tufe", "%30,08", "%29,77", "10:00"]]);
+}
+console.log("Gündem ve öneri testleri geçti");
