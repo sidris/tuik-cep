@@ -845,7 +845,7 @@ import { yeniAciklananlar, CB_MEETINGS as TOPLANTILAR } from "../worker.js";
   assert.equal(g.gundem.ogeler[1].saatTuru, "tespit");
   assert.match(g.oneriler.enflasyon[0].soru, /^Kasım enflasyon verisinin öne çıkan unsurları/);
   assert.match(g.oneriler.para[0].soru, /Brüt rezervler geçen haftaya göre/);
-  assert.ok(g.oneriler.piyasa.some((x) => /USD\/TL için son veri: mart 2025'ten bu yana en yüksek/.test(x.soru)), "uç değer sorusu");
+  assert.ok(g.oneriler.piyasa.some((x) => x.soru === "USD/TL: Mart 2025'ten bu yana en yüksek. Bu seviyeyi tarihsel bağlamı ve son eğilimiyle değerlendirir misin?"), "uç değer sorusu");
   for (const k of ["enflasyon", "para", "piyasa", "makro"]) assert.ok(g.oneriler[k].length >= 4, k);
   // 2) Veri yok, PPK yarın → bugün açıklanacak yok; sıradaki önemli veri; PPK öncesi soru en üstte
   g = gundemOlustur({ kartlar, mevcut, now: new Date("2027-01-20T09:00:00Z"), toplantilar: TOPLANTILAR, takvim: [{ title: "Tüketici Fiyat Endeksi, Aralık 2026", date: "2027-02-03" }] });
