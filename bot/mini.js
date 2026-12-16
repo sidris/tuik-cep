@@ -97,10 +97,10 @@ function chartEl(chart) {
     if (dates && per !== 'Tümü') { const d = P.find((p) => p[0] === per)[1]; const from = new Date(Date.parse(dates[dates.length - 1]) - d * 864e5).toISOString().slice(0, 10); st = Math.max(0, Math.min(dates.findIndex((x) => x >= from), dates.length - 2)); }
     const labels = dates ? dates.slice(st).map((d) => lab(d, monthly)) : chart.labels;
     const ser = chart.series.slice(0, 5).map((s) => ({ ...s, data: s.data.slice(st) }));
-    const n = labels.length, W = el.querySelector('.plot').clientWidth || 340, H = 210, R = W - 4, T = 10, B = H - 6;
+    const n = labels.length, W = el.querySelector('.plot').clientWidth || 340, H = 226, R = W - 4, T = 22, B = H - 24;
     const all = ser.flatMap((s) => s.data).filter((v) => v != null);
     let lo = Math.min(...all), hi = Math.max(...all); if (chart.type === 'bar') { lo = Math.min(0, lo); hi = Math.max(0, hi); } if (lo === hi) { lo--; hi++; }
-    const pd = (hi - lo) * 0.08; if (chart.type !== 'bar') lo -= pd; hi += pd;
+    const pd = (hi - lo) * 0.08; if (chart.type !== 'bar') lo -= pd * 2; hi += pd;
     const tk = eksenT(lo, hi), tkE = tk.t.map((v) => eksenE(v, tk.d, chart.birim)), L = Math.max(...tkE.map((e) => e.length)) * 6 + 8;
     const x = (i) => L + (n <= 1 ? (R - L) / 2 : i * (R - L) / (n - 1)), y = (v) => T + (B - T) - (v - lo) / (hi - lo) * (B - T);
     let svg = '<svg width="' + W + '" height="' + H + '"><defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + pal[0] + '" stop-opacity=".22"/><stop offset="1" stop-color="' + pal[0] + '" stop-opacity="0"/></linearGradient></defs>';
@@ -116,6 +116,20 @@ function chartEl(chart) {
         svg += '<path class="draw" style="--len:' + len + '" d="' + d + '" fill="none" stroke="' + pal[si] + '" stroke-width="' + (si ? 2 : 2.5) + '" stroke-linecap="round" stroke-linejoin="round"/>';
       });
     }
+    // x ekseni: eşit aralıklı tarih etiketleri
+    const lw = Math.max(...labels.map((t) => String(t || '').length)) * 6.2 + 16;
+    const nT = Math.max(2, Math.min(5, Math.floor((R - L) / lw) + 1));
+    const adim = Math.max(1, Math.ceil((n - 1) / (nT - 1)));
+    const xi = []; for (let i = 0; i < n - 1; i += adim) xi.push(i);
+    if (xi.length > 1 && (n - 1 - xi[xi.length - 1]) * (R - L) / Math.max(1, n - 1) < lw) xi.pop();
+    xi.push(n - 1);
+    xi.forEach((i) => { const t = String(labels[i] || ''), yar = t.length * 3.1; svg += '<text x="' + Math.max(L + yar, Math.min(R - yar, x(i))) + '" y="' + (H - 6) + '" font-size="10.5" fill="var(--muted)" text-anchor="middle">' + esc(t) + '</text>'; });
+    // en yüksek / en düşük: grafiğin içinde, ilgili noktanın yanında
+    { const d0 = ser[0].data; let ia = -1, ib = -1; d0.forEach((v, i) => { if (v == null) return; if (ia < 0 || v > d0[ia]) ia = i; if (ib < 0 || v < d0[ib]) ib = i; });
+      if (ia >= 0 && ib >= 0 && ia !== ib) {
+        const not = (i, metin, ust) => { const px = x(i), an = px < L + 60 ? 'start' : px > R - 60 ? 'end' : 'middle'; const v = d0[i]; const yy = ust ? y(v) - 9 : chart.type === 'bar' && v >= 0 ? y(v) - 9 : y(v) + 17; svg += '<text x="' + px + '" y="' + yy + '" font-size="10.5" font-weight="700" fill="var(--muted)" text-anchor="' + an + '" style="paint-order:stroke;stroke:var(--raised);stroke-width:3px">' + metin + ' ' + esc(fmt(v, chart.birim)) + '</text>'; };
+        not(ia, 'en yüksek', true); not(ib, 'en düşük', false);
+      } }
     svg += '<line class="cx" y1="' + (T - 4) + '" y2="' + B + '" stroke="var(--text)" stroke-opacity=".35" style="display:none"/><g class="dots"></g></svg>';
     el.querySelector('.plot').innerHTML = svg;
     const s0 = ser[0].data; let li = s0.length - 1; while (li > 0 && s0[li] == null) li--;
@@ -134,7 +148,7 @@ function chartEl(chart) {
     const pick = (e) => { const r = sv.getBoundingClientRect(); const i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left - L) / (R - L) * (n - 1)))); if (i !== last) { last = i; tick(); show(i, true); } };
     sv.onpointerdown = (e) => { sv.setPointerCapture(e.pointerId); pick(e); }; sv.onpointermove = (e) => { if (e.buttons || e.pointerType === 'touch') pick(e); };
     sv.onpointerup = sv.onpointercancel = () => { last = -1; show(li, false); };
-    el.querySelector('.ax').innerHTML = '<span>' + esc(labels[0]) + '</span><span>en düşük ' + fmt(Math.min(...all), chart.birim) + ' · en yüksek ' + fmt(Math.max(...all), chart.birim) + '</span><span>' + esc(labels[n - 1]) + '</span>';
+    el.querySelector('.ax').style.display = 'none';
     el.querySelector('.chips').style.display = P.length > 1 && dates ? '' : 'none';
     el.querySelector('.chips').innerHTML = P.map(([k]) => '<button class="' + (k === per ? 'on' : '') + '">' + k + '</button>').join('');
     el.querySelectorAll('.chips button').forEach((b) => b.onclick = () => { tick(); per = b.textContent; draw(); });

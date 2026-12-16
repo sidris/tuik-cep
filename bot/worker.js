@@ -1457,6 +1457,13 @@ async function handleVeriYenile(env, request) {
   return Response.json(r);
 }
 
+// Gösterge ekranındaki sıra: önce faizler, ortada enflasyon, sonra faaliyet, dış denge, piyasalar
+const KATEGORI_SIRA = ["para", "banka", "enflasyon", "beklenti", "faaliyet", "dis", "kamu", "rezerv", "piyasa", "mb", "tahvil", "kenf", "kfaaliyet", "doviz", "hisse", "risk", "emtia"];
+export function kartSirala(cards) {
+  const s = (c) => { const i = KATEGORI_SIRA.indexOf(c.kategori); return i < 0 ? 99 : i; };
+  return cards.map((c, i) => [c, i]).sort((a, b) => s(a[0]) - s(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+
 // Birlikte okunan seriler (ör. GSYH çeyreklik ↔ yıllık): her kart diğerinin son değerini de taşır
 export function esliEkle(cards, defs) {
   const byId = new Map(cards.map((c) => [c.id, c]));
@@ -1474,10 +1481,10 @@ export async function buildIndicators(env, now = new Date(), only = null) {
   esliEkle(cards.filter(Boolean), defs);
   if (only) return { guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean) };
   const [ppk, faizler] = await Promise.all([buildPpk(env, now).catch(() => null), buildPolicyPeers(env, now).catch(() => null)]);
-  return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean), ppk, faizler, takvim: CB_MEETINGS };
+  return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: kartSirala(cards.filter(Boolean)), ppk, faizler, takvim: CB_MEETINGS };
 }
 
-const IND_CACHE = "gostergeler-v5";
+const IND_CACHE = "gostergeler-v6";
 
 async function handleIndicators(env, request) {
   const device = String(request.headers.get("x-device") || "").trim();
