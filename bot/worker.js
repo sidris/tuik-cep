@@ -36,7 +36,8 @@ export const CATALOG = [
   ["TP.AB.C1", "TCMB altın rezervi (milyon ABD doları), haftalık"],
   ["TP.AB.C2", "TCMB döviz rezervi (milyon ABD doları), haftalık"],
   ["TP.ODANA6.Q01", "Cari işlemler hesabı (milyon ABD doları), aylık; 12 aylık toplam için formula=8"],
-  ["TP.GSYIH50.HY.B1GQ", "GSYH zincirlenmiş hacim endeksi (harcama yöntemi), çeyreklik. Yıllık büyüme için formula=3 (TÜİK'in açıkladığı oranla ondalıkta farklılaşabilir)"],
+  ["TP.GSYIH50.HY.B1GQ", "GSYH zincirlenmiş endeks (harcama yöntemi, arındırılmamış), çeyreklik. TÜİK'in manşet YILLIK büyümesi: formula=3"],
+  ["TP.GSYIH30.HY.B1GQ", "GSYH mevsim ve takvim etkisinden arındırılmış zincirlenmiş hacim endeksi, çeyreklik. TÜİK'in ÇEYREKLİK büyümesi (önceki çeyreğe göre): formula=1"],
   ["TP.MEA.TOPLAM.TIG08", "İşsizlik oranı (%, mevsimsellikten arındırılmış), aylık"],
   ["TP.MEA.TOPLAM.TIG06", "İşgücüne katılma oranı (%, MA), aylık"],
   ["TP.MEA.TOPLAM.TIG07", "İstihdam oranı (%, MA), aylık"],
@@ -368,7 +369,7 @@ export function fmtLabel(t, monthly = false) {
   let m = t.match(/^(\d{4})-(\d{1,2})$/); // aylık
   if (m) return `${AY[Number(m[2]) - 1] || m[2]} ${m[1].slice(2)}`;
   m = t.match(/^(\d{4})-Q(\d)$/); // çeyreklik
-  if (m) return `Ç${m[2]} ${m[1].slice(2)}`;
+  if (m) return `${m[1]}-Ç${m[2]}`;
   m = t.match(/^(\d{2})-(\d{2})-(\d{4})$/); // günlük/haftalık
   if (m) return `${m[1]}.${m[2]}.${m[3].slice(2)}`;
   m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/); // FRED (ISO)
@@ -404,8 +405,10 @@ export function buildCharts(outputs) {
     if (c) c.series.push({ label: s.label, data: s.data });
     else {
       const monthly = s.dates.every((d) => /^\d{4}-\d{2}-01$/.test(d));
+      const isoD = s.dates.map(isoDate);
+      const ceyrek = isoD.length > 1 && isoD.every((d) => /-(01|04|07|10)-01$/.test(d)) && isoD.slice(1).every((d, i) => (Date.parse(d) - Date.parse(isoD[i])) / 864e5 > 80);
       const birim = ["1", "3", "pc1", "pch"].includes(s.formul) || /faiz|oran[ıi]|%/i.test(s.label) ? "%" : undefined;
-      charts.push({ _key: key, title: s.label, type: s.formul === "1" || s.formul === "pch" || s.formul === "chg" ? "bar" : "line", labels: s.dates.map((d) => fmtLabel(d, monthly)), series: [{ label: s.label, data: s.data }], kaynak: s.code, kaynak_adi: s.kaynak, dates: s.dates.map(isoDate), birim });
+      charts.push({ _key: key, title: s.label, type: s.formul === "1" || s.formul === "pch" || s.formul === "chg" ? "bar" : "line", labels: s.dates.map((d) => (ceyrek ? `${isoDate(d).slice(0, 4)}-Ç${Math.floor((Number(isoDate(d).slice(5, 7)) - 1) / 3) + 1}` : fmtLabel(d, monthly))), series: [{ label: s.label, data: s.data }], kaynak: s.code, kaynak_adi: s.kaynak, dates: s.dates.map(isoDate), birim });
     }
     if (charts.length >= 3 && !c) break;
   }
@@ -1172,8 +1175,29 @@ export async function storeRows(env, id, rows, now = new Date()) {
 }
 
 // Vadesi gelen serileri kaynaktan çekip saklar. parti: tek çalıştırmada en fazla kaç seri
+// Kaynağı değişen seriler: eski gözlemler bir kez silinir, yeni kaynaktan 10 yıllık geçmiş yeniden doldurulur
+const KAYNAK_GOCU = { "goc-gsyh-v1": ["gsyh_ceyrek", "gsyh_yillik"] };
+export async function kaynakGocu(env) {
+  if (!env.DB || !env.CHAT) return [];
+  const yapilan = [];
+  for (const [anahtar, ids] of Object.entries(KAYNAK_GOCU)) {
+    if (await env.CHAT.get(anahtar)) continue;
+    await ensureSchema(env);
+    for (const id of ids) {
+      await env.DB.prepare("DELETE FROM gozlem WHERE seri = ?1").bind(id).run();
+      await env.DB.prepare("DELETE FROM revizyon WHERE seri = ?1").bind(id).run();
+      await env.DB.prepare("DELETE FROM seri WHERE id = ?1").bind(id).run();
+    }
+    await env.CHAT.put(anahtar, new Date().toISOString());
+    await env.CHAT.delete(IND_CACHE).catch(() => {});
+    yapilan.push(anahtar);
+  }
+  return yapilan;
+}
+
 export async function refreshSeries(env, now = new Date(), parti = Number(env.YENILE_PARTI || 30)) {
   if (!env.DB) return { durum: "veritabanı yok" };
+  await kaynakGocu(env).catch((e) => console.log("kaynak göçü hatası", e && e.message));
   const meta = await seriMeta(env);
   const today = todayTR(now);
   const defs = INDICATORS.filter((d) => !(d.kaynak === "fred" && !env.FRED_API_KEY));

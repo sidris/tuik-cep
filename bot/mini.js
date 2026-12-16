@@ -54,7 +54,8 @@ const AY = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas',
 const $ = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (v, b) => { const d = b === 'TL' ? 4 : Math.abs(v) >= 1000 ? 1 : 2; const s = Number(v).toLocaleString('tr-TR', { minimumFractionDigits: b ? Math.min(d, 2) : 0, maximumFractionDigits: d }); return b === '%' ? '%' + s : b ? s + ' ' + b : s; };
-const lab = (iso, m) => { const [y, mo, d] = iso.split('-'); return m ? AY[+mo - 1] + ' ' + y.slice(2) : d + '.' + mo + '.' + y.slice(2); };
+const lab = (iso, m) => { const [y, mo, d] = iso.split('-'); return m === 'c' ? y + '-Ç' + (Math.floor((+mo - 1) / 3) + 1) : m ? AY[+mo - 1] + ' ' + y.slice(2) : d + '.' + mo + '.' + y.slice(2); };
+const ceyrekMi = (ds) => ds.length > 1 && ds.every((d) => /-(01|04|07|10)-01$/.test(d)) && ds.slice(1).every((d, i) => (Date.parse(d) - Date.parse(ds[i])) / 864e5 > 80);
 const tick = () => { try { tg && tg.HapticFeedback.selectionChanged(); } catch (e) {} };
 async function api(p) {
   const r = await fetch(p, { headers: { 'x-init-data': tg ? tg.initData : '' } });
@@ -79,7 +80,7 @@ function spark(v, col) {
 function chartEl(chart) {
   const el = $('<div><div style="display:flex;justify-content:space-between;align-items:flex-end"><div class="hv"></div><div class="hd"></div></div><div class="legend"></div><div class="plot"></div><div class="ax"></div><div class="chips"></div></div>');
   const dates = chart.dates && chart.dates.length === chart.labels.length ? chart.dates : null;
-  const monthly = dates && dates.every((d) => d.endsWith('-01'));
+  const monthly = dates && dates.every((d) => d.endsWith('-01')) ? (ceyrekMi(dates) ? 'c' : true) : false;
   const span = dates ? (Date.parse(dates[dates.length - 1]) - Date.parse(dates[0])) / 864e5 : 0;
   const P = [['1A', 31], ['6A', 183], ['1Y', 366], ['5Y', 1830], ['Tümü', 1e6]].filter(([k, d]) => k === 'Tümü' || (d < span * 0.9 && !(monthly && d < 100)));
   let per = chart.tablo ? 'Tümü' : dates && P.length > 1 ? (P.some((p) => p[0] === '1Y') ? '1Y' : 'Tümü') : 'Tümü';
