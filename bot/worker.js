@@ -1113,6 +1113,12 @@ export async function cardsFor(env, defs, now = new Date(), years = 5) {
 export const GECIKME_SINIRI = { g: 7, h: 14, a: 80, c: 200 };
 // Yenileme aralığı (dakika)
 const YENILEME = { g: 60, h: 360, a: 360, c: 720 };
+// Hafta içi 06–14 UTC (TR 09–17) yayım saatlerinde aylık/çeyreklik/haftalık seriler 30 dakikada bir yoklanır
+export function yenilemeDk(fk, now = new Date()) {
+  const d = new Date(now), h = d.getUTCHours(), g = d.getUTCDay();
+  if ((fk === "a" || fk === "c" || fk === "h") && g >= 1 && g <= 5 && h >= 6 && h < 14) return 30;
+  return YENILEME[fk] ?? 360;
+}
 // Yeniden çekilen geri pencere (gün): son gözlemden bu kadar öncesi de yeniden alınır, revizyonları yakalamak için
 const GERI_PENCERE = { g: 20, h: 60, a: 400, c: 800 };
 const DOLDURMA_YIL = 10;
@@ -1172,7 +1178,7 @@ export async function refreshSeries(env, now = new Date(), parti = Number(env.YE
   const today = todayTR(now);
   const defs = INDICATORS.filter((d) => !(d.kaynak === "fred" && !env.FRED_API_KEY));
   const due = defs.map((d) => ({ d, m: meta[d.id] }))
-    .filter(({ d, m }) => !m || !m.son_cekim || (now - new Date(m.son_cekim)) / 60000 >= (YENILEME[d.frekansK] ?? 360) - 5)
+    .filter(({ d, m }) => !m || !m.son_cekim || (now - new Date(m.son_cekim)) / 60000 >= yenilemeDk(d.frekansK, now) - 5)
     .sort((a, b) => String(a.m?.son_cekim || "").localeCompare(String(b.m?.son_cekim || "")));
   const secilen = due.slice(0, parti);
   const sonuc = { vadesi_gelen: due.length, islenen: 0, yeni: 0, revize: 0, hata: [] };
@@ -1230,6 +1236,23 @@ async function rowsFor(env, def, start, now = new Date()) {
 
 const VARSAYILAN_GERI = { g: 31, h: 92, a: 366, c: 731, karar: 731 };
 
+// Tek seriyi kaynaktan tazeler (son çekim 20 dakikadan eskiyse). Asistan soru sorulduğunda güncel veri görsün diye.
+export async function seriTazele(env, def, now = new Date(), esikDk = 20) {
+  if (!env.DB || def.ozel) return null;
+  const row = await env.DB.prepare("SELECT son_cekim, son_gozlem, gozlem_sayisi FROM seri WHERE id = ?1").bind(def.id).first().catch(() => null);
+  if (row && row.son_cekim && (now - new Date(row.son_cekim)) / 60000 < esikDk) return { durum: "taze" };
+  const fk = def.frekansK || def.frekans;
+  const ref = row && row.son_gozlem ? row.son_gozlem : todayTR(now);
+  const start = new Date(new Date(ref).getTime() - (GERI_PENCERE[fk] ?? 400) * 86400000).toISOString().slice(0, 10);
+  const rows = await seriesRows(env, def, start, todayTR(now));
+  const r = await storeRows(env, def.id, rows, now);
+  const last = rows.filter((x) => typeof x[1] === "number").map((x) => isoDate(x[0])).pop() || null;
+  await env.DB.prepare("INSERT INTO seri (id, son_cekim, son_gozlem, gozlem_sayisi, hata) VALUES (?1, ?2, ?3, ?4, NULL) ON CONFLICT(id) DO UPDATE SET son_cekim = excluded.son_cekim, son_gozlem = COALESCE(excluded.son_gozlem, seri.son_gozlem), gozlem_sayisi = COALESCE(excluded.gozlem_sayisi, seri.gozlem_sayisi), hata = NULL")
+    .bind(def.id, new Date(now).toISOString(), last, (row && row.gozlem_sayisi ? row.gozlem_sayisi : 0) + r.yeni).run();
+  if (r.yeni && env.CHAT) await env.CHAT.delete(IND_CACHE).catch(() => {});
+  return { durum: "tazelendi", yeni: r.yeni, son_gozlem: last };
+}
+
 export async function katalogGostergesi(env, args, now = new Date()) {
   const id = String(args.id || "").trim();
   const def = INDICATORS.find((d) => d.id === id) || INDICATORS.find((d) => d.kod === id);
@@ -1237,6 +1260,7 @@ export async function katalogGostergesi(env, args, now = new Date()) {
   if (def.kaynak === "fred" && !env.FRED_API_KEY) throw new Error("FRED anahtarı tanımlı değil");
   const fk = def.frekansK || def.frekans;
   const on = new Date(now.getTime() - 10 * 366 * 86400000).toISOString().slice(0, 10);
+  const tazelik = await seriTazele(env, def, now).catch((e) => ({ hata: String(e && e.message).slice(0, 120) }));
   const all = await rowsFor(env, def, on, now);
   if (!all.length) throw new Error("Veri yok");
   const bas = /^\d{4}-\d{2}-\d{2}$/.test(String(args.baslangic || "")) ? args.baslangic
@@ -1257,6 +1281,7 @@ export async function katalogGostergesi(env, args, now = new Date()) {
       yuzdelik: `Son değer, ${uc.kapsam_baslangic} sonrasındaki gözlemlerin %${uc.yuzdelik}'inden yüksek`,
     } : null,
     seriler: [{ kod: def.kod, ad: def.kisa || def.ad }],
+    ...(tazelik && tazelik.yeni ? { not_tazelik: `Kaynaktan az önce ${tazelik.yeni} yeni gözlem alındı.` } : {}),
     ...(all._anlik ? { anlik_fiyat: { deger: all._anlik.deger, zaman_utc: all._anlik.zaman, kaynak: all._anlik.kaynak,
       not: all._anlik.mod === "yan" ? "Resmî seri TCMB kurudur; bu, piyasadaki anlık kurdur." : "Son satır resmî seri değil, anlık piyasa fiyatıdır (yetkili kaynak değil)." } } : {}),
   };
@@ -2173,6 +2198,12 @@ export default {
       run("veri+alarm", refreshSeries(env, t).catch((e) => ({ hata: e && e.message })).then(async (r) => {
         if (env.CHAT && r && r.yeni) await env.CHAT.delete(IND_CACHE).catch(() => {});
         return { veri: r, alarm: await checkAlarms(env, t) };
+      }));
+    } else if (min % 15 === 0) {
+      // Çeyrek saatlerde yalnızca vadesi gelen seriler (yayım saatlerinde aylık veriler 30 dakikada bir)
+      run("veri", refreshSeries(env, t).catch((e) => ({ hata: e && e.message })).then(async (r) => {
+        if (env.CHAT && r && r.yeni) await env.CHAT.delete(IND_CACHE).catch(() => {});
+        return r;
       }));
     }
     if ((h === 11 || h === 12) && dow >= 1 && dow <= 5) run("ppk", checkPpk(env, t));
