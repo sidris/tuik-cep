@@ -16,7 +16,8 @@ import { type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
 import { ChartTable } from './ChartTable';
 import { F, type Colors } from './theme';
-import { IconArrowUp, IconBars, IconDoc, IconExchange, IconGauge, IconMic, IconPlus, IconSpark } from './Icons';
+import { IconArrowUp, IconMic, IconPlus, IconSpark } from './Icons';
+import { PromptCards } from './PromptCards';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
 type Msg = { id: string; role: 'user' | 'bot'; text: string; charts?: ChartData[]; warn?: boolean; error?: boolean };
@@ -25,14 +26,6 @@ const CHAT_URL: string = Constants.expoConfig?.extra?.chatUrl ?? '';
 const K_MSGS = 'ask-msgs-v1';
 const K_SESSION = 'ask-session-v1';
 
-const CARDS = [
-  { Icon: IconBars, title: 'Enflasyon', sub: 'Son 1 yılda TÜFE', q: 'Son 1 yılda yıllık TÜFE nasıl seyretti?' },
-  { Icon: IconExchange, title: 'Kurlar', sub: 'Bu ay dolar ve euro', q: 'Dolar ve euro kurları bu ay nasıl değişti?' },
-  { Icon: IconDoc, title: 'Bültenler', sub: 'Bugün ne açıklandı?', q: 'Bugünkü TÜİK bülteninde ne var?' },
-  { Icon: IconGauge, title: 'Beklentiler', sub: 'Yıl sonu TÜFE beklentisi', q: 'Piyasa katılımcılarının yıl sonu TÜFE beklentisi son 6 ayda nasıl değişti?' },
-  { Icon: IconSpark, title: 'Senaryo', sub: 'Aylık %1,5 gelirse?', q: 'Aylık enflasyon önümüzdeki 12 ay %1,5 gelirse yıllık TÜFE nasıl bir patika izler? Baz etkisini de göster.' },
-  { Icon: IconBars, title: 'Reel faiz', sub: 'Beklentiye göre', q: 'Reel politika faizi beklentiye ve gerçekleşen enflasyona göre şu an kaç? Son 1 yılda nasıl değişti?' },
-];
 
 const newId = () => Math.random().toString(36).slice(2, 12);
 
@@ -201,22 +194,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
           <View style={{ flex: 1 }} />
           <Text style={s.hello}>Merhaba{name ? ` ${name}` : ''}</Text>
           <Text style={s.helloSub}>Neye bakalım?</Text>
-          <View style={s.grid}>
-            {CARDS.map(({ Icon, title, sub, q }) => (
-              <Pressable key={title} style={({ pressed }) => [s.card, pressed && { opacity: 0.75 }]} onPress={() => send(q)}>
-                <View style={s.cardTop}>
-                  <Icon size={26} color={c.text} />
-                  <View style={s.cardGo}>
-                    <IconArrowUp size={18} color={c.accent} />
-                  </View>
-                </View>
-                <View>
-                  <Text style={s.cardTitle}>{title}</Text>
-                  <Text style={s.cardSub} numberOfLines={1}>{sub}</Text>
-                </View>
-              </Pressable>
-            ))}
-          </View>
+          <PromptCards c={c} token={token} onSend={send} />
         </ScrollView>
       ) : (
         <>

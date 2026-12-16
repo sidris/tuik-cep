@@ -184,3 +184,15 @@ export const IconArrowDown = ({ size, color, stroke = 2 }: P) => (
     <Polyline points="6,13 12,19 18,13" />
   </Svg>
 );
+
+// Kurum binası (para politikası)
+export const IconBank = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M3.5 9.5L12 4.5l8.5 5" />
+    <Line x1="4.5" y1="20" x2="19.5" y2="20" />
+    <Line x1="6.5" y1="11.5" x2="6.5" y2="17" />
+    <Line x1="10.2" y1="11.5" x2="10.2" y2="17" />
+    <Line x1="13.8" y1="11.5" x2="13.8" y2="17" />
+    <Line x1="17.5" y1="11.5" x2="17.5" y2="17" />
+  </Svg>
+);

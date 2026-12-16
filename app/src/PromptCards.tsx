@@ -1,0 +1,178 @@
+// Asistan ana ekranı: 2×2 dinamik soru önerisi kartları (Animated Prompt Cards)
+//
+// Kartların ikonu, başlığı, boyutu ve yeri sabittir; yalnızca alt satırdaki soru 4-6 sn'de bir
+// hafif dikey kayma + solma ile değişir. Her kartın süresi ve başlangıç gecikmesi farklıdır (kademeli).
+// Sorular sunucudaki /gundem uç noktasından gelir (veriden kurallarla üretilir, LLM yok) ve
+// 15 dk önbelleğe alınır; animasyon döngüsü hiçbir ağ isteği yapmaz.
+import { memo, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, AppState, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import { F, type Colors } from './theme';
+import { IconArrowUp, IconBank, IconExchange, IconGauge, IconGlobe } from './Icons';
+
+export type Oneri = { soru: string; oncelik?: number; neden?: string };
+export type KatKey = 'enflasyon' | 'para' | 'piyasa' | 'makro';
+type Gundem = { olusturma: string; oneriler: Record<KatKey, Oneri[]> };
+
+const CHAT_URL: string = Constants.expoConfig?.extra?.chatUrl ?? '';
+const K_GUNDEM = 'gundem-oneriler-v1';
+const TAZE_MS = 15 * 60 * 1000;
+
+const KARTLAR: { key: KatKey; title: string; Icon: typeof IconGauge; period: number; delay: number }[] = [
+  { key: 'enflasyon', title: 'Enflasyon ve Fiyatlar', Icon: IconGauge, period: 4800, delay: 900 },
+  { key: 'para', title: 'Para Politikası', Icon: IconBank, period: 5600, delay: 2300 },
+  { key: 'piyasa', title: 'Finansal Piyasalar', Icon: IconExchange, period: 5200, delay: 3500 },
+  { key: 'makro', title: 'Makroekonomik Görünüm', Icon: IconGlobe, period: 5900, delay: 1600 },
+];
+
+// Sunucuya ulaşılamazsa: asistanın her zaman yanıtlayabildiği genel analitik sorular
+const YEDEK: Record<KatKey, Oneri[]> = {
+  enflasyon: [
+    { soru: 'Yıllık TÜFE ile ana eğilim arasındaki fark son 6 ayda nasıl değişti?' },
+    { soru: 'Piyasa katılımcıları, reel sektör ve hanehalkının 12 ay sonrası enflasyon beklentileri arasındaki fark nasıl seyrediyor?' },
+    { soru: 'Aylık TÜFE son 12 ayda nasıl seyretti? Geçen yılın aynı dönemiyle karşılaştırır mısın?' },
+  ],
+  para: [
+    { soru: 'Reel politika faizi beklentiye ve gerçekleşen enflasyona göre şu an kaç, son bir yılda nasıl değişti?' },
+    { soru: 'TLREF ile politika faizi arasındaki fark son 3 ayda nasıl seyretti?' },
+    { soru: 'TCMB, Fed ve ECB politika faizleri son bir yılda nasıl değişti?' },
+  ],
+  piyasa: [
+    { soru: "USD/TL'nin son 30 günlük değişimi önceki aylarla karşılaştırıldığında nasıl?" },
+    { soru: 'BIST 100 son bir ayda DXY ve VIX ile birlikte nasıl hareket etti?' },
+    { soru: 'Brent petroldeki son değişim enflasyon görünümü açısından ne ifade ediyor?' },
+  ],
+  makro: [
+    { soru: 'GSYH yıllık büyümesi son dört çeyrekte nasıl bir eğilim izledi?' },
+    { soru: '12 aylık cari açık son bir yılda nasıl değişti?' },
+    { soru: 'Büyüme, işsizlik ve enflasyon birlikte değerlendirildiğinde ekonomi nasıl bir görünümde?' },
+  ],
+};
+
+// Öneri havuzlarını getirir: önce önbellek, eskiyse sunucu; hata olursa son doğrulanmış havuz kalır
+export function useOneriler(token: string | null) {
+  const [havuz, setHavuz] = useState<Record<KatKey, Oneri[]>>(YEDEK);
+  useEffect(() => {
+    let iptal = false;
+    const yukle = async () => {
+      let eski: Gundem | null = null;
+      try { const v = await AsyncStorage.getItem(K_GUNDEM); eski = v ? JSON.parse(v) : null; } catch {}
+      if (eski && !iptal) setHavuz(birlestir(eski.oneriler));
+      if (eski && Date.now() - Date.parse(eski.olusturma) < TAZE_MS) return;
+      if (!token || !CHAT_URL) return;
+      try {
+        const r = await fetch(`${CHAT_URL.replace(/\/chat$/, '')}/gundem`, { headers: { 'x-device': token } });
+        if (!r.ok) return;
+        const g: Gundem = await r.json();
+        if (!g || !g.oneriler) return;
+        await AsyncStorage.setItem(K_GUNDEM, JSON.stringify({ olusturma: new Date().toISOString(), oneriler: g.oneriler })).catch(() => {});
+        if (!iptal) setHavuz(birlestir(g.oneriler));
+      } catch {}
+    };
+    yukle();
+    const t = setInterval(yukle, TAZE_MS);
+    return () => { iptal = true; clearInterval(t); };
+  }, [token]);
+  return havuz;
+}
+
+const birlestir = (o: Partial<Record<KatKey, Oneri[]>>) =>
+  Object.fromEntries((Object.keys(YEDEK) as KatKey[]).map((k) => [k, o[k] && o[k]!.length ? o[k]! : YEDEK[k]])) as Record<KatKey, Oneri[]>;
+
+const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, delay, aktif, azHareket, onSend }: {
+  c: Colors; title: string; Icon: typeof IconGauge; sorular: Oneri[]; period: number; delay: number; aktif: boolean; azHareket: boolean; onSend: (q: string) => void;
+}) {
+  const s = styles(c);
+  const [i, setI] = useState(0);
+  const iRef = useRef(0);
+  const op = useRef(new Animated.Value(1)).current;
+  const ty = useRef(new Animated.Value(0)).current;
+  const listRef = useRef(sorular);
+  listRef.current = sorular;
+
+  // Havuz değişince en öncelikli sorudan başla
+  useEffect(() => { iRef.current = 0; setI(0); }, [sorular]);
+
+  useEffect(() => {
+    if (!aktif || sorular.length < 2) return;
+    let tick: ReturnType<typeof setInterval> | null = null;
+    const degistir = () => {
+      const sonraki = (iRef.current + 1) % listRef.current.length;
+      if (azHareket) { iRef.current = sonraki; setI(sonraki); return; }
+      Animated.parallel([
+        Animated.timing(op, { toValue: 0, duration: 220, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+        Animated.timing(ty, { toValue: -8, duration: 220, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      ]).start(() => {
+        iRef.current = sonraki;
+        setI(sonraki);
+        ty.setValue(8);
+        Animated.parallel([
+          Animated.timing(op, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(ty, { toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        ]).start();
+      });
+    };
+    const bas = setTimeout(() => { degistir(); tick = setInterval(degistir, period); }, delay);
+    return () => { clearTimeout(bas); if (tick) clearInterval(tick); op.stopAnimation(); ty.stopAnimation(); op.setValue(1); ty.setValue(0); };
+  }, [aktif, azHareket, period, delay, sorular.length, op, ty]);
+
+  const o = sorular[Math.min(i, sorular.length - 1)];
+  return (
+    <Pressable
+      style={({ pressed }) => [s.card, pressed && { opacity: 0.8 }]}
+      onPress={() => { const q = listRef.current[iRef.current]?.soru; if (q) onSend(q); }}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}: ${o?.soru ?? ''}`}
+    >
+      <View style={s.top}>
+        <View style={s.iconWrap}>
+          <Icon size={22} color={c.accent} />
+        </View>
+        <View style={s.go}>
+          <IconArrowUp size={16} color={c.accent} />
+        </View>
+      </View>
+      <Text style={s.title} numberOfLines={1}>{title}</Text>
+      <View style={s.qBox}>
+        <Animated.View style={{ opacity: op, transform: [{ translateY: ty }] }}>
+          {!!o?.neden && <Text style={s.neden} numberOfLines={1}>● {o.neden}</Text>}
+          <Text style={s.q} numberOfLines={o?.neden ? 3 : 4}>{o?.soru}</Text>
+        </Animated.View>
+      </View>
+    </Pressable>
+  );
+});
+
+export function PromptCards({ c, token, onSend }: { c: Colors; token: string | null; onSend: (q: string) => void }) {
+  const havuz = useOneriler(token);
+  const [aktif, setAktif] = useState(AppState.currentState === 'active');
+  const [azHareket, setAzHareket] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setAzHareket).catch(() => {});
+    const a = AppState.addEventListener('change', (st) => setAktif(st === 'active'));
+    const r = AccessibilityInfo.addEventListener('reduceMotionChanged', setAzHareket);
+    return () => { a.remove(); r.remove(); };
+  }, []);
+  const s = styles(c);
+  return (
+    <View style={s.grid}>
+      {KARTLAR.map((k) => (
+        <PromptCard key={k.key} c={c} title={k.title} Icon={k.Icon} sorular={havuz[k.key]} period={k.period} delay={k.delay} aktif={aktif} azHareket={azHareket} onSend={onSend} />
+      ))}
+    </View>
+  );
+}
+
+const styles = (c: Colors) =>
+  StyleSheet.create({
+    grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+    card: { width: '48.5%', height: 182, backgroundColor: c.surface, borderRadius: 26, padding: 16, overflow: 'hidden' },
+    top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+    iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
+    go: { width: 30, height: 30, borderRadius: 15, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
+    title: { color: c.text, fontFamily: F.b, fontSize: 14.5, letterSpacing: -0.2, marginTop: 12 },
+    qBox: { height: 76, marginTop: 6, overflow: 'hidden' },
+    neden: { color: c.accent, fontFamily: F.sb, fontSize: 11, lineHeight: 15 },
+    q: { color: c.muted, fontFamily: F.m, fontSize: 13, lineHeight: 19 },
+  });
