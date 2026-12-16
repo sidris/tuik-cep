@@ -55,6 +55,8 @@ const $ = (h) => { const d = document.createElement('div'); d.innerHTML = h; ret
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (v, b) => { const d = b === 'TL' ? 4 : Math.abs(v) >= 1000 ? 1 : 2; const s = Number(v).toLocaleString('tr-TR', { minimumFractionDigits: b ? Math.min(d, 2) : 0, maximumFractionDigits: d }); return b === '%' ? '%' + s : b ? s + ' ' + b : s; };
 const lab = (iso, m) => { const [y, mo, d] = iso.split('-'); return m === 'c' ? y + '-Ç' + (Math.floor((+mo - 1) / 3) + 1) : m ? AY[+mo - 1] + ' ' + y.slice(2) : d + '.' + mo + '.' + y.slice(2); };
+const eksenT = (lo, hi, h = 4) => { const sp = hi - lo; if (!(sp > 0)) return { t: [lo], d: 0 }; const raw = sp / h, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p, st = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; const t = []; for (let k = Math.ceil(lo / st - 1e-9); k * st <= hi + st * 1e-9; k++) t.push(k * st || 0); return { t, d: Math.max(0, Math.min(4, -Math.floor(Math.log10(st) + 1e-9))) }; };
+const eksenE = (v, d, b) => { const a = Math.abs(v); const s = a >= 1e6 ? (v / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' mn' : a >= 1e4 && d === 0 ? (v / 1e3).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' bin' : v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }); return b === '%' ? '%' + s : s; };
 const ceyrekMi = (ds) => ds.length > 1 && ds.every((d) => /-(01|04|07|10)-01$/.test(d)) && ds.slice(1).every((d, i) => (Date.parse(d) - Date.parse(ds[i])) / 864e5 > 80);
 const tick = () => { try { tg && tg.HapticFeedback.selectionChanged(); } catch (e) {} };
 async function api(p) {
@@ -90,13 +92,14 @@ function chartEl(chart) {
     if (dates && per !== 'Tümü') { const d = P.find((p) => p[0] === per)[1]; const from = new Date(Date.parse(dates[dates.length - 1]) - d * 864e5).toISOString().slice(0, 10); st = Math.max(0, Math.min(dates.findIndex((x) => x >= from), dates.length - 2)); }
     const labels = dates ? dates.slice(st).map((d) => lab(d, monthly)) : chart.labels;
     const ser = chart.series.slice(0, 5).map((s) => ({ ...s, data: s.data.slice(st) }));
-    const n = labels.length, W = el.querySelector('.plot').clientWidth || 340, H = 210, L = 4, R = W - 4, T = 10, B = H - 6;
+    const n = labels.length, W = el.querySelector('.plot').clientWidth || 340, H = 210, R = W - 4, T = 10, B = H - 6;
     const all = ser.flatMap((s) => s.data).filter((v) => v != null);
     let lo = Math.min(...all), hi = Math.max(...all); if (chart.type === 'bar') { lo = Math.min(0, lo); hi = Math.max(0, hi); } if (lo === hi) { lo--; hi++; }
     const pd = (hi - lo) * 0.08; if (chart.type !== 'bar') lo -= pd; hi += pd;
+    const tk = eksenT(lo, hi), tkE = tk.t.map((v) => eksenE(v, tk.d, chart.birim)), L = Math.max(...tkE.map((e) => e.length)) * 6 + 8;
     const x = (i) => L + (n <= 1 ? (R - L) / 2 : i * (R - L) / (n - 1)), y = (v) => T + (B - T) - (v - lo) / (hi - lo) * (B - T);
     let svg = '<svg width="' + W + '" height="' + H + '"><defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + pal[0] + '" stop-opacity=".22"/><stop offset="1" stop-color="' + pal[0] + '" stop-opacity="0"/></linearGradient></defs>';
-    [.25, .5, .75].forEach((f) => { const yy = y(lo + (hi - lo) * f); svg += '<line x1="' + L + '" x2="' + R + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--line)" stroke-dasharray="2,5"/>'; });
+    tk.t.forEach((v, i) => { const yy = y(v); svg += '<line x1="' + L + '" x2="' + R + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--line)" stroke-dasharray="2,5"/><text x="' + (L - 6) + '" y="' + (yy + 3.5) + '" font-size="10" fill="var(--muted)" text-anchor="end" style="font-variant-numeric:tabular-nums">' + esc(tkE[i]) + '</text>'; });
     if (chart.type === 'bar') {
       const bw = Math.max(2, (R - L) / n * .62);
       ser[0].data.forEach((v, i) => { if (v == null) return; svg += '<rect class="b" data-i="' + i + '" x="' + (x(i) - bw / 2) + '" y="' + Math.min(y(v), y(0)) + '" width="' + bw + '" height="' + Math.max(1, Math.abs(y(v) - y(0))) + '" rx="2" fill="var(--muted)" opacity=".38"/>'; });
