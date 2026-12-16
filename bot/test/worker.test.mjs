@@ -148,7 +148,7 @@ assert.ok(JSON.stringify(ind).length < 400000);
 const H = { "x-device": "ExponentPushToken[a]" };
 const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
 assert.equal(g1.status, 200);
-assert.ok(kv.get("gostergeler-v5"));
+assert.ok(kv.get("gostergeler-v6"));
 const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
 assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
 let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
@@ -478,13 +478,13 @@ import { KATALOG } from "../katalog.js";
   assert.deepEqual(p.secim, ["sepet"]);
   p = await (await post({ id: "tufe" })).json();
   assert.deepEqual(p.secim, ["sepet"], "varsayılan gösterge seçime eklenmez");
-  p = await (await post({ ids: ["cari_12ay", "yok_boyle", "gram_altin"] })).json();
-  assert.deepEqual(p.secim, ["sepet", "cari_12ay", "gram_altin"]);
+  p = await (await post({ ids: ["cari_cekirdek", "yok_boyle", "gram_altin"] })).json();
+  assert.deepEqual(p.secim, ["sepet", "cari_cekirdek", "gram_altin"]);
   const g = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H6 }), { ...env6 }, {})).json();
   const secili = g.kartlar.filter((x) => x.secili).map((x) => x.id).sort();
-  assert.deepEqual(secili, ["cari_12ay", "gram_altin", "sepet"]);
+  assert.deepEqual(secili, ["cari_cekirdek", "gram_altin", "sepet"]);
   p = await (await post({ id: "sepet", ekle: false })).json();
-  assert.deepEqual(p.secim, ["cari_12ay", "gram_altin"]);
+  assert.deepEqual(p.secim, ["cari_cekirdek", "gram_altin"]);
   const env7 = { ...env6, MAX_EKSTRA: "2" };
   const lim = await worker.fetch(new Request("https://x/katalog", { method: "POST", headers: H6, body: JSON.stringify({ id: "sepet" }) }), env7, {});
   assert.equal(lim.status, 400);
@@ -771,3 +771,12 @@ import { esliEkle } from "../worker.js";
   assert.equal(kartlar[2].esli, undefined);
 }
 console.log("Eşli gösterge testleri geçti");
+
+// Gösterge sırası: faizler üstte, enflasyon ortada; cari denge 12 aylık toplamla birlikte
+import { kartSirala } from "../worker.js";
+{
+  const s = kartSirala([{ id: "usd", kategori: "piyasa" }, { id: "tufe", kategori: "enflasyon" }, { id: "tlref", kategori: "para" }, { id: "mevduat", kategori: "banka" }, { id: "gsyh", kategori: "faaliyet" }, { id: "ozel" }]).map((k) => k.id);
+  assert.deepEqual(s, ["tlref", "mevduat", "tufe", "gsyh", "usd", "ozel"]);
+  assert.ok(DEFAULT_IDS.includes("cari_12ay") && DEFAULT_IDS.indexOf("cari_12ay") < DEFAULT_IDS.indexOf("cari"));
+}
+console.log("Sıralama testleri geçti");
