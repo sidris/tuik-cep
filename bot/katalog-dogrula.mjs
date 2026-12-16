@@ -3,6 +3,7 @@
 import { writeFileSync, appendFileSync } from "node:fs";
 import { KATALOG } from "./katalog.js";
 import { evdsAll, fredSeries, isoDate } from "./worker.js";
+import { yahooGecmis } from "./anlik.js";
 
 const env = { EVDS_API_KEY: (process.env.EVDS_API_KEY || "").trim(), FRED_API_KEY: (process.env.FRED_API_KEY || "").trim() };
 const now = new Date();
@@ -25,7 +26,9 @@ for (const d of KATALOG) {
   const rec = { id: d.id, ad: d.ad, kaynak: d.kaynak, kod: d.kod, frekans: d.frekans };
   try {
     let rows;
-    if (d.kaynak === "fred") {
+    if (d.kaynak === "yahoo") {
+      rows = await yahooGecmis(d.kod, start, today);
+    } else if (d.kaynak === "fred") {
       rows = await fredSeries(env, d.kod, start, today, d.units || "lin");
       rec.meta = await fredMeta(d.kod).catch(() => null);
       await sleep(600); // FRED: dakikada 120 istek sınırı

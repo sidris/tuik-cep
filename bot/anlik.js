@@ -23,6 +23,7 @@ export const ANLIK = {
   usdjpy: ["JPY=X", "usdjpy", "USD/JPY", "ana"],
   usdcny: ["CNY=X", "usdcny", "USD/CNY", "ana"],
   abd10: ["^TNX", null, "ABD 10Y getiri", "ana"],
+  dxy: ["DX-Y.NYB", null, "ICE ABD Doları Endeksi", "ana"],
   usd: ["USDTRY=X", "usdtry", "USD/TL piyasa", "yan"],
   eur: ["EURTRY=X", "eurtry", "EUR/TL piyasa", "yan"],
   gbp: ["GBPTRY=X", "gbptry", "GBP/TL piyasa", "yan"],
@@ -30,6 +31,21 @@ export const ANLIK = {
 
 const ANLIK_KV = "anlik-v1";
 const UA = { "user-agent": "Mozilla/5.0 (VeriMerkezi; +https://tuik-cep-bot.s-idrisoglu.workers.dev)", accept: "application/json,text/csv,*/*" };
+
+// Günlük kapanış geçmişi (Yahoo chart API): [["YYYY-MM-DD", kapanış], ...]
+export async function yahooGecmis(sembol, start, end, fetchFn = fetch) {
+  const p1 = Math.floor(Date.parse(start) / 1000), p2 = Math.floor(Date.parse(end) / 1000) + 86400;
+  const r = await fetchFn(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sembol)}?period1=${p1}&period2=${p2}&interval=1d`, { headers: UA });
+  if (!r.ok) throw new Error(`Yahoo HTTP ${r.status}`);
+  const j = await r.json();
+  const res = j && j.chart && j.chart.result && j.chart.result[0];
+  const ts = (res && res.timestamp) || [];
+  const cl = (res && res.indicators && res.indicators.quote && res.indicators.quote[0] && res.indicators.quote[0].close) || [];
+  const m = new Map();
+  ts.forEach((t, i) => { if (Number.isFinite(cl[i])) m.set(new Date(t * 1000).toISOString().slice(0, 10), Math.round(cl[i] * 1000) / 1000); });
+  if (!m.size) throw new Error("Yahoo geçmiş verisi boş");
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+}
 
 async function yahoo(sembol, fetchFn) {
   const r = await fetchFn(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sembol)}?range=1d&interval=15m`, { headers: UA });

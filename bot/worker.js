@@ -11,7 +11,7 @@
 import { MINI_HTML } from "./mini.js";
 import { KATALOG, ERISILEMEYEN, KATEGORILER } from "./katalog.js";
 import { ucDeger, hesapla, enflasyonPatikasi, gerekliAylik, reelFaiz } from "./hesap.js";
-import { ANLIK, anlikFiyatlar, anlikUygula } from "./anlik.js";
+import { ANLIK, anlikFiyatlar, anlikUygula, yahooGecmis } from "./anlik.js";
 import { BANKALAR, kararIsle, kararlar, ozetKayit, kararTelegram } from "./karar.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
@@ -786,7 +786,7 @@ export const toIndicatorDef = (k) => ({
   tip: k.degisim === "puan" || k.degisim === "bp" ? "oran" : "duzey",
   ...(k.frekans === "g" ? { gun: k.gun || 30 } : { kiyas: "onceki" }),
 });
-export const INDICATORS = KATALOG.filter((k) => k.kaynak === "evds" || k.kaynak === "fred" || k.kaynak === "hesap").map(toIndicatorDef);
+export const INDICATORS = KATALOG.filter((k) => k.kaynak === "evds" || k.kaynak === "fred" || k.kaynak === "hesap" || k.kaynak === "yahoo").map(toIndicatorDef);
 export const DEFAULT_IDS = INDICATORS.filter((d) => d.varsayilan).map((d) => d.id);
 
 export const POLICY_PEERS = [
@@ -887,7 +887,7 @@ export function indicatorCard(def, rows, now = new Date()) {
   } catch {}
   return {
     id: def.id, grup: def.grup || "tr", ad: def.ad, deger: fmtValue(def, last), son: last, tarih: def.frekansK === "c" ? `${Math.ceil(Number(lastT.slice(5, 7)) / 3)}. çeyrek ${lastT.slice(0, 4)}` : isoLabel(lastT, def.frekans),
-    degisim, not: def.not || "", kod: def.kod, kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "hesap" ? `Hesaplama (${def.uretici || "EVDS"})` : "TCMB EVDS", ...(def.ozel ? { ozel: true } : {}),
+    degisim, not: def.not || "", kod: def.kod, kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "yahoo" ? `${def.uretici || "Piyasa"} · Yahoo Finance` : def.id === "ana_egilim" ? "TCMB Aylık Fiyat Gelişmeleri" : def.kaynak === "hesap" ? `Hesaplama (${def.uretici || "EVDS"})` : "TCMB EVDS", ...(def.ozel ? { ozel: true } : {}),
     birim: def.birim, frekans: def.frekans, frekansK: def.frekansK || def.frekans,
     ...(def.kategori ? { kategori: def.kategori } : {}), ...(def.kisa ? { kisaAd: def.kisa } : {}), ...(def.varsayilan ? { varsayilan: true } : {}),
     ...(def.mevsim && def.mevsim !== "ham" ? { mevsim: def.mevsim } : {}), ...(def.hesap ? { hesap: def.hesap } : {}),
@@ -924,6 +924,39 @@ export function anaEgilim(b, c) {
   return [...bb.keys()].filter((t) => cc.has(t)).map((t) => [t, r4((Math.pow(1 + (bb.get(t) + cc.get(t)) / 200, 12) - 1) * 100)]);
 }
 
+// TCMB Aylık Fiyat Gelişmeleri Tablo 2 "Ortalama" satırı: { "YYYY-MM-01": { aylik, ort3, rapor } }
+export const ANA_EGILIM_KV = "ana-egilim-v1";
+export const yilliklandir = (aylikYuzde) => r4((Math.pow(1 + aylikYuzde / 100, 12) - 1) * 100);
+export function anaEgilimSatirlar(tablo) {
+  return Object.keys(tablo).sort().filter((t) => Number.isFinite(tablo[t].ort3)).map((t) => [t, yilliklandir(tablo[t].ort3)]);
+}
+// Yeni rapor satırlarını birleştirir; aynı ay için daha yeni raporun değeri geçerli olur
+export function anaEgilimBirlestir(tablo, satirlar) {
+  const out = { ...tablo };
+  for (const s of satirlar) {
+    if (!/^\d{4}-\d{2}-01$/.test(s.t) || !Number.isFinite(s.ort3) || Math.abs(s.ort3) > 20) continue;
+    const eski = out[s.t];
+    if (!eski || String(s.rapor || "") >= String(eski.rapor || "")) out[s.t] = { aylik: Number.isFinite(s.aylik) ? s.aylik : null, ort3: s.ort3, rapor: s.rapor || "" };
+  }
+  return out;
+}
+
+async function handleAnaEgilimYukle(env, request) {
+  const body = await request.json().catch(() => ({}));
+  const satirlar = Array.isArray(body.satirlar) ? body.satirlar : [];
+  if (!satirlar.length || !env.CHAT) return Response.json({ hata: "satır yok" }, { status: 400 });
+  const tablo = anaEgilimBirlestir(JSON.parse((await env.CHAT.get(ANA_EGILIM_KV)) || "{}"), satirlar);
+  await env.CHAT.put(ANA_EGILIM_KV, JSON.stringify(tablo));
+  const rows = anaEgilimSatirlar(tablo);
+  if (env.DB) {
+    await ensureSchema(env);
+    await env.DB.prepare("DELETE FROM gozlem WHERE seri = ?1").bind("ana_egilim").run();
+    await storeRows(env, "ana_egilim", rows, new Date());
+  }
+  await env.CHAT.delete(IND_CACHE).catch(() => {});
+  return Response.json({ tamam: true, ay: rows.length, son: rows[rows.length - 1] || null });
+}
+
 // Katalogdaki "hesap" göstergeleri: yöntem katalogda "hesap" alanında yazılı
 export async function hesapRows(env, def, start, end) {
   if (def.id === "sepet") {
@@ -951,9 +984,9 @@ export async function hesapRows(env, def, start, end) {
     return ay.slice(2).map(([t], i) => [t, r4((ay[i][1] + ay[i + 1][1] + ay[i + 2][1]) / 3)]);
   }
   if (def.id === "ana_egilim") {
-    const ilk = minusDays(start, 200);
-    const [b, c] = await Promise.all([evdsAll(env, "TP.TUKFIYARND.OKTG03", ilk, end), evdsAll(env, "TP.TUKFIYARND.OKTG04", ilk, end)]);
-    return anaEgilim(dated(b), dated(c));
+    // Resmî rakam: TCMB Aylık Fiyat Gelişmeleri Tablo 2 (GitHub Actions rapordan okuyup /ana-egilim ile yükler)
+    const tablo = env.CHAT ? JSON.parse((await env.CHAT.get(ANA_EGILIM_KV)) || "{}") : {};
+    return anaEgilimSatirlar(tablo).filter(([t]) => t >= start.slice(0, 7) + "-01" && t <= end);
   }
   if (def.id === "tlref_fark") {
     const [rows, kararlar] = await Promise.all([evdsAll(env, "TP.BISTTLREF.ORAN", start, end), ppkDecisions(env)]);
@@ -974,6 +1007,7 @@ export async function hesapRows(env, def, start, end) {
 async function seriesRows(env, def, start, end) {
   if (def.kaynak === "hesap") return hesapRows(env, def, start, end);
   if (def.kaynak === "fred") return fredSeries(env, def.kod, start, end, def.units || "lin");
+  if (def.kaynak === "yahoo") return yahooGecmis(def.kod, start, end);
   return evdsAll(env, def.kod, start, end, def.formul || "");
 }
 
@@ -1189,7 +1223,7 @@ export async function storeRows(env, id, rows, now = new Date()) {
 
 // Vadesi gelen serileri kaynaktan çekip saklar. parti: tek çalıştırmada en fazla kaç seri
 // Kaynağı değişen seriler: eski gözlemler bir kez silinir, yeni kaynaktan 10 yıllık geçmiş yeniden doldurulur
-const KAYNAK_GOCU = { "goc-gsyh-v1": ["gsyh_ceyrek", "gsyh_yillik"] };
+const KAYNAK_GOCU = { "goc-gsyh-v1": ["gsyh_ceyrek", "gsyh_yillik"], "goc-dxy-anaegilim-v1": ["dxy", "ana_egilim"] };
 export async function kaynakGocu(env) {
   if (!env.DB || !env.CHAT) return [];
   const yapilan = [];
@@ -1308,7 +1342,7 @@ export async function katalogGostergesi(env, args, now = new Date()) {
   const uc = ucDeger(all, fk);
   const out = {
     id: def.id, ad: def.ad, birim: def.birim, frekans: { g: "günlük", h: "haftalık", a: "aylık", c: "çeyreklik" }[fk] || fk,
-    kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "hesap" ? `Hesaplama: ${def.hesap || ""}` : "TCMB EVDS",
+    kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "yahoo" ? "Yahoo Finance" : def.kaynak === "hesap" ? `Hesaplama: ${def.hesap || ""}` : "TCMB EVDS",
     seri_kodu: def.kod, formul: def.formul || def.units || "duzey", ...(def.mevsim && def.mevsim !== "ham" ? { mevsim: def.mevsim } : {}),
     rows, total: secili.length, truncated: secili.length > 120,
     uc: uc ? {
@@ -1499,7 +1533,7 @@ export async function buildIndicators(env, now = new Date(), only = null) {
   return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: kartSirala(cards.filter(Boolean)), ppk, faizler, takvim: CB_MEETINGS };
 }
 
-const IND_CACHE = "gostergeler-v7";
+const IND_CACHE = "gostergeler-v8";
 
 async function handleIndicators(env, request) {
   const device = String(request.headers.get("x-device") || "").trim();
@@ -2236,6 +2270,10 @@ export default {
     }
 
     // Kurulum sonrası kontrol: EVDS bağlantısı + örnek soru (yalnızca gizli anahtarla)
+    if (url.pathname === "/ana-egilim" && request.method === "POST" && request.headers.get("x-selftest") === secret) {
+      return handleAnaEgilimYukle(env, request);
+    }
+
     if (url.pathname === "/selftest" && request.headers.get("x-selftest") === secret) {
       const out = {};
       try {
