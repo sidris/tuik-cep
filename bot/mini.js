@@ -21,6 +21,8 @@ h1{font-size:30px;font-weight:800;letter-spacing:-.6px;margin:6px 0 2px}
 .ppk{background:var(--accent);color:#fff;border-radius:24px;padding:16px 18px;margin-bottom:10px}
 .ppk .l{opacity:.85;font-size:13px;font-weight:600}.ppk .v{font-size:36px;font-weight:800;letter-spacing:-1px}
 .ppk .m{opacity:.85;font-size:13px}
+.ppk .ust{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ppk .ae{text-align:right}.ppk .ae .v{font-size:26px;letter-spacing:-.5px;margin-top:6px}
 .row{display:flex;align-items:center;gap:10px;padding:14px 2px;border-bottom:1px solid var(--line)}
 .row .n{flex:1;min-width:0}.row .n b{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .n span{color:var(--muted);font-size:12px}
@@ -168,7 +170,8 @@ function list() {
   app.querySelectorAll('.seg button').forEach((b) => b.onclick = () => { tick(); GRUP = b.dataset.g; list(); });
   if (GRUP === 'tr' && DATA.ppk) {
     const p = DATA.ppk; const s = p.sonraki ? new Date(p.sonraki) : null;
-    app.append($('<div class="ppk"><div class="l">Politika faizi</div><div class="v">%' + fmt(p.faiz) + '</div><div class="m">' + (s ? 'Sonraki PPK: ' + s.getDate() + ' ' + ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][s.getMonth()] : '') + (p.beklenti ? ' · anket beklentisi %' + fmt(p.beklenti.deger) : '') + '</div></div>'));
+    const ae = p.ana_egilim ? '<div class="ae"><div class="l">Ana eğilim (yıllık.)</div><div class="v">%' + Number(p.ana_egilim.deger).toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '</div><div class="m">' + esc(p.ana_egilim.tarih) + '</div></div>' : '';
+    app.append($('<div class="ppk"><div class="ust"><div><div class="l">Politika faizi</div><div class="v">%' + fmt(p.faiz) + '</div></div>' + ae + '</div><div class="m">' + (s ? 'Sonraki PPK: ' + s.getDate() + ' ' + ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][s.getMonth()] : '') + (p.beklenti ? ' · anket beklentisi %' + fmt(p.beklenti.deger) : '') + '</div></div>'));
   }
   const pal = PAL();
   ks.forEach((k) => {

@@ -916,6 +916,14 @@ const r4 = (x) => Math.round(x * 10000) / 10000;
 const dated = (rows) => rows.filter((r) => typeof r[1] === "number").map((r) => [isoDate(r[0]), r[1]]);
 const minusDays = (iso, n) => new Date(new Date(iso).getTime() - n * 86400000).toISOString().slice(0, 10);
 
+// Ana eğilim: MA B ve C endekslerinin aylık % değişimlerinin 3 aylık ortalaması, iki endeksin ortalaması, yıllıklandırılmış
+export function anaEgilim(b, c) {
+  const aylik = (rows) => new Map(rows.slice(1).map(([t, v], i) => [t, (v / rows[i][1] - 1) * 100]));
+  const ort3 = (m) => { const ks = [...m.keys()]; return new Map(ks.slice(2).map((t, i) => [t, (m.get(ks[i]) + m.get(ks[i + 1]) + m.get(t)) / 3])); };
+  const bb = ort3(aylik(b)), cc = ort3(aylik(c));
+  return [...bb.keys()].filter((t) => cc.has(t)).map((t) => [t, r4((Math.pow(1 + (bb.get(t) + cc.get(t)) / 200, 12) - 1) * 100)]);
+}
+
 // Katalogdaki "hesap" göstergeleri: yöntem katalogda "hesap" alanında yazılı
 export async function hesapRows(env, def, start, end) {
   if (def.id === "sepet") {
@@ -941,6 +949,11 @@ export async function hesapRows(env, def, start, end) {
     if (def.id === "tufe_3a_yillik") return rows.slice(3).map(([t, v], i) => [t, r4((Math.pow(v / rows[i][1], 4) - 1) * 100)]);
     const ay = rows.slice(1).map(([t, v], i) => [t, (v / rows[i][1] - 1) * 100]);
     return ay.slice(2).map(([t], i) => [t, r4((ay[i][1] + ay[i + 1][1] + ay[i + 2][1]) / 3)]);
+  }
+  if (def.id === "ana_egilim") {
+    const ilk = minusDays(start, 200);
+    const [b, c] = await Promise.all([evdsAll(env, "TP.TUKFIYARND.OKTG03", ilk, end), evdsAll(env, "TP.TUKFIYARND.OKTG04", ilk, end)]);
+    return anaEgilim(dated(b), dated(c));
   }
   if (def.id === "tlref_fark") {
     const [rows, kararlar] = await Promise.all([evdsAll(env, "TP.BISTTLREF.ORAN", start, end), ppkDecisions(env)]);
@@ -1481,10 +1494,12 @@ export async function buildIndicators(env, now = new Date(), only = null) {
   esliEkle(cards.filter(Boolean), defs);
   if (only) return { guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean) };
   const [ppk, faizler] = await Promise.all([buildPpk(env, now).catch(() => null), buildPolicyPeers(env, now).catch(() => null)]);
+  const ae = cards.find((c) => c && c.id === "ana_egilim");
+  if (ppk && ae && typeof ae.son === "number") ppk.ana_egilim = { deger: ae.son, tarih: ae.tarih };
   return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: kartSirala(cards.filter(Boolean)), ppk, faizler, takvim: CB_MEETINGS };
 }
 
-const IND_CACHE = "gostergeler-v6";
+const IND_CACHE = "gostergeler-v7";
 
 async function handleIndicators(env, request) {
   const device = String(request.headers.get("x-device") || "").trim();
