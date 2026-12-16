@@ -222,6 +222,19 @@ export default function App() {
   }, [token]);
   useEffect(() => { loadInbox(); }, [loadInbox]);
 
+  // Widget'taki gündem bağlantısı: verimerkezi://sor?q=... → asistan o soruyla açılır
+  useEffect(() => {
+    const ac = (url: string | null) => {
+      if (!url) return;
+      const m = url.match(/^verimerkezi:\/\/sor\?(?:.*&)?q=([^&]+)/);
+      if (!m) return;
+      try { askAbout(decodeURIComponent(m[1].replace(/\+/g, ' '))); } catch {}
+    };
+    Linking.getInitialURL().then(ac).catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => ac(e.url));
+    return () => sub.remove();
+  }, [askAbout]);
+
   const toggleFav = useCallback((id: number) => {
     setFavs((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev];

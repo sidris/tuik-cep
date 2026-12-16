@@ -2,7 +2,8 @@
   "expo": {
     "name": "Veri Merkezi",
     "slug": "tuik-cep",
-    "version": "2.4.0",
+    "scheme": "verimerkezi",
+    "version": "2.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -23,7 +24,7 @@
         "RECORD_AUDIO"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 19
+      "versionCode": 20
     },
     "plugins": [
       [
@@ -46,11 +47,11 @@
             {
               "name": "VeriWidget",
               "label": "Veri Merkezi",
-              "description": "Favori göstergelerinden beşi ve politika faizi",
+              "description": "Favori göstergeler, politika faizi ve ekonomik gündem",
               "minWidth": "250dp",
               "minHeight": "250dp",
               "targetCellWidth": 4,
-              "targetCellHeight": 3,
+              "targetCellHeight": 4,
               "maxResizeWidth": "500dp",
               "maxResizeHeight": "420dp",
               "resizeMode": "horizontal|vertical",
