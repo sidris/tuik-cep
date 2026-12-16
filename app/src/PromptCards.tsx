@@ -1,6 +1,6 @@
 // Asistan ana ekranı: 2×2 dinamik soru önerisi kartları (Animated Prompt Cards)
 //
-// Kartların ikonu, başlığı, boyutu ve yeri sabittir; yalnızca alt satırdaki soru 4-6 sn'de bir
+// Kartların ikonu, başlığı, boyutu ve yeri sabittir; yalnızca alt satırdaki soru 9-12 sn'de bir
 // hafif dikey kayma + solma ile değişir. Her kartın süresi ve başlangıç gecikmesi farklıdır (kademeli).
 // Sorular sunucudaki /gundem uç noktasından gelir (veriden kurallarla üretilir, LLM yok) ve
 // 15 dk önbelleğe alınır; animasyon döngüsü hiçbir ağ isteği yapmaz.
@@ -11,42 +11,43 @@ import Constants from 'expo-constants';
 import { F, type Colors } from './theme';
 import { IconArrowUp, IconBank, IconExchange, IconGauge, IconGlobe } from './Icons';
 
-export type Oneri = { soru: string; oncelik?: number; neden?: string };
+export type Oneri = { soru: string; kisa?: string; oncelik?: number; neden?: string };
 export type KatKey = 'enflasyon' | 'para' | 'piyasa' | 'makro';
 type Gundem = { olusturma: string; oneriler: Record<KatKey, Oneri[]> };
 
 const CHAT_URL: string = Constants.expoConfig?.extra?.chatUrl ?? '';
-const K_GUNDEM = 'gundem-oneriler-v1';
+const K_GUNDEM = 'gundem-oneriler-v2';
 const TAZE_MS = 15 * 60 * 1000;
 
 const KARTLAR: { key: KatKey; title: string; Icon: typeof IconGauge; period: number; delay: number }[] = [
-  { key: 'enflasyon', title: 'Enflasyon ve Fiyatlar', Icon: IconGauge, period: 4800, delay: 900 },
-  { key: 'para', title: 'Para Politikası', Icon: IconBank, period: 5600, delay: 2300 },
-  { key: 'piyasa', title: 'Finansal Piyasalar', Icon: IconExchange, period: 5200, delay: 3500 },
-  { key: 'makro', title: 'Makroekonomik Görünüm', Icon: IconGlobe, period: 5900, delay: 1600 },
+  // Okumaya yetecek süre: her kart 9-12 sn'de bir değişir, başlangıçları kaydırılmıştır
+  { key: 'enflasyon', title: 'Enflasyon ve Fiyatlar', Icon: IconGauge, period: 9500, delay: 2500 },
+  { key: 'para', title: 'Para Politikası', Icon: IconBank, period: 11500, delay: 6000 },
+  { key: 'piyasa', title: 'Finansal Piyasalar', Icon: IconExchange, period: 10500, delay: 8500 },
+  { key: 'makro', title: 'Makroekonomik Görünüm', Icon: IconGlobe, period: 12000, delay: 4000 },
 ];
 
 // Sunucuya ulaşılamazsa: asistanın her zaman yanıtlayabildiği genel analitik sorular
 const YEDEK: Record<KatKey, Oneri[]> = {
   enflasyon: [
-    { soru: 'Yıllık TÜFE ile ana eğilim arasındaki fark son 6 ayda nasıl değişti?' },
-    { soru: 'Piyasa katılımcıları, reel sektör ve hanehalkının 12 ay sonrası enflasyon beklentileri arasındaki fark nasıl seyrediyor?' },
-    { soru: 'Aylık TÜFE son 12 ayda nasıl seyretti? Geçen yılın aynı dönemiyle karşılaştırır mısın?' },
+    { soru: 'Yıllık TÜFE ile ana eğilim arasındaki fark son 6 ayda nasıl değişti?', kisa: 'TÜFE ile ana eğilim farkı 6 ayda nasıl değişti?' },
+    { soru: 'Piyasa katılımcıları, reel sektör ve hanehalkının 12 ay sonrası enflasyon beklentileri arasındaki fark nasıl seyrediyor?', kisa: 'Üç kesimin enflasyon beklentileri ne kadar ayrışıyor?' },
+    { soru: 'Aylık TÜFE son 12 ayda nasıl seyretti? Geçen yılın aynı dönemiyle karşılaştırır mısın?', kisa: 'Aylık TÜFE son 12 ayda nasıl seyretti?' },
   ],
   para: [
-    { soru: 'Reel politika faizi beklentiye ve gerçekleşen enflasyona göre şu an kaç, son bir yılda nasıl değişti?' },
-    { soru: 'TLREF ile politika faizi arasındaki fark son 3 ayda nasıl seyretti?' },
-    { soru: 'TCMB, Fed ve ECB politika faizleri son bir yılda nasıl değişti?' },
+    { soru: 'Reel politika faizi beklentiye ve gerçekleşen enflasyona göre şu an kaç, son bir yılda nasıl değişti?', kisa: 'Reel politika faizi şu an kaç, nasıl değişti?' },
+    { soru: 'TLREF ile politika faizi arasındaki fark son 3 ayda nasıl seyretti?', kisa: 'TLREF ile politika faizi farkı nasıl seyretti?' },
+    { soru: 'TCMB, Fed ve ECB politika faizleri son bir yılda nasıl değişti?', kisa: 'TCMB, Fed ve ECB faizleri bir yılda nasıl değişti?' },
   ],
   piyasa: [
-    { soru: "USD/TL'nin son 30 günlük değişimi önceki aylarla karşılaştırıldığında nasıl?" },
-    { soru: 'BIST 100 son bir ayda DXY ve VIX ile birlikte nasıl hareket etti?' },
-    { soru: 'Brent petroldeki son değişim enflasyon görünümü açısından ne ifade ediyor?' },
+    { soru: "USD/TL'nin son 30 günlük değişimi önceki aylarla karşılaştırıldığında nasıl?", kisa: "USD/TL'nin son 30 günü önceki aylardan farklı mı?" },
+    { soru: 'BIST 100 son bir ayda DXY ve VIX ile birlikte nasıl hareket etti?', kisa: 'BIST 100, DXY ve VIX son ayda nasıl hareket etti?' },
+    { soru: 'Brent petroldeki son değişim enflasyon görünümü açısından ne ifade ediyor?', kisa: "Brent'teki değişim enflasyon için ne ifade ediyor?" },
   ],
   makro: [
-    { soru: 'GSYH yıllık büyümesi son dört çeyrekte nasıl bir eğilim izledi?' },
-    { soru: '12 aylık cari açık son bir yılda nasıl değişti?' },
-    { soru: 'Büyüme, işsizlik ve enflasyon birlikte değerlendirildiğinde ekonomi nasıl bir görünümde?' },
+    { soru: 'GSYH yıllık büyümesi son dört çeyrekte nasıl bir eğilim izledi?', kisa: 'GSYH büyümesi son 4 çeyrekte nasıl seyretti?' },
+    { soru: '12 aylık cari açık son bir yılda nasıl değişti?', kisa: '12 aylık cari açık bir yılda nasıl değişti?' },
+    { soru: 'Büyüme, işsizlik ve enflasyon birlikte değerlendirildiğinde ekonomi nasıl bir görünümde?', kisa: 'Büyüme, işsizlik ve enflasyon birlikte ne söylüyor?' },
   ],
 };
 
@@ -137,7 +138,7 @@ const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, d
       <View style={s.qBox}>
         <Animated.View style={{ opacity: op, transform: [{ translateY: ty }] }}>
           {!!o?.neden && <Text style={s.neden} numberOfLines={1}>● {o.neden}</Text>}
-          <Text style={s.q} numberOfLines={o?.neden ? 3 : 4}>{o?.soru}</Text>
+          <Text style={s.q} numberOfLines={o?.neden ? 4 : 5} adjustsFontSizeToFit minimumFontScale={0.85}>{o?.kisa || o?.soru}</Text>
         </Animated.View>
       </View>
     </Pressable>
@@ -167,12 +168,12 @@ export function PromptCards({ c, token, onSend }: { c: Colors; token: string | n
 const styles = (c: Colors) =>
   StyleSheet.create({
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-    card: { width: '48.5%', height: 182, backgroundColor: c.surface, borderRadius: 26, padding: 16, overflow: 'hidden' },
+    card: { width: '48.5%', height: 202, backgroundColor: c.surface, borderRadius: 26, padding: 16, overflow: 'hidden' },
     top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
     iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
     go: { width: 30, height: 30, borderRadius: 15, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     title: { color: c.text, fontFamily: F.b, fontSize: 14.5, letterSpacing: -0.2, marginTop: 12 },
-    qBox: { height: 76, marginTop: 6, overflow: 'hidden' },
+    qBox: { height: 94, marginTop: 6, overflow: 'hidden' },
     neden: { color: c.accent, fontFamily: F.sb, fontSize: 11, lineHeight: 15 },
-    q: { color: c.muted, fontFamily: F.m, fontSize: 13, lineHeight: 19 },
+    q: { color: c.text, fontFamily: F.m, fontSize: 13.5, lineHeight: 18.5 },
   });
