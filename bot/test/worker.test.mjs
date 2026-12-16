@@ -745,3 +745,14 @@ import { kaynakGocu, buildCharts as bc11 } from "../worker.js";
   assert.deepEqual(ch[0].labels, ["2025-Ç4", "2026-Ç1", "2026-Ç2", "2026-Ç3"]);
 }
 console.log("GSYH göç ve çeyrek etiketi testleri geçti");
+
+// Mini App CSV dışa aktarımı
+import { csvYap, csvDosyaAdi } from "../worker.js";
+{
+  const t = csvYap(["Tarih", "GSYH Çeyreklik (%)"], [["2026-07-01", 0.61], ["2026-04-01", -1.05], ["2026-01-01", null]]);
+  assert.ok(t.startsWith("\ufeffTarih;GSYH Çeyreklik (%)\r\n"));
+  assert.ok(t.includes("2026-07-01;0,61\r\n") && t.includes("2026-04-01;-1,05\r\n") && t.includes("2026-01-01;\r\n"));
+  assert.equal(csvYap(["a"], [['x;"y"']]).split("\r\n")[1], '"x;""y"""');
+  assert.equal(csvDosyaAdi("GSYH Çeyreklik Büyüme (MTA)", new Date("2026-12-16T10:00:00Z")), "gsyh-ceyreklik-buyume-mta-2026-12-16.csv");
+}
+console.log("CSV testleri geçti");
