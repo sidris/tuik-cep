@@ -42,6 +42,9 @@ svg{display:block;touch-action:pan-y}
 .note{color:var(--faint);font-size:12px;line-height:1.45;margin-top:10px}
 .csv{display:block;width:100%;margin-top:12px;border:1px solid var(--line);background:var(--raised);color:var(--text);font:700 13px Manrope;padding:12px;border-radius:14px}
 .csv:disabled{opacity:.6}
+.esli{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:var(--surface);color:var(--text);border:0;width:100%;font:600 13px Manrope;text-align:left}
+.esli b{font:800 18px Manrope;font-variant-numeric:tabular-nums}
+.esli span{color:var(--muted);font-weight:600;font-size:12px}
 .err{color:var(--accent);font-size:14px;margin-top:20px}
 table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
 th{color:var(--muted);font-weight:600;text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
@@ -178,6 +181,11 @@ function detail(k) {
   app.innerHTML = '';
   if (!tg) { const b = $('<button class="back">‹</button>'); b.onclick = list; app.append(b); }
   app.append($('<h1>' + esc(k.ad) + '</h1>'), $('<div class="sub">' + esc(k.tarih) + ' · ' + esc(k.degisim.metin) + ' ' + esc(k.degisim.kiyas) + '</div>'));
+  if (k.esli) {
+    const e = $('<button class="esli"><div>' + esc(k.esli.ad) + '<br><span>' + esc(k.esli.tarih) + (k.esli.degisim ? ' · ' + esc(k.esli.degisim) : '') + '</span></div><b>' + esc(k.esli.deger) + ' ›</b></button>');
+    e.onclick = () => { const o = DATA && DATA.kartlar.find((x) => x.id === k.esli.id); if (o) { tick(); detail(o); } };
+    app.append(e);
+  }
   const p = $('<div class="panel"></div>'); p.append(chartEl(cardChart(k))); app.append(p);
   if (k.id) app.append(csvBtn('id=' + encodeURIComponent(k.id)));
   app.append($('<div class="note">' + esc(k.not || '') + (k.not ? '<br>' : '') + 'Kaynak: ' + esc(k.kaynak || 'TCMB EVDS') + ' (' + esc(k.kod) + ') · Grafiğin üzerinde parmağını kaydırarak gezebilirsin.</div>'));

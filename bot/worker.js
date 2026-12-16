@@ -1457,15 +1457,27 @@ async function handleVeriYenile(env, request) {
   return Response.json(r);
 }
 
+// Birlikte okunan seriler (ör. GSYH çeyreklik ↔ yıllık): her kart diğerinin son değerini de taşır
+export function esliEkle(cards, defs) {
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  for (const c of cards) {
+    const def = defs.find((d) => d.id === c.id);
+    const o = def && def.esli ? byId.get(def.esli) : null;
+    if (o) c.esli = { id: o.id, ad: o.ad, kisaAd: o.kisaAd || o.ad, deger: o.deger, tarih: o.tarih, degisim: o.degisim ? o.degisim.metin : "" };
+  }
+  return cards;
+}
+
 export async function buildIndicators(env, now = new Date(), only = null) {
   const defs = only ? INDICATORS.filter((d) => only.includes(d.id)) : INDICATORS.filter((d) => d.varsayilan);
   const cards = await cardsFor(env, defs, now, only ? 0.25 : 5);
+  esliEkle(cards.filter(Boolean), defs);
   if (only) return { guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean) };
   const [ppk, faizler] = await Promise.all([buildPpk(env, now).catch(() => null), buildPolicyPeers(env, now).catch(() => null)]);
   return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: cards.filter(Boolean), ppk, faizler, takvim: CB_MEETINGS };
 }
 
-const IND_CACHE = "gostergeler-v4";
+const IND_CACHE = "gostergeler-v5";
 
 async function handleIndicators(env, request) {
   const device = String(request.headers.get("x-device") || "").trim();
