@@ -148,7 +148,7 @@ assert.ok(JSON.stringify(ind).length < 400000);
 const H = { "x-device": "ExponentPushToken[a]" };
 const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
 assert.equal(g1.status, 200);
-assert.ok(kv.get("gostergeler-v6"));
+assert.ok(kv.get("gostergeler-v7"));
 const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
 assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
 let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
@@ -432,7 +432,7 @@ import { KATALOG } from "../katalog.js";
   assert.equal(k.tarih, "3. çeyrek 2026");
   assert.equal(k.degisim.kiyas, "önceki çeyreğe göre");
   assert.ok(!DEFAULT_IDS.includes("faiz"), "BIS politika faizi kartı varsayılanda yok");
-  assert.ok(DEFAULT_IDS.length >= 20 && DEFAULT_IDS.length <= 26);
+  assert.ok(DEFAULT_IDS.length >= 20 && DEFAULT_IDS.length <= 32);
 
   // hesaplanan göstergeler
   const kv6 = new Map();
@@ -780,3 +780,15 @@ import { kartSirala } from "../worker.js";
   assert.ok(DEFAULT_IDS.includes("cari_12ay") && DEFAULT_IDS.indexOf("cari_12ay") < DEFAULT_IDS.indexOf("cari"));
 }
 console.log("Sıralama testleri geçti");
+
+// Ana eğilim (B ve C, MA, 3 aylık ortalama, yıllıklandırılmış) — Kasım 2026: B 1,68, C 1,72 → ~%22,4
+import { anaEgilim } from "../worker.js";
+{
+  const seri = (ay) => { let v = 100; return [["2026-07-01", v], ...ay.map((a, i) => [`2026-${String(8 + i).padStart(2, "0")}-01`, (v *= 1 + a / 100)])]; };
+  const r = anaEgilim(seri([1.9264608, 1.67611073, 1.6882138, 1.68502264]), seri([1.91265599, 1.73681614, 1.69508412, 1.72129399]));
+  assert.equal(r.length, 2);
+  assert.equal(r[1][0], "2026-11-01");
+  assert.ok(Math.abs(r[1][1] - 22.41) < 0.05, String(r[1][1]));
+  assert.ok(DEFAULT_IDS.includes("ana_egilim") && DEFAULT_IDS.includes("bek_reel_12") && DEFAULT_IDS.includes("bek_hane_12"));
+}
+console.log("Ana eğilim testleri geçti");
