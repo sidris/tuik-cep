@@ -40,6 +40,8 @@ svg{display:block;touch-action:pan-y}
 .fade{opacity:0;animation:f .4s .5s forwards}
 @keyframes d{to{stroke-dashoffset:0}}@keyframes f{to{opacity:1}}
 .note{color:var(--faint);font-size:12px;line-height:1.45;margin-top:10px}
+.csv{display:block;width:100%;margin-top:12px;border:1px solid var(--line);background:var(--raised);color:var(--text);font:700 13px Manrope;padding:12px;border-radius:14px}
+.csv:disabled{opacity:.6}
 .err{color:var(--accent);font-size:14px;margin-top:20px}
 table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
 th{color:var(--muted);font-weight:600;text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
@@ -159,12 +161,25 @@ function list() {
     app.append(r);
   });
 }
+function csvBtn(q) {
+  const b = $('<button class="csv">⬇︎ CSV olarak sohbete gönder</button>');
+  b.onclick = async () => {
+    tick(); b.disabled = true; b.textContent = 'Hazırlanıyor…';
+    try {
+      const r = await api('/mini/api/csv?' + q);
+      b.textContent = '✓ Sohbete gönderildi (' + r.satir + ' satır)';
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+    } catch (e) { b.textContent = (e && e.message) || 'Gönderilemedi'; b.disabled = false; }
+  };
+  return b;
+}
 function detail(k) {
   if (tg) { tg.BackButton.show(); tg.BackButton.onClick(() => { tg.BackButton.offClick(); list(); }); }
   app.innerHTML = '';
   if (!tg) { const b = $('<button class="back">‹</button>'); b.onclick = list; app.append(b); }
   app.append($('<h1>' + esc(k.ad) + '</h1>'), $('<div class="sub">' + esc(k.tarih) + ' · ' + esc(k.degisim.metin) + ' ' + esc(k.degisim.kiyas) + '</div>'));
   const p = $('<div class="panel"></div>'); p.append(chartEl(cardChart(k))); app.append(p);
+  if (k.id) app.append(csvBtn('id=' + encodeURIComponent(k.id)));
   app.append($('<div class="note">' + esc(k.not || '') + (k.not ? '<br>' : '') + 'Kaynak: ' + esc(k.kaynak || 'TCMB EVDS') + ' (' + esc(k.kod) + ') · Grafiğin üzerinde parmağını kaydırarak gezebilirsin.</div>'));
 }
 (async () => {
@@ -173,6 +188,7 @@ function detail(k) {
       const c = await api('/mini/api/grafik?c=' + encodeURIComponent(Q.get('c')));
       app.innerHTML = '<h1 style="font-size:22px">' + esc(c.title || 'Grafik') + '</h1><div class="sub">Kaynak: ' + esc(c.kaynak_adi || 'TCMB EVDS') + (c.kaynak ? ' (' + esc(c.kaynak) + ')' : '') + '</div>';
       const p = $('<div class="panel"></div>'); p.append(chartEl(c)); app.append(p);
+      app.append(csvBtn('c=' + encodeURIComponent(Q.get('c'))));
       app.append($('<div class="note">Grafiğin üzerinde parmağını kaydırarak tarih tarih gezebilirsin.</div>'));
       if (c.tablo && c.tablo.satirlar.length) {
         app.append($('<table><thead><tr>' + c.tablo.basliklar.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +

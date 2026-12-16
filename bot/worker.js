@@ -1911,6 +1911,63 @@ export async function verifyInitData(env, initData, now = Date.now()) {
   return user;
 }
 
+// CSV: Türkçe Excel'in doğrudan açacağı biçim (UTF-8 BOM, noktalı virgül, ondalık virgül)
+export function csvYap(basliklar, satirlar) {
+  const hucre = (x) => {
+    if (x == null) return "";
+    if (typeof x === "number") return Number.isFinite(x) ? String(x).replace(".", ",") : "";
+    const t = String(x);
+    return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  return "\ufeff" + [basliklar, ...satirlar].map((r) => r.map(hucre).join(";")).join("\r\n") + "\r\n";
+}
+export function csvDosyaAdi(ad, now = new Date()) {
+  const tr = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", Ç: "c", Ğ: "g", İ: "i", I: "i", Ö: "o", Ş: "s", Ü: "u" };
+  const slug = String(ad || "veri").replace(/[çğıöşüÇĞİIÖŞÜ]/g, (h) => tr[h]).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "veri";
+  return `${slug}-${new Date(now).toISOString().slice(0, 10)}.csv`;
+}
+
+async function tgDocument(env, chatId, text, fileName, caption = "") {
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  fd.append("document", new Blob([text], { type: "text/csv" }), fileName);
+  if (caption) fd.append("caption", caption.slice(0, 1000));
+  const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendDocument`, { method: "POST", body: fd });
+  return r.json();
+}
+
+// Mini App'teki "CSV" düğmesi: göstergenin tüm geçmişini ya da sohbet grafiğini sohbete dosya olarak yollar
+async function miniCsv(env, user, url) {
+  const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9_]/gi, "");
+  const c = String(url.searchParams.get("c") || "").replace(/[^a-z0-9]/gi, "");
+  let ad, basliklar, satirlar, kaynak;
+  if (id) {
+    const ind = env.CHAT ? await env.CHAT.get(IND_CACHE) : null;
+    const kartlar = ind ? JSON.parse(ind).kartlar || [] : (await buildIndicators(env)).kartlar || [];
+    const kart = kartlar.find((k) => k.id === id);
+    if (!kart) return Response.json({ hata: "Gösterge bulunamadı." }, { status: 404 });
+    let rows = env.DB ? await readRows(env, id, "1900-01-01").catch(() => []) : [];
+    if (!rows.length && kart.gecmis) rows = kart.gecmis.t.map((t, i) => [t, kart.gecmis.v[i]]);
+    if (!rows.length) return Response.json({ hata: "Bu gösterge için kayıtlı veri yok." }, { status: 404 });
+    ad = kart.ad;
+    kaynak = `${kart.kaynak || "TCMB EVDS"}${kart.kod ? ` (${kart.kod})` : ""}`;
+    basliklar = ["Tarih", kart.birim ? `${ad} (${kart.birim})` : ad];
+    satirlar = rows.map(([t, v]) => [isoDate(t), v]);
+  } else if (c) {
+    const v = env.CHAT ? await env.CHAT.get(`grafik:${c}`) : null;
+    if (!v) return Response.json({ hata: "Grafiğin süresi dolmuş; soruyu yeniden sorabilirsin." }, { status: 404 });
+    const ch = JSON.parse(v);
+    ad = ch.title || "Grafik";
+    kaynak = `${ch.kaynak_adi || "TCMB EVDS"}${ch.kaynak ? ` (${ch.kaynak})` : ""}`;
+    const tarih = ch.dates && ch.dates.length === ch.labels.length ? ch.dates : ch.labels;
+    basliklar = ["Tarih", ...ch.series.map((s) => s.label)];
+    satirlar = tarih.map((t, i) => [t, ...ch.series.map((s) => s.data[i])]);
+  } else return Response.json({ hata: "Eksik istek." }, { status: 400 });
+  const r = await tgDocument(env, user.id, csvYap(basliklar, satirlar), csvDosyaAdi(ad), `${ad} · ${satirlar.length} gözlem\nKaynak: ${kaynak}`);
+  if (!r || !r.ok) return Response.json({ hata: "Dosya gönderilemedi. Botla sohbeti başlattığından emin ol." }, { status: 502 });
+  return Response.json({ tamam: true, satir: satirlar.length });
+}
+
 async function handleMini(env, request, url) {
   if (url.pathname === "/mini") return new Response(MINI_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   const user = await verifyInitData(env, request.headers.get("x-init-data") || "");
@@ -1924,6 +1981,7 @@ async function handleMini(env, request, url) {
     }
     return new Response(body, { headers: { "content-type": "application/json; charset=utf-8" } });
   }
+  if (url.pathname === "/mini/api/csv") return miniCsv(env, user, url);
   if (url.pathname === "/mini/api/grafik") {
     const c = String(url.searchParams.get("c") || "").replace(/[^a-z0-9]/gi, "");
     const v = c && env.CHAT ? await env.CHAT.get(`grafik:${c}`) : null;
