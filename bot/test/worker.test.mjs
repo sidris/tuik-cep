@@ -47,7 +47,7 @@ console.log("tüm testler geçti", (await webhookSecret("t")).length);
 import { buildCharts, fmtLabel, deviceAllowed } from "../worker.js";
 assert.equal(fmtLabel("2026-9"), "Eyl 26");
 assert.equal(fmtLabel("01-12-2026"), "01.12.26");
-assert.equal(fmtLabel("2026-Q3"), "Ç3 26");
+assert.equal(fmtLabel("2026-Q3"), "2026-Ç3");
 const ch = buildCharts([
   { seri_kodu: "TP.TUKFIY2025.GENEL", formul: "3", rows: [["2026-6", 32.1], ["2026-7", 31.7], ["2026-8", 31.5], ["2026-9", 29.7]] },
   { seri_kodu: "TP.TUFE1YI.T1", formul: "3", rows: [["2026-6", 28.1], ["2026-7", 27.8], ["2026-8", 27.9], ["2026-9", 27.4]] },
@@ -728,3 +728,20 @@ import { seriTazele, yenilemeDk, katalogGostergesi as kg10 } from "../worker.js"
   assert.equal(yenilemeDk("g", new Date("2026-12-16T08:00:00Z")), 60);
 }
 console.log("Tazelik testleri geçti: soruda anında tazeleme, yayım saatlerinde sık yenileme");
+
+// GSYH kaynak göçü: eski seri kayıtları bir kez silinir; çeyreklik grafikler 2026-Ç3 biçiminde
+import { kaynakGocu, buildCharts as bc11 } from "../worker.js";
+{
+  const DB = fakeD1();
+  const m = new Map();
+  const envG = { DB, CHAT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } } };
+  await storeRows(envG, "gsyh_ceyrek", [["2026-04-01", 0.76], ["2026-07-01", 1.58]], new Date());
+  await storeRows(envG, "tufe", [["2026-10-01", 29.77], ["2026-11-01", 30.08]], new Date());
+  assert.deepEqual(await kaynakGocu(envG), ["goc-gsyh-v1"]);
+  assert.equal((await readRows(envG, "gsyh_ceyrek", "2000-01-01")).length, 0, "eski GSYH gözlemleri silinir");
+  assert.equal((await readRows(envG, "tufe", "2000-01-01")).length, 2, "diğer seriler korunur");
+  assert.deepEqual(await kaynakGocu(envG), [], "bir kez çalışır");
+  const ch = bc11([{ seri_kodu: "TP.GSYIH30.HY.B1GQ", formul: "1", rows: [["2026-Q1", 0.25], ["2026-Q2", 1.05], ["2026-Q3", 0.61], ["2025-Q4", 0.27]].sort(), total: 4 }]);
+  assert.deepEqual(ch[0].labels, ["2025-Ç4", "2026-Ç1", "2026-Ç2", "2026-Ç3"]);
+}
+console.log("GSYH göç ve çeyrek etiketi testleri geçti");
