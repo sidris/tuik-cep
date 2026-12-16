@@ -122,6 +122,7 @@ globalThis.fetch = async (u, o = {}) => {
     return Response.json({ items });
   }
   if (u.includes("exp.host")) { pushes.push(...JSON.parse(o.body)); return Response.json({ data: [] }); }
+  if (u.includes("finance.yahoo.com/v8/finance/chart/DX-Y.NYB") && u.includes("period1")) { const t0 = Date.UTC(2022, 0, 3) / 1000; return Response.json({ chart: { result: [{ timestamp: Array.from({ length: 1200 }, (_, i) => t0 + i * 86400), indicators: { quote: [{ close: Array.from({ length: 1200 }, (_, i) => 95 + i * 0.01) }] } }] } }); }
   throw new Error("beklenmeyen istek " + u);
 };
 const fenv = { EVDS_API_KEY: "k", FRED_API_KEY: "FK", CHAT: KV, EXPO_PUSH_TOKENS: "ExponentPushToken[a]" };
@@ -130,7 +131,7 @@ assert.equal(fr.length, 1299); // "." atlanır
 await assert.rejects(() => fredSeries(fenv, "BOZUK", "2026-01-01", "2026-12-12"), /FRED HTTP 400/);
 await assert.rejects(() => fredSeries({}, "DGS10", "2026-01-01", "2026-12-12"), /anahtarı/);
 const ind = await buildIndicators(fenv, new Date("2026-12-12T08:00:00Z"));
-assert.equal(ind.kartlar.length, INDICATORS.filter((d) => d.varsayilan).length);
+assert.deepEqual(INDICATORS.filter((d) => d.varsayilan && !ind.kartlar.some((k) => k.id === d.id)).map((d) => d.id), ["ana_egilim"], "rapor yüklenmeden yalnızca ana eğilim eksik");
 assert.ok(ind.kartlar.some((k) => k.grup === "dunya" && k.kaynak === "FRED"));
 const brent = ind.kartlar.find((k) => k.id === "brent");
 assert.ok(brent.gecmis.t.length < 700 && brent.gecmis.t.length > 400, "günlük seri seyreltilir");
@@ -148,7 +149,7 @@ assert.ok(JSON.stringify(ind).length < 400000);
 const H = { "x-device": "ExponentPushToken[a]" };
 const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
 assert.equal(g1.status, 200);
-assert.ok(kv.get("gostergeler-v7"));
+assert.ok(kv.get("gostergeler-v8"));
 const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
 assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
 let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
@@ -737,7 +738,7 @@ import { kaynakGocu, buildCharts as bc11 } from "../worker.js";
   const envG = { DB, CHAT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } } };
   await storeRows(envG, "gsyh_ceyrek", [["2026-04-01", 0.76], ["2026-07-01", 1.58]], new Date());
   await storeRows(envG, "tufe", [["2026-10-01", 29.77], ["2026-11-01", 30.08]], new Date());
-  assert.deepEqual(await kaynakGocu(envG), ["goc-gsyh-v1"]);
+  assert.deepEqual(await kaynakGocu(envG), ["goc-gsyh-v1", "goc-dxy-anaegilim-v1"]);
   assert.equal((await readRows(envG, "gsyh_ceyrek", "2000-01-01")).length, 0, "eski GSYH gözlemleri silinir");
   assert.equal((await readRows(envG, "tufe", "2000-01-01")).length, 2, "diğer seriler korunur");
   assert.deepEqual(await kaynakGocu(envG), [], "bir kez çalışır");
@@ -790,5 +791,27 @@ import { anaEgilim } from "../worker.js";
   assert.equal(r[1][0], "2026-11-01");
   assert.ok(Math.abs(r[1][1] - 22.41) < 0.05, String(r[1][1]));
   assert.ok(DEFAULT_IDS.includes("ana_egilim") && DEFAULT_IDS.includes("bek_reel_12") && DEFAULT_IDS.includes("bek_hane_12"));
+}
+
+// Resmî ana eğilim: rapor satırları birleşir, yeni rapor eskisini geçer, 3 aylık ortalama yıllıklandırılır
+import { anaEgilimBirlestir, anaEgilimSatirlar, yilliklandir } from "../worker.js";
+{
+  let tb = anaEgilimBirlestir({}, [{ t: "2026-10-01", aylik: 1.78, ort3: 1.80, rapor: "2026-10" }, { t: "2026-09-01", aylik: 1.9, ort3: 1.95, rapor: "2026-10" }]);
+  tb = anaEgilimBirlestir(tb, [{ t: "2026-11-01", aylik: 1.70, ort3: 1.74, rapor: "2026-11" }, { t: "2026-10-01", aylik: 1.78, ort3: 1.81, rapor: "2026-11" }, { t: "bozuk", ort3: 1 }]);
+  tb = anaEgilimBirlestir(tb, [{ t: "2026-10-01", aylik: 9, ort3: 9, rapor: "2026-10" }]);
+  assert.equal(tb["2026-10-01"].ort3, 1.81, "yeni rapor geçerli");
+  const rows = anaEgilimSatirlar(tb);
+  assert.deepEqual(rows.map((r) => r[0]), ["2026-09-01", "2026-10-01", "2026-11-01"]);
+  assert.ok(Math.abs(rows[2][1] - 22.98) < 0.02, String(rows[2][1]));
+  assert.equal(yilliklandir(0), 0);
+}
+// DXY: Yahoo geçmişi, Fed geniş dolar endeksi varsayılandan çıktı
+import { yahooGecmis } from "../anlik.js";
+{
+  const sahte = async () => ({ ok: true, json: async () => ({ chart: { result: [{ timestamp: [1765800000, 1765886400, 1765972800], indicators: { quote: [{ close: [98.1234, null, 98.5] }] } }] } }) });
+  const r = await yahooGecmis("DX-Y.NYB", "2025-12-15", "2025-12-18", sahte);
+  assert.deepEqual(r, [["2025-12-15", 98.123], ["2025-12-17", 98.5]]);
+  assert.ok(DEFAULT_IDS.includes("dxy") && !DEFAULT_IDS.includes("genis_dolar"));
+  assert.equal(INDICATORS.find((d) => d.id === "dxy").kaynak, "yahoo");
 }
 console.log("Ana eğilim testleri geçti");
