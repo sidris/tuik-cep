@@ -70,7 +70,8 @@ const usd = indicatorCard(INDICATORS.find((d) => d.id === "usd"), [["01-11-2026"
 assert.equal(usd.gecmis.t[0], "2026-11-01");
 assert.equal(usd.tarih, "11.12.26");
 assert.equal(usd.deger, "51,0000 TL");
-assert.equal(usd.degisim.metin, "+%2,00");
+assert.equal(usd.degisim.metin, "+%0,99");
+assert.equal(usd.degisim30.metin, "+%2,00");
 const tufe = indicatorCard(INDICATORS.find((d) => d.id === "tufe"), [["2026-10", 29.77], ["2026-11", 30.08]]);
 assert.equal(tufe.deger, "%30,08");
 assert.equal(tufe.degisim.metin, "+0,31 puan");
@@ -149,7 +150,7 @@ assert.ok(JSON.stringify(ind).length < 400000);
 const H = { "x-device": "ExponentPushToken[a]" };
 const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
 assert.equal(g1.status, 200);
-assert.ok(kv.get("gostergeler-v8"));
+assert.ok(kv.get("gostergeler-v9"));
 const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
 assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
 let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
@@ -421,6 +422,11 @@ import { KATALOG } from "../katalog.js";
   k = kart19(def("tufe"), ay(14, (i) => 30 + i * 0.1));
   assert.equal(k.degisim.metin, "+0,10 puan");
   assert.equal(k.degisim.kiyas, "önceki aya göre");
+  // piyasa: günlük değişim kartta, 30 günlük detayda
+  k = kart19(def("bist100"), gun(40, (i) => (i < 39 ? 10000 + i * 10 : 10000 + 38 * 10 + 100)));
+  assert.equal(k.degisim.kiyas, "önceki güne göre");
+  assert.equal(k.degisim.metin, "+%0,96");
+  assert.equal(k.degisim30.kiyas, "son 30 gün");
   // mutlak, haftalık rezerv (milyon $ → mlr $)
   k = kart19(def("rezerv"), gun(30, (i) => 141500 - (i === 29 ? 1250 : 0)).filter((_, i) => i % 7 === 1 || i === 29));
   assert.match(k.degisim.metin, /^−1,3 mlr \$ \(%0,9\)$/);
