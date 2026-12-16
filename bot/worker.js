@@ -2374,6 +2374,10 @@ export default {
           out.faizler = g.faizler ? g.faizler.ulkeler.map((u) => `${u.ad}: %${u.son} (${u.tarih})`) : null;
           out.alarm = await checkAlarms(env);
           out.gosterge_bayt = JSON.stringify(g).length;
+          try {
+            const gd = await gundemHazirla(env, new Date(), { zorla: true });
+            out.gundem = { baslik: gd.gundem.baslik, ogeler: gd.gundem.ogeler.map((o) => `${o.ad}${o.donem ? " · " + o.donem : ""} | ${o.gun} ${o.saat} (${o.saatTuru}) | ${o.kaynak}${o.gercek ? ` | gerçekleşen ${o.gercek}, önceki ${o.onceki}` : ""} → ${o.soru}`), oneriler: Object.fromEntries(Object.entries(gd.oneriler).map(([k, l]) => [k, l.map((x) => `${x.soru}${x.neden ? ` [${x.neden}]` : ""}`)])) };
+          } catch (e) { out.gundem = { hata: String(e.message || e) }; }
           try { out.ppk_sayfa = await checkPpk(env, new Date(), { force: true }); } catch (e) { out.ppk_sayfa = { hata: String(e.message || e) }; }
           try {
             const w = await buildWeekly(env);
