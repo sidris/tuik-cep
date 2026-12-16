@@ -2,6 +2,10 @@ name: APK derle
 
 on:
   workflow_dispatch:
+    inputs:
+      yontem:
+        description: "Nerede derlensin: github (ücretsiz, ~20 dk) / expo (Expo bulutu, aylık kota)"
+        default: "github"
 
 permissions:
   contents: write
@@ -9,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: app
@@ -20,6 +24,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/setup-java@v4
+        if: github.event.inputs.yontem != 'expo'
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Kontroller
         run: |
           test -n "$EXPO_TOKEN" || { echo "::error::EXPO_TOKEN secret eksik"; exit 1; }
@@ -35,7 +44,30 @@ jobs:
             git commit -m "EAS projectId eklendi" && git push || true
           fi
           grep -A3 '"eas"' app.json || true
+      - name: Android APK derle (GitHub'da, Expo kotası harcanmaz)
+        if: github.event.inputs.yontem != 'expo'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # İmza anahtarı Expo'daki kayıtlı anahtardan alınır; telefondaki uygulamanın üzerine kurulur
+          npx -y eas-cli@latest build -p android --profile preview --local --non-interactive --output "$RUNNER_TEMP/veri-merkezi.apk"
+          SURUM=$(node -p "require('./app.json').expo.version")
+          KOD=$(node -p "require('./app.json').expo.android.versionCode")
+          ETIKET="v$SURUM-$KOD-${{ github.run_number }}"
+          cp "$RUNNER_TEMP/veri-merkezi.apk" "$RUNNER_TEMP/veri-merkezi-$SURUM.apk"
+          gh release create "$ETIKET" "$RUNNER_TEMP/veri-merkezi-$SURUM.apk" --title "Veri Merkezi $SURUM" --notes "GitHub Actions'ta derlendi (çalıştırma ${{ github.run_number }})." --repo "${{ github.repository }}"
+          LINK="https://github.com/${{ github.repository }}/releases/download/$ETIKET/veri-merkezi-$SURUM.apk"
+          echo "### APK hazır: Veri Merkezi $SURUM" >> $GITHUB_STEP_SUMMARY
+          echo "Telefondan indir: $LINK" >> $GITHUB_STEP_SUMMARY
+          echo "APK: $LINK"
+      - uses: actions/upload-artifact@v4
+        if: github.event.inputs.yontem != 'expo'
+        with:
+          name: veri-merkezi-apk
+          path: ${{ runner.temp }}/veri-merkezi.apk
+          retention-days: 30
       - name: Android APK derlemesini başlat (Expo bulutunda)
+        if: github.event.inputs.yontem == 'expo'
         run: |
           npx -y eas-cli@latest build -p android --profile preview --non-interactive --no-wait --json > build.json
           cat build.json
