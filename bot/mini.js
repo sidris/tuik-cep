@@ -197,7 +197,7 @@ function detail(k) {
   if (tg) { tg.BackButton.show(); tg.BackButton.onClick(() => { tg.BackButton.offClick(); list(); }); }
   app.innerHTML = '';
   if (!tg) { const b = $('<button class="back">‹</button>'); b.onclick = list; app.append(b); }
-  app.append($('<h1>' + esc(k.ad) + '</h1>'), $('<div class="sub">' + esc(k.tarih) + ' · ' + esc(k.degisim.metin) + ' ' + esc(k.degisim.kiyas) + '</div>'));
+  app.append($('<h1>' + esc(k.ad) + '</h1>'), $('<div class="sub">' + esc(k.tarih) + ' · ' + esc(k.degisim.metin) + ' ' + esc(k.degisim.kiyas) + (k.degisim30 ? ' · ' + esc(k.degisim30.kiyas) + ' ' + esc(k.degisim30.metin) : '') + '</div>'));
   if (k.esli) {
     const e = $('<button class="esli"><div>' + esc(k.esli.ad) + '<br><span>' + esc(k.esli.tarih) + (k.esli.degisim ? ' · ' + esc(k.esli.degisim) : '') + '</span></div><b>' + esc(k.esli.deger) + ' ›</b></button>');
     e.onclick = () => { const o = DATA && DATA.kartlar.find((x) => x.id === k.esli.id); if (o) { tick(); detail(o); } };

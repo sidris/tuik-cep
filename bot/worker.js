@@ -779,12 +779,14 @@ async function handleTelegram(env, update) {
 
 // Göstergeler merkezi katalogdan (katalog.js) türetilir. frekansK: katalogdaki frekans (g/h/a/c);
 // frekans: etiket ve seyreltme için g (günlük/haftalık) | a (aylık/çeyreklik).
+// Piyasa fiyatlarında (kur, borsa, emtia, risk, tahvil) kartta günlük değişim gösterilir; 30 günlük değişim detayda
+const GUNLUK_DEGISIM = new Set(["piyasa", "doviz", "hisse", "emtia", "risk", "tahvil"]);
 export const toIndicatorDef = (k) => ({
   ...k,
   frekansK: k.frekans,
   frekans: k.frekans === "g" || k.frekans === "h" ? "g" : "a",
   tip: k.degisim === "puan" || k.degisim === "bp" ? "oran" : "duzey",
-  ...(k.frekans === "g" ? { gun: k.gun || 30 } : { kiyas: "onceki" }),
+  ...(k.frekans === "g" ? { gun: k.gun || (GUNLUK_DEGISIM.has(k.kategori) ? 1 : 30) } : { kiyas: "onceki" }),
 });
 export const INDICATORS = KATALOG.filter((k) => k.kaynak === "evds" || k.kaynak === "fred" || k.kaynak === "hesap" || k.kaynak === "yahoo").map(toIndicatorDef);
 export const DEFAULT_IDS = INDICATORS.filter((d) => d.varsayilan).map((d) => d.id);
@@ -850,7 +852,7 @@ export function indicatorCard(def, rows, now = new Date()) {
   if (all.length < 2) return null;
   const [lastT, last] = all[all.length - 1];
   let ref;
-  const onceki = def.kiyas === "onceki" || !def.gun;
+  const onceki = def.kiyas === "onceki" || !def.gun || def.gun === 1;
   if (onceki) {
     ref = all[all.length - 2][1];
   } else {
@@ -858,7 +860,7 @@ export function indicatorCard(def, rows, now = new Date()) {
     ref = (all.find((p) => p[0] >= since) || all[0])[1];
   }
   const kiyas = onceki
-    ? ({ a: "önceki aya göre", c: "önceki çeyreğe göre", h: "önceki haftaya göre" }[def.frekansK] || "önceki döneme göre")
+    ? ({ a: "önceki aya göre", c: "önceki çeyreğe göre", h: "önceki haftaya göre", g: "önceki güne göre" }[def.frekansK] || "önceki döneme göre")
     : def.gun > 60 ? "son 6 ay" : "son 30 gün";
   const tur = def.degisim || (def.tip === "oran" ? "puan" : "yuzde");
   const isaret = (d) => (d > 0 ? "+" : "−");
@@ -878,6 +880,14 @@ export function indicatorCard(def, rows, now = new Date()) {
     const d = ((last - ref) / Math.abs(ref || 1)) * 100;
     degisim = { metin: `${d >= 0 ? "+" : "−"}%${trNum(Math.abs(d))}`, yon: Math.sign(Math.round(d * 100)), kiyas, tur };
   }
+  // Günlük değişim gösterilen kartlarda 30 günlük değişim de (detay sayfası için)
+  let degisim30 = null;
+  if (def.gun === 1 && tur === "yuzde") {
+    const since = new Date(new Date(lastT).getTime() - 30 * 86400000).toISOString().slice(0, 10);
+    const r30 = (all.find((p) => p[0] >= since) || all[0])[1];
+    const d = ((last - r30) / Math.abs(r30 || 1)) * 100;
+    degisim30 = { metin: `${d >= 0 ? "+" : "−"}%${trNum(Math.abs(d))}`, yon: Math.sign(Math.round(d * 100)), kiyas: "son 30 gün" };
+  }
   const tail = all.slice(-30);
   const hist = downsample(all, def.frekans);
   let uc = null;
@@ -887,7 +897,7 @@ export function indicatorCard(def, rows, now = new Date()) {
   } catch {}
   return {
     id: def.id, grup: def.grup || "tr", ad: def.ad, deger: fmtValue(def, last), son: last, tarih: def.frekansK === "c" ? `${Math.ceil(Number(lastT.slice(5, 7)) / 3)}. çeyrek ${lastT.slice(0, 4)}` : isoLabel(lastT, def.frekans),
-    degisim, not: def.not || "", kod: def.kod, kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "yahoo" ? `${def.uretici || "Piyasa"} · Yahoo Finance` : def.id === "ana_egilim" ? "TCMB Aylık Fiyat Gelişmeleri" : def.kaynak === "hesap" ? `Hesaplama (${def.uretici || "EVDS"})` : "TCMB EVDS", ...(def.ozel ? { ozel: true } : {}),
+    degisim, ...(degisim30 ? { degisim30 } : {}), not: def.not || "", kod: def.kod, kaynak: def.kaynak === "fred" ? "FRED" : def.kaynak === "yahoo" ? `${def.uretici || "Piyasa"} · Yahoo Finance` : def.id === "ana_egilim" ? "TCMB Aylık Fiyat Gelişmeleri" : def.kaynak === "hesap" ? `Hesaplama (${def.uretici || "EVDS"})` : "TCMB EVDS", ...(def.ozel ? { ozel: true } : {}),
     birim: def.birim, frekans: def.frekans, frekansK: def.frekansK || def.frekans,
     ...(def.kategori ? { kategori: def.kategori } : {}), ...(def.kisa ? { kisaAd: def.kisa } : {}), ...(def.varsayilan ? { varsayilan: true } : {}),
     ...(def.mevsim && def.mevsim !== "ham" ? { mevsim: def.mevsim } : {}), ...(def.hesap ? { hesap: def.hesap } : {}),
@@ -1533,7 +1543,7 @@ export async function buildIndicators(env, now = new Date(), only = null) {
   return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: kartSirala(cards.filter(Boolean)), ppk, faizler, takvim: CB_MEETINGS };
 }
 
-const IND_CACHE = "gostergeler-v8";
+const IND_CACHE = "gostergeler-v9";
 
 async function handleIndicators(env, request) {
   const device = String(request.headers.get("x-device") || "").trim();
