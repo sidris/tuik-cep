@@ -1,10 +1,5 @@
 [
  {
-  "title": "Konut ve İş Yeri Satış İstatistikleri",
-  "date": "2026-12-17",
-  "source_id": 58348
- },
- {
   "title": "Tüketici Güven Endeksi",
   "date": "2026-12-21",
   "source_id": 58179
@@ -73,6 +68,11 @@
   "title": "Dış Ticaret Endeksleri",
   "date": "2027-01-13",
   "source_id": 58248
+ },
+ {
+  "title": "Konut ve İş Yeri Satış İstatistikleri",
+  "date": "2027-01-13",
+  "source_id": 58349
  },
  {
   "title": "Hizmet Üretim Endeksi",

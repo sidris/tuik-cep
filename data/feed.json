@@ -1,5 +1,243 @@
 [
  {
+  "id": 58349,
+  "title": "Konut ve İş Yeri Satış İstatistikleri",
+  "period": "Kasım 2026",
+  "date": "2026-12-17T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58349",
+  "headline": "İlk el konut satışları 48 bin 716, ikinci el konut satışları 81 bin 451 olarak gerçekleşti",
+  "next_release": "13 Ocak 2027",
+  "charts": [
+   {
+    "title": "Satış durumuna göre konut satışı, Kasım 2026",
+    "type": "line",
+    "labels": [
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11"
+    ],
+    "series": [
+     {
+      "label": "İlk el satışlar",
+      "data": [
+       81219.0,
+       34783.0,
+       35695.0,
+       35281.0,
+       36775.0,
+       41860.0,
+       35267.0,
+       46514.0,
+       46459.0,
+       49608.0,
+       57675.0,
+       49174.0,
+       101721.0,
+       34069.0,
+       37785.0,
+       35725.0,
+       40306.0,
+       30196.0,
+       43406.0,
+       42529.0,
+       44378.0,
+       51519.0,
+       50105.0,
+       48716.0
+      ]
+     },
+     {
+      "label": "İkinci el satışlar",
+      "data": [
+       140893.0,
+       82242.0,
+       81891.0,
+       80507.0,
+       86794.0,
+       93804.0,
+       76929.0,
+       102425.0,
+       102981.0,
+       107310.0,
+       113280.0,
+       97815.0,
+       163502.0,
+       77411.0,
+       86764.0,
+       77642.0,
+       86502.0,
+       63137.0,
+       86573.0,
+       81074.0,
+       83032.0,
+       90871.0,
+       80967.0,
+       81451.0
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Satış şekline göre konut satışı, Kasım 2026",
+    "type": "line",
+    "labels": [
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11"
+    ],
+    "series": [
+     {
+      "label": "İpotekli satışlar",
+      "data": [
+       24480.0,
+       17516.0,
+       17593.0,
+       19109.0,
+       18340.0,
+       20325.0,
+       15101.0,
+       19315.0,
+       20646.0,
+       22264.0,
+       24684.0,
+       22523.0,
+       30604.0,
+       20263.0,
+       25035.0,
+       25978.0,
+       25771.0,
+       19754.0,
+       25993.0,
+       23888.0,
+       22131.0,
+       23397.0,
+       23286.0,
+       23454.0
+      ]
+     },
+     {
+      "label": "Diğer satışlar",
+      "data": [
+       197632.0,
+       99509.0,
+       99993.0,
+       96679.0,
+       105229.0,
+       115339.0,
+       97095.0,
+       129624.0,
+       128794.0,
+       134654.0,
+       146271.0,
+       124466.0,
+       234619.0,
+       91217.0,
+       99514.0,
+       87389.0,
+       101037.0,
+       73579.0,
+       103986.0,
+       99715.0,
+       105279.0,
+       118993.0,
+       107786.0,
+       106713.0
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Konut satışları Kasım'da yıllık %11,4 azalarak 130 bin 167 oldu",
+   "ozet": "Türkiye genelinde konut satışları Kasım ayında bir önceki yılın aynı ayına göre %11,4 azalarak 130 bin 167 olarak gerçekleşti. İlk el konut satışları %0,9 azalışla 48 bin 716, ikinci el satışlar ise %16,7 düşüşle 81 bin 451 oldu. İpotekli konut satışları yıllık %4,1 artış gösterirken, toplam iş yeri satışları %9,8 artarak 19 bin 509'a yükseldi.",
+   "one_cikanlar": [
+    "Toplam konut satışları Kasım'da yıllık %11,4 azalarak 130 bin 167 adede geriledi.",
+    "İkinci el konut satışları yıllık %16,7 düşerken toplam içindeki payı %62,6 oldu.",
+    "İpotekli konut satışları yıllık %4,1 artarak 23 bin 454 olarak gerçekleşti.",
+    "Toplam iş yeri satışları ilk eldeki %29,2'lik artışın etkisiyle yıllık %9,8 yükseldi."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Toplam konut satışı",
+     "deger": "130 167",
+     "degisim": "yıllık: -%11,4"
+    },
+    {
+     "etiket": "İlk el konut satışı",
+     "deger": "48 716",
+     "degisim": "yıllık: -%0,9"
+    },
+    {
+     "etiket": "İkinci el konut satışı",
+     "deger": "81 451",
+     "degisim": "yıllık: -%16,7"
+    },
+    {
+     "etiket": "İpotekli konut satışı",
+     "deger": "23 454",
+     "degisim": "yıllık: %4,1"
+    },
+    {
+     "etiket": "Toplam iş yeri satışı",
+     "deger": "19 509",
+     "degisim": "yıllık: %9,8"
+    },
+    {
+     "etiket": "Yabancılara konut satışı",
+     "deger": "2 bin",
+     "degisim": "yıllık: -%2,2"
+    }
+   ],
+   "yorum": "",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-17T07:00:55+00:00"
+ },
+ {
   "id": 57974,
   "title": "Tarım Ürünleri Üretici Fiyat Endeksi",
   "period": "Kasım 2026",
