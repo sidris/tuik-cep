@@ -258,7 +258,14 @@ export function MiniChart({
     for (let i = 0; i < n - 1; i += adim) out.push(i);
     if (out.length > 1 && ((n - 1 - out[out.length - 1]) * iw) / Math.max(1, n - 1) < lw) out.pop();
     out.push(n - 1);
-    return out;
+    // Kenara yaslanan etiketler kayabilir: yerleşimden sonra çakışan ara etiketi at (son etiket hep kalır)
+    const xp = (i: number) => { const yar = String(labels[i] ?? '').length * 3.1; return Math.max(padL + yar, Math.min(padL + iw - yar, padL + (n <= 1 ? iw / 2 : (i * iw) / (n - 1)))); };
+    const tut: number[] = [];
+    out.forEach((i, j) => {
+      if (j === out.length - 1) { while (tut.length > 1 && xp(i) - xp(tut[tut.length - 1]) < lw - 10) tut.pop(); tut.push(i); }
+      else if (!tut.length || xp(i) - xp(tut[tut.length - 1]) >= lw - 10) tut.push(i);
+    });
+    return tut;
   })();
   const ih = height - PAD.top - PAD.bottom;
   const x = (i: number) => padL + (n <= 1 ? iw / 2 : (i * iw) / (n - 1));

@@ -16,15 +16,49 @@ import { type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
 import { ChartTable } from './ChartTable';
 import { F, type Colors } from './theme';
-import { IconArrowUp, IconMic, IconPlus, IconSpark } from './Icons';
+import { IconArrowUp, IconClock, IconClose, IconDoc, IconMic, IconPlus, IconSpark } from './Icons';
+import Svg, { Polyline } from 'react-native-svg';
 import { PromptCards } from './PromptCards';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
-type Msg = { id: string; role: 'user' | 'bot'; text: string; charts?: ChartData[]; warn?: boolean; error?: boolean };
+type Kart = { id: string; ad: string; deger: string; tarih: string; degisim?: { metin: string; yon: number; kiyas?: string }; kaynak?: string; uc?: string; spark?: number[] };
+type Msg = {
+  id: string; role: 'user' | 'bot'; text: string; charts?: ChartData[]; warn?: boolean; error?: boolean;
+  mod?: 'toplanti'; kartlar?: Kart[]; retryQ?: string; retryMod?: 'toplanti';
+};
+type Conv = { id: string; baslik: string; zaman: number; msgs: Msg[] };
+const DOWN = '#2F6FD0';
 
 const CHAT_URL: string = Constants.expoConfig?.extra?.chatUrl ?? '';
 const K_MSGS = 'ask-msgs-v1';
 const K_SESSION = 'ask-session-v1';
+const K_HIST = 'ask-history-v1';
+const HIST_MAX = 30;
+
+// Ağ hatalarını (java.net…, Network request failed) kullanıcıya anlaşılır yaz
+const AG_HATASI = /network request failed|fetch failed|java\.net|socket|connect|unable to resolve|timed? ?out|ssl/i;
+const AG_MESAJI = 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dener misin? Kurum, otel ya da misafir Wi‑Fi ağları bu adresi engelliyor olabilir; mobil veriyle denemek işe yarar.';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const tarihYaz = (t: number) => {
+  const d = new Date(t), n = new Date();
+  const saat = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (d.toDateString() === n.toDateString()) return `Bugün ${saat}`;
+  const dun = new Date(n.getTime() - 864e5);
+  if (d.toDateString() === dun.toDateString()) return `Dün ${saat}`;
+  return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getFullYear()).slice(2)} ${saat}`;
+};
+
+function MiniSpark({ data, color }: { data: number[]; color: string }) {
+  const v = data.filter((x) => typeof x === 'number' && Number.isFinite(x));
+  if (v.length < 2) return null;
+  const W = 64, H = 26, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
+  const pts = v.map((y, i) => `${((i / (v.length - 1)) * W).toFixed(1)},${(H - 2 - ((y - lo) / r) * (H - 4)).toFixed(1)}`).join(' ');
+  return (
+    <Svg width={W} height={H}>
+      <Polyline points={pts} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 
 const newId = () => Math.random().toString(36).slice(2, 12);
@@ -38,6 +72,10 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [kbPad, setKbPad] = useState(0);
+  const [mode, setMode] = useState<'sor' | 'toplanti'>('sor');
+  const [hist, setHist] = useState<Conv[]>([]);
+  const [showHist, setShowHist] = useState(false);
+  const textRef = useRef<TextInput>(null);
   const listRef = useRef<FlatList<Msg>>(null);
   const inputRef = useRef<View>(null);
 
@@ -49,6 +87,16 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
         const ss = await AsyncStorage.getItem(K_SESSION);
         if (ss) setSession(ss);
         else await AsyncStorage.setItem(K_SESSION, session);
+        const h = await AsyncStorage.getItem(K_HIST);
+        let list: Conv[] = h ? JSON.parse(h) : [];
+        // İlk açılış: geçmiş özelliğinden önceki son sohbeti de geçmişe al
+        if (!h && m && ss) {
+          const eski: Msg[] = JSON.parse(m);
+          const ilk = eski.find((x) => x.role === 'user');
+          if (ilk) list = [{ id: ss, baslik: ilk.text.slice(0, 90), zaman: Date.now(), msgs: eski }];
+          await AsyncStorage.setItem(K_HIST, JSON.stringify(list));
+        }
+        setHist(list);
       } catch {}
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,41 +157,95 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingQ, token]);
 
-  const persist = (next: Msg[]) => {
-    AsyncStorage.setItem(K_MSGS, JSON.stringify(next.slice(-40))).catch(() => {});
+  const persist = (next: Msg[], sid: string = session) => {
+    const son = next.slice(-40);
+    AsyncStorage.setItem(K_MSGS, JSON.stringify(son)).catch(() => {});
+    const ilk = son.find((x) => x.role === 'user');
+    if (!ilk) return;
+    setHist((h) => {
+      const eski = h.find((x) => x.id === sid);
+      const baslik = eski?.baslik ?? `${ilk.mod === 'toplanti' ? 'Toplantı: ' : ''}${ilk.text}`.slice(0, 90);
+      // Yeni sohbet en üstte; eski sohbetlerin grafikleri yer kaplamasın diye 10. sıradan sonrası grafiksiz tutulur
+      const list = [{ id: sid, baslik, zaman: Date.now(), msgs: son }, ...h.filter((x) => x.id !== sid)]
+        .slice(0, HIST_MAX)
+        .map((cv, i) => (i < 10 ? cv : { ...cv, msgs: cv.msgs.map(({ charts, ...m }) => m) }));
+      AsyncStorage.setItem(K_HIST, JSON.stringify(list)).catch(() => {});
+      return list;
+    });
   };
 
   const reset = async () => {
     const ns = newId();
     setSession(ns);
     setMsgs([]);
+    setMode('sor');
+    setShowHist(false);
     try {
       await AsyncStorage.multiSet([[K_SESSION, ns], [K_MSGS, '[]']]);
     } catch {}
   };
 
-  const send = async (q: string) => {
+  const openConv = async (cv: Conv) => {
+    setSession(cv.id);
+    setMsgs(cv.msgs);
+    setShowHist(false);
+    setMode('sor');
+    try {
+      await AsyncStorage.multiSet([[K_SESSION, cv.id], [K_MSGS, JSON.stringify(cv.msgs)]]);
+    } catch {}
+  };
+
+  const deleteConv = (id: string) => {
+    setHist((h) => {
+      const list = h.filter((x) => x.id !== id);
+      AsyncStorage.setItem(K_HIST, JSON.stringify(list)).catch(() => {});
+      return list;
+    });
+    if (id === session) reset();
+  };
+
+  const send = async (q: string, modOverride?: 'sor' | 'toplanti', base?: Msg[]) => {
     const question = q.trim();
     if (!question || busy) return;
+    const m = modOverride ?? mode;
     setInput('');
-    const userMsg: Msg = { id: newId(), role: 'user', text: question };
-    let current = [...msgs, userMsg];
+    setShowHist(false);
+    if (m === 'toplanti') setMode('sor'); // brifingden sonra sorular normal akışta sürer
+    const userMsg: Msg = { id: newId(), role: 'user', text: question, ...(m === 'toplanti' ? { mod: 'toplanti' as const } : {}) };
+    const prev = base ?? msgs;
+    let current = [...prev, userMsg];
     setMsgs(current);
     persist(current);
     setBusy(true);
     let bot: Msg;
+    // Sunucudaki bağlamın süresi dolmuş olabilir: son mesajları da gönder (gerekirse kullanılır)
+    const gecmis = prev.filter((x) => !x.error).slice(-8).map((x) => ({ rol: x.role, metin: x.text.slice(0, 1500) }));
+    const istek = async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), m === 'toplanti' ? 100000 : 75000);
+      try {
+        return await fetch(CHAT_URL, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-device': token as string },
+          body: JSON.stringify({ soru: question, oturum: session, gecmis, ...(m === 'toplanti' ? { mod: 'toplanti' } : {}) }),
+          signal: ctrl.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     try {
       if (!CHAT_URL) throw new Error('Sohbet sunucusu adresi tanımlı değil.');
       if (!token) throw new Error(tokenErr ?? 'Bildirim kimliği henüz alınmadı; birkaç saniye sonra tekrar dene.');
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 75000);
-      const r = await fetch(CHAT_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-device': token },
-        body: JSON.stringify({ soru: question, oturum: session }),
-        signal: ctrl.signal,
-      });
-      clearTimeout(timer);
+      let r: Response;
+      try {
+        r = await istek();
+      } catch (e: any) {
+        // Kısa kopmalarda bir kez daha dene
+        if (e?.name === 'AbortError' || !AG_HATASI.test(String(e?.message ?? e))) throw e;
+        await sleep(1500);
+        r = await istek();
+      }
       const j = await r.json().catch(() => ({}));
       if (r.status === 403)
         throw new Error(
@@ -151,10 +253,14 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
             'Ayarlar ekranındaki push token, GitHub’daki EXPO_PUSH_TOKENS listesinde olmalı.',
         );
       if (!r.ok) throw new Error(j.hata || `Sunucu hatası (HTTP ${r.status})`);
-      bot = { id: newId(), role: 'bot', text: j.yanit || '', charts: j.grafikler || [], warn: (j.dogrulanamayan || []).length > 0 };
+      bot = {
+        id: newId(), role: 'bot', text: j.yanit || '', charts: j.grafikler || [], warn: (j.dogrulanamayan || []).length > 0,
+        ...(j.mod === 'toplanti' ? { mod: 'toplanti' as const, kartlar: j.kartlar || [] } : {}),
+      };
     } catch (e: any) {
-      const m = e?.name === 'AbortError' ? 'Yanıt çok uzun sürdü; soruyu daraltıp tekrar dener misin?' : e?.message ?? String(e);
-      bot = { id: newId(), role: 'bot', text: m, error: true };
+      const raw = String(e?.message ?? e);
+      const t = e?.name === 'AbortError' ? 'Yanıt çok uzun sürdü; soruyu daraltıp tekrar dener misin?' : AG_HATASI.test(raw) ? AG_MESAJI : raw;
+      bot = { id: newId(), role: 'bot', text: t, error: true, retryQ: question, ...(m === 'toplanti' ? { retryMod: 'toplanti' as const } : {}) };
     }
     current = [...current, bot];
     setMsgs(current);
@@ -162,9 +268,40 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
     setBusy(false);
   };
 
+  // Hatalı yanıtı ve sorusunu kaldırıp soruyu yeniden gönder
+  const retry = (item: Msg) => {
+    if (!item.retryQ || busy) return;
+    const i = msgs.findIndex((x) => x.id === item.id);
+    const base = msgs.slice(0, Math.max(0, i - 1));
+    send(item.retryQ, item.retryMod ?? 'sor', base);
+  };
+
+  const renderKart = (k: Kart) => {
+    const renk = k.degisim && k.degisim.yon < 0 ? DOWN : k.degisim && k.degisim.yon > 0 ? c.accent : c.muted;
+    return (
+      <View key={k.id} style={s.kart}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.kartAd} numberOfLines={2}>{k.ad}</Text>
+          <Text style={s.kartAlt} numberOfLines={1}>{k.tarih}{k.kaynak ? ` · ${k.kaynak}` : ''}</Text>
+          {!!k.uc && <Text style={[s.kartUc, { color: renk === c.muted ? c.accent : renk }]} numberOfLines={2}>{k.uc}</Text>}
+        </View>
+        {!!k.spark && <MiniSpark data={k.spark} color={renk === c.muted ? c.accent : renk} />}
+        <View style={{ alignItems: 'flex-end', marginLeft: 10 }}>
+          <Text style={s.kartDeger}>{k.deger}</Text>
+          {!!k.degisim && (
+            <Text style={[s.kartDeg, { color: renk }]}>
+              {k.degisim.yon > 0 ? '▲' : k.degisim.yon < 0 ? '▼' : '•'} {k.degisim.metin}
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  };
+
   const renderItem = ({ item }: { item: Msg }) =>
     item.role === 'user' ? (
       <View style={s.userBubble}>
+        {item.mod === 'toplanti' && <Text style={s.userTag}>TOPLANTIYA HAZIRLAN</Text>}
         <Text style={s.userText}>{item.text}</Text>
       </View>
     ) : (
@@ -173,7 +310,18 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
           <IconSpark size={16} color={c.accent} />
         </View>
         <View style={[s.botBubble, item.error && { backgroundColor: c.accentSoft }]}>
+          {item.mod === 'toplanti' && (item.kartlar ?? []).length > 0 && (
+            <View style={s.kartlar}>
+              <Text style={s.kartBaslik}>İlgili göstergeler</Text>
+              {(item.kartlar ?? []).map(renderKart)}
+            </View>
+          )}
           <Text selectable style={[s.botText, item.error && { color: c.accent }]}>{item.text}</Text>
+          {item.error && !!item.retryQ && (
+            <Pressable onPress={() => retry(item)} disabled={busy} hitSlop={6} style={({ pressed }) => [s.retryBtn, (pressed || busy) && { opacity: 0.6 }]}>
+              <Text style={s.retryText}>Tekrar dene</Text>
+            </Pressable>
+          )}
           {(item.charts ?? []).map((ch, i) => (
             <View key={i} style={s.chartBox}>
               <ShareableChart chart={ch} c={c} defaultPeriod="T" />
@@ -187,6 +335,42 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
 
   const empty = msgs.length === 0;
 
+  const histRow = (cv: Conv) => (
+    <Pressable key={cv.id} onPress={() => openConv(cv)} style={({ pressed }) => [s.histRow, pressed && { opacity: 0.7 }]}>
+      <View style={s.histIcon}>
+        {cv.baslik.startsWith('Toplantı: ') ? <IconDoc size={16} color={c.accent} /> : <IconSpark size={16} color={c.accent} />}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.histTitle} numberOfLines={2}>{cv.baslik}</Text>
+        <Text style={s.histSub}>{tarihYaz(cv.zaman)} · {cv.msgs.filter((x) => x.role === 'user').length} soru</Text>
+      </View>
+      <Pressable onPress={() => deleteConv(cv.id)} hitSlop={10} accessibilityLabel="Sohbeti sil" style={{ padding: 4 }}>
+        <IconClose size={16} color={c.faint} />
+      </Pressable>
+    </Pressable>
+  );
+
+  if (showHist)
+    return (
+      <View style={{ flex: 1 }}>
+        <View style={s.chatTop}>
+          <Text style={s.chatTitle}>Sohbet geçmişi</Text>
+          <Pressable onPress={() => setShowHist(false)} hitSlop={10} style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.7 }]}>
+            <IconClose size={14} color={c.text} />
+            <Text style={s.newText}>Kapat</Text>
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}>
+          <Pressable onPress={reset} style={({ pressed }) => [s.histNew, pressed && { opacity: 0.7 }]}>
+            <IconPlus size={16} color={c.onAccent} />
+            <Text style={s.histNewText}>Yeni sohbet</Text>
+          </Pressable>
+          {hist.length === 0 ? <Text style={s.histEmpty}>Henüz kayıtlı sohbet yok.</Text> : hist.map(histRow)}
+          <Text style={s.histNote}>Son {HIST_MAX} sohbet bu telefonda saklanır. Eski bir sohbete dönünce kaldığın yerden sorabilirsin.</Text>
+        </ScrollView>
+      </View>
+    );
+
   return (
     <View style={{ flex: 1, paddingBottom: kbPad }}>
       {empty ? (
@@ -194,16 +378,33 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
           <View style={{ flex: 1 }} />
           <Text style={s.hello}>Merhaba{name ? ` ${name}` : ''}</Text>
           <Text style={s.helloSub}>Neye bakalım?</Text>
-          <PromptCards c={c} token={token} onSend={send} />
+          <PromptCards c={c} token={token} onSend={(q) => send(q, 'sor')} />
+          {hist.length > 0 && (
+            <View style={{ marginTop: 22 }}>
+              <View style={s.recentHead}>
+                <Text style={s.recentTitle}>Son sohbetler</Text>
+                <Pressable onPress={() => setShowHist(true)} hitSlop={10}>
+                  <Text style={s.recentAll}>Tümü</Text>
+                </Pressable>
+              </View>
+              {hist.slice(0, 3).map(histRow)}
+            </View>
+          )}
         </ScrollView>
       ) : (
         <>
           <View style={s.chatTop}>
             <Text style={s.chatTitle}>Asistan</Text>
-            <Pressable onPress={reset} hitSlop={10} style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.7 }]}>
-              <IconPlus size={16} color={c.text} />
-              <Text style={s.newText}>Yeni sohbet</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable onPress={() => setShowHist(true)} hitSlop={10} accessibilityLabel="Sohbet geçmişi" style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.7 }]}>
+                <IconClock size={16} color={c.text} />
+                <Text style={s.newText}>Geçmiş</Text>
+              </Pressable>
+              <Pressable onPress={reset} hitSlop={10} style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.7 }]}>
+                <IconPlus size={16} color={c.text} />
+                <Text style={s.newText}>Yeni</Text>
+              </Pressable>
+            </View>
           </View>
           <FlatList
             ref={listRef}
@@ -221,7 +422,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
                   </View>
                   <View style={[s.botBubble, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
                     <ActivityIndicator color={c.accent} />
-                    <Text style={[s.botText, { color: c.muted }]}>Veriler getiriliyor…</Text>
+                    <Text style={[s.botText, { color: c.muted }]}>{msgs[msgs.length - 1]?.mod === 'toplanti' ? 'Konuyla ilgili göstergeler toplanıyor…' : 'Veriler getiriliyor…'}</Text>
                   </View>
                 </View>
               ) : null
@@ -231,12 +432,26 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
       )}
 
       <View ref={inputRef} style={s.inputWrap} collapsable={false}>
+        <View style={s.modeRow}>
+          <Pressable
+            onPress={() => { setMode(mode === 'toplanti' ? 'sor' : 'toplanti'); if (mode !== 'toplanti') setTimeout(() => textRef.current?.focus(), 50); }}
+            disabled={busy}
+            hitSlop={6}
+            style={({ pressed }) => [s.modeChip, mode === 'toplanti' && s.modeChipOn, pressed && { opacity: 0.75 }]}
+          >
+            <IconDoc size={15} color={mode === 'toplanti' ? c.onAccent : c.accent} />
+            <Text style={[s.modeText, mode === 'toplanti' && { color: c.onAccent }]}>Toplantıya hazırlan</Text>
+            {mode === 'toplanti' && <IconClose size={13} color={c.onAccent} />}
+          </Pressable>
+          {mode === 'toplanti' && <Text style={s.modeHint} numberOfLines={2}>Konuyu yaz; ilgili göstergeleri özetleyeyim.</Text>}
+        </View>
         <View style={s.inputPill}>
           <TextInput
+            ref={textRef}
             style={s.input}
             value={input}
             onChangeText={setInput}
-            placeholder={listening ? 'Dinliyorum…' : 'Veri Merkezi’ne sor'}
+            placeholder={listening ? 'Dinliyorum…' : mode === 'toplanti' ? 'Toplantının konusu, ör. konut piyasası' : 'Veri Merkezi’ne sor'}
             placeholderTextColor={listening ? c.accent : c.faint}
             multiline
             maxLength={1000}
@@ -300,4 +515,31 @@ const makeStyles = (c: Colors) =>
     },
     input: { flex: 1, maxHeight: 120, color: c.text, fontFamily: F.m, fontSize: 16, paddingTop: 10, paddingBottom: 10 },
     sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
+    userTag: { color: c.onAccent, opacity: 0.8, fontFamily: F.b, fontSize: 10.5, letterSpacing: 1, marginBottom: 3 },
+    kartlar: { marginBottom: 14, gap: 8 },
+    kartBaslik: { color: c.muted, fontFamily: F.b, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },
+    kart: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.raised, borderRadius: 16, paddingVertical: 11, paddingHorizontal: 13, gap: 8 },
+    kartAd: { color: c.text, fontFamily: F.b, fontSize: 14, lineHeight: 18 },
+    kartAlt: { color: c.faint, fontFamily: F.m, fontSize: 11.5, marginTop: 2 },
+    kartUc: { fontFamily: F.sb, fontSize: 11.5, marginTop: 3, lineHeight: 15 },
+    kartDeger: { color: c.text, fontFamily: F.xb, fontSize: 15 },
+    kartDeg: { fontFamily: F.b, fontSize: 12, marginTop: 2 },
+    retryBtn: { alignSelf: 'flex-start', marginTop: 12, backgroundColor: c.accent, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 16 },
+    retryText: { color: c.onAccent, fontFamily: F.b, fontSize: 13 },
+    modeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8, paddingLeft: 4 },
+    modeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, borderWidth: 1, borderColor: c.accentSoft, backgroundColor: c.accentSoft, paddingVertical: 6, paddingHorizontal: 12 },
+    modeChipOn: { backgroundColor: c.accent, borderColor: c.accent },
+    modeText: { color: c.accent, fontFamily: F.b, fontSize: 12.5 },
+    modeHint: { flex: 1, color: c.muted, fontFamily: F.m, fontSize: 12 },
+    recentHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+    recentTitle: { color: c.muted, fontFamily: F.b, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
+    recentAll: { color: c.accent, fontFamily: F.b, fontSize: 13 },
+    histRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line },
+    histIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
+    histTitle: { color: c.text, fontFamily: F.sb, fontSize: 14.5, lineHeight: 19 },
+    histSub: { color: c.faint, fontFamily: F.m, fontSize: 12, marginTop: 2 },
+    histNew: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.accent, borderRadius: 999, paddingVertical: 12, marginTop: 6, marginBottom: 8 },
+    histNewText: { color: c.onAccent, fontFamily: F.b, fontSize: 14 },
+    histEmpty: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 20, textAlign: 'center' },
+    histNote: { color: c.faint, fontFamily: F.m, fontSize: 12, marginTop: 16, lineHeight: 17 },
   });
