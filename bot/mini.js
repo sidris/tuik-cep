@@ -125,7 +125,11 @@ function chartEl(chart) {
     const xi = []; for (let i = 0; i < n - 1; i += adim) xi.push(i);
     if (xi.length > 1 && (n - 1 - xi[xi.length - 1]) * (R - L) / Math.max(1, n - 1) < lw) xi.pop();
     xi.push(n - 1);
-    xi.forEach((i) => { const t = String(labels[i] || ''), yar = t.length * 3.1; svg += '<text x="' + Math.max(L + yar, Math.min(R - yar, x(i))) + '" y="' + (H - 6) + '" font-size="10.5" fill="var(--muted)" text-anchor="middle">' + esc(t) + '</text>'; });
+    // Kenara yaslanan etiketler kayabilir: yerleşimden sonra çakışan ara etiketi at (son etiket hep kalır)
+    const xp = (i) => { const yar = String(labels[i] || '').length * 3.1; return Math.max(L + yar, Math.min(R - yar, x(i))); };
+    const tut = [];
+    xi.forEach((i, j) => { if (j === xi.length - 1) { while (tut.length > 1 && xp(i) - xp(tut[tut.length - 1]) < lw - 10) tut.pop(); tut.push(i); } else if (!tut.length || xp(i) - xp(tut[tut.length - 1]) >= lw - 10) tut.push(i); });
+    tut.forEach((i) => { svg += '<text x="' + xp(i) + '" y="' + (H - 6) + '" font-size="10.5" fill="var(--muted)" text-anchor="middle">' + esc(String(labels[i] || '')) + '</text>'; });
     // en yüksek / en düşük: grafiğin içinde, ilgili noktanın yanında
     { const d0 = ser[0].data; let ia = -1, ib = -1; d0.forEach((v, i) => { if (v == null) return; if (ia < 0 || v > d0[ia]) ia = i; if (ib < 0 || v < d0[ib]) ib = i; });
       if (ia >= 0 && ib >= 0 && ia !== ib) {

@@ -387,14 +387,19 @@ export function shortName(code, names) {
 
 export function buildCharts(outputs) {
   const names = {};
-  for (const o of outputs) for (const s of (o && o.seriler) || []) if (s.kod && s.ad) names[s.kod] = String(s.ad).slice(0, 60);
+  const tamAd = {}; // katalogdan gelen, formüle özgü ad (ör. "Yıllık TÜFE" / "Aylık TÜFE")
+  for (const o of outputs) for (const s of (o && o.seriler) || []) {
+    if (!s.kod || !s.ad) continue;
+    if (s.formul) tamAd[`${s.kod}|${s.formul}`] = String(s.ad).slice(0, 60);
+    else names[s.kod] = String(s.ad).slice(0, 60);
+  }
   const series = [];
   for (const o of outputs) {
     if (!o || !o.seri_kodu || !Array.isArray(o.rows)) continue;
     const rows = thin((o._tum || o.rows).filter((r) => typeof r[1] === "number"));
     if (rows.length < 4) continue;
     const f = FORMUL_ETIKET[String(o.formul)] || "";
-    const label = shortName(o.seri_kodu, names) + (f ? ` · ${f}` : "");
+    const label = tamAd[`${o.seri_kodu}|${o.formul}`] || (shortName(o.seri_kodu, names) + (f ? ` · ${f}` : ""));
     if (series.some((s) => s.label === label)) continue;
     series.push({ label, dates: rows.map((r) => r[0]), data: rows.map((r) => r[1]), formul: String(o.formul), code: o.seri_kodu, kaynak: o.kaynak || "TCMB EVDS" });
   }
@@ -628,7 +633,7 @@ export async function answerQuestion(env, history, question, now = new Date(), b
   let model = "";
   const finish = (text) => ({
     text: text || "Bir yanıt üretemedim, soruyu farklı sorar mısın?",
-    unverified: verifyNumbers(text || "", outputs), model, contents, charts: buildCharts(outputs), trace,
+    unverified: verifyNumbers(text || "", outputs), model, contents, charts: buildCharts(outputs), trace, outputs,
   });
   for (let round = 0; round <= MAX_ROUNDS; round++) {
     // Tur ya da süre sınırı dolduysa araçları kapatıp eldeki veriyle yanıt iste
@@ -645,13 +650,11 @@ export async function answerQuestion(env, history, question, now = new Date(), b
       return finish(res.content.parts.map((p) => p.text || "").join("").trim());
     }
     const responses = [];
-    for (const p of calls) {
-      let out;
-      try {
-        out = await runTool(env, p.functionCall.name, p.functionCall.args || {});
-      } catch (e) {
-        out = { hata: String(e.message || e) };
-      }
+    // Aynı turdaki araç çağrıları birbirinden bağımsız: paralel çalıştır (toplantı brifinginde 5-8 gösterge)
+    const sonuclar = await Promise.all(calls.map((p) => runTool(env, p.functionCall.name, p.functionCall.args || {}).catch((e) => ({ hata: String((e && e.message) || e) }))));
+    for (let i = 0; i < calls.length; i++) {
+      const p = calls[i];
+      const out = sonuclar[i];
       trace.push(`${p.functionCall.name}(${JSON.stringify(p.functionCall.args || {}).slice(0, 120)})${out.hata ? " HATA: " + out.hata.slice(0, 160) : ""}`);
       outputs.push(out);
       responses.push({ functionResponse: { name: p.functionCall.name, response: { sonuc: out } } });
@@ -721,7 +724,7 @@ async function handleTelegram(env, update) {
   if (text === "/start" || text === "/yardim") {
     await tg(env, "sendMessage", {
       chat_id: msg.chat.id,
-      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n• ABD enflasyonu ile Fed faizi nasıl seyretti?\n\n/gostergeler ile etkileşimli göstergeleri açabilir, /yeni ile sohbeti sıfırlayabilirsin.",
+      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n• ABD enflasyonu ile Fed faizi nasıl seyretti?\n\n/toplanti <konu> ile bir toplantı için ilgili göstergeleri özetletebilir, /gostergeler ile etkileşimli göstergeleri açabilir, /yeni ile sohbeti sıfırlayabilirsin.",
     });
     return;
   }
@@ -737,11 +740,18 @@ async function handleTelegram(env, update) {
     await tg(env, "sendMessage", { chat_id: msg.chat.id, text: "Yeni sohbet başladı." });
     return;
   }
+  const toplantiTg = /^\/toplant[ıi](\s|$)/i.test(text) || /^toplant[ıi]ya haz[ıi]rlan\b/i.test(text);
+  if (toplantiTg && !text.replace(/^\/toplant[ıi]/i, "").replace(/^toplant[ıi]ya haz[ıi]rlan/i, "").replace(/^[:\s-]+/, "").trim()) {
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, text: "Toplantının konusunu yaz, ör.\n/toplanti konut piyasası ve kredi\n/toplanti PPK öncesi enflasyon görünümü" });
+    return;
+  }
   await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
   let reply, charts = [];
   try {
     const history = await loadHistory(env, key);
-    const res = await answerQuestion(env, history, text.slice(0, 1000), new Date(), TIME_BUDGET_MS);
+    const q = text.slice(0, 1000);
+    const res = await answerQuestion(env, history, toplantiTg ? toplantiSorusu(q.replace(/^\/toplant[ıi]/i, "")) : q, new Date(), TIME_BUDGET_MS);
+    if (toplantiTg) res.charts = [];
     console.log("telegram iz", JSON.stringify(res.trace));
     charts = res.charts || [];
     await saveHistory(env, key, res.contents);
@@ -1364,7 +1374,7 @@ export async function katalogGostergesi(env, args, now = new Date()) {
       veri_baslangici: uc.kapsam_baslangic, en_yuksek: uc.en_yuksek, en_dusuk: uc.en_dusuk,
       yuzdelik: `Son değer, ${uc.kapsam_baslangic} sonrasındaki gözlemlerin %${uc.yuzdelik}'inden yüksek`,
     } : null,
-    seriler: [{ kod: def.kod, ad: def.kisa || def.ad }],
+    seriler: [{ kod: def.kod, ad: def.kisa || def.ad, formul: def.formul || def.units || "duzey" }],
     ...(tazelik && tazelik.yeni ? { not_tazelik: `Kaynaktan az önce ${tazelik.yeni} yeni gözlem alındı.` } : {}),
     ...(all._anlik ? { anlik_fiyat: { deger: all._anlik.deger, zaman_utc: all._anlik.zaman, kaynak: all._anlik.kaynak,
       not: all._anlik.mod === "yan" ? "Resmî seri TCMB kurudur; bu, piyasadaki anlık kurdur." : "Son satır resmî seri değil, anlık piyasa fiyatıdır (yetkili kaynak değil)." } } : {}),
@@ -1963,6 +1973,51 @@ export function deviceAllowed(env, device) {
   return !!device && list.includes(String(device).trim());
 }
 
+
+// ------------------------------------------------------------ toplantıya hazırlan
+
+export function toplantiSorusu(konu) {
+  const k = String(konu || "").replace(/^\s*(toplant[ıi]ya haz[ıi]rlan[:\s-]*)/i, "").trim().slice(0, 300);
+  return `TOPLANTIYA HAZIRLAN. Konu: «${k}».
+Bu konuda yapılacak bir toplantı için kısa bir brifing hazırla:
+1. Konuyla en ilgili 5-8 göstergeyi GÖSTERGE KİMLİKLERİ listesinden seç ve hepsini aynı turda katalog_gostergesi ile getir. Konu bir merkez bankası ya da faiz kararıysa merkez_bankasi_takvimi ve karar_metinleri; bir TÜİK verisiyse tuik_bultenleri de kullan.
+2. Yanıtı şu başlıklarla, kısa ve sade ver:
+Özet: 2-3 cümle.
+Göstergeler: her gösterge tek satır; son değer ve dönemi, önceki döneme göre değişim, varsa uç değer ifadesi.
+Dikkat çeken noktalar: 2-3 madde.
+Yaklaşan veriler ve toplantılar: biliniyorsa tarihleriyle.
+Gelebilecek sorular: toplantıda sorulabilecek 3 soru.
+Yalnızca araçlardan gelen verilere dayan; tahmin, tavsiye veya kurum görüşü ekleme. Markdown işareti (#, **) kullanma.`;
+}
+
+export function toplantiKartlari(outputs, now = new Date()) {
+  const out = [];
+  for (const o of outputs) {
+    if (!o || !o.id || !o._tum || out.some((k) => k.id === o.id)) continue;
+    const def = INDICATORS.find((d) => d.id === o.id);
+    if (!def) continue;
+    const card = indicatorCard(def, o._tum, now);
+    if (!card) continue;
+    out.push({ id: card.id, ad: card.ad, deger: card.deger, tarih: card.tarih, degisim: card.degisim, kaynak: card.kaynak,
+      ...(card.uc ? { uc: card.uc.kisa || card.uc.metin } : {}), spark: card.gecmis.v.slice(-24) });
+  }
+  return out.slice(0, 10);
+}
+
+export function tohumGecmis(gecmis) {
+  const c = [];
+  for (const m of gecmis.slice(-8)) {
+    const t = String((m && m.metin) || "").slice(0, 1500).trim();
+    if (!t) continue;
+    const role = m.rol === "bot" ? "model" : "user";
+    if (c.length && c[c.length - 1].role === role) c[c.length - 1].parts[0].text += "\n" + t;
+    else c.push({ role, parts: [{ text: t }] });
+  }
+  while (c.length && c[0].role !== "user") c.shift();
+  if (c.length && c[c.length - 1].role === "user") c.pop();
+  return c;
+}
+
 async function handleAppChat(env, request) {
   const device = request.headers.get("x-device") || "";
   if (!deviceAllowed(env, device)) {
@@ -1980,10 +2035,17 @@ async function handleAppChat(env, request) {
   const oturum = String(body.oturum || "varsayilan").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "varsayilan";
   if (!soru) return Response.json({ hata: "Soru boş" }, { status: 400 });
   const key = `app:${oturum}`;
+  const toplanti = body.mod === "toplanti";
   try {
-    const res = await answerQuestion(env, await loadHistory(env, key), soru);
+    let history = await loadHistory(env, key);
+    // Sunucudaki bağlam süresi dolmuş eski bir sohbet sürdürülüyorsa uygulamanın gönderdiği son mesajlarla tohumla
+    if (!history.length && Array.isArray(body.gecmis)) history = tohumGecmis(body.gecmis);
+    const res = await answerQuestion(env, history, toplanti ? toplantiSorusu(soru) : soru);
     await saveHistory(env, key, res.contents);
-    return Response.json({ yanit: res.text, grafikler: res.charts || [], dogrulanamayan: res.unverified, model: res.model });
+    return Response.json({
+      yanit: res.text, grafikler: toplanti ? [] : res.charts || [], dogrulanamayan: res.unverified, model: res.model,
+      ...(toplanti ? { mod: "toplanti", kartlar: toplantiKartlari(res.outputs || []) } : {}),
+    });
   } catch (e) {
     console.log("app hata", e && e.stack);
     return Response.json({ hata: "Şu an yanıt veremiyorum (veri kaynağına ulaşılamadı). Birazdan tekrar dener misin?" }, { status: 502 });
