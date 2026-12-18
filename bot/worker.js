@@ -1114,7 +1114,8 @@ export async function buildPolicyPeers(env, now = new Date()) {
         const last = past[past.length - 1];
         son = last[1]; tarih = isoLabel(last[0], "g"); guncel = true;
       } else if (FRESH_PEERS[c] && env.FRED_API_KEY) {
-        const daily = await fredSeries(env, FRESH_PEERS[c][0], start, today);
+        let daily = await fredSeries(env, FRESH_PEERS[c][0], start, today);
+        daily = kararUygula({ id: c === "USA" ? "fed" : "ecb" }, daily.map(([t, v]) => [isoDate(t), v]), await kararlar(env).catch(() => [])).rows;
         if (daily.length) {
           rows = monthEnds(daily);
           son = daily[daily.length - 1][1]; tarih = isoLabel(daily[daily.length - 1][0], "g"); guncel = true;
@@ -1135,10 +1136,42 @@ export async function buildPolicyPeers(env, now = new Date()) {
   };
 }
 
+// ------------------------------------------------------------ açıklanan ama henüz yürürlüğe girmemiş faiz kararı
+// FRED, ECB/Fed faizini yürürlük tarihinden itibaren gösterir (ECB'de karar ile yürürlük arasında ~1 hafta var).
+// Karar metni kaydedildiyse, yürürlüğe kadar açıklanan yeni faizi göster.
+const KARAR_SERI = { ecb: { banka: "ECB", sec: (a) => Math.min(...a) }, fed: { banka: "Fed", sec: (a) => Math.max(...a) } };
+
+export function kararFaizi(k, sec) {
+  const nums = (String((k && k.faiz) || "").match(/\d+(?:[.,]\d+)?/g) || []).map((x) => Number(x.replace(",", "."))).filter((v) => Number.isFinite(v) && v > -2 && v < 30);
+  return nums.length ? sec(nums) : null;
+}
+
+export function kararUygula(def, rows, liste) {
+  const m = KARAR_SERI[def && def.id];
+  if (!m || !Array.isArray(rows) || rows.length < 2 || !Array.isArray(liste)) return { rows, karar: null };
+  const k = liste.filter((x) => x && x.banka === m.banka && x.tarih).sort((a, b) => (String(a.tarih) < String(b.tarih) ? 1 : -1))[0];
+  if (!k || !["artis", "indirim"].includes(k.yon)) return { rows, karar: null };
+  const t = String(k.tarih).slice(0, 10);
+  const once = rows.filter(([d]) => d < t);
+  if (!once.length) return { rows, karar: null };
+  const eski = once[once.length - 1][1];
+  // Önce başlıktaki "25 baz puan" adımı (en güvenilir), yoksa metindeki faiz düzeyi
+  const bp = String(`${k.baslik || ""} ${k.ozet || ""}`).match(/(\d{1,3})\s*baz\s*puan/i);
+  const yeni = bp ? Math.round((eski + (k.yon === "artis" ? 1 : -1) * Number(bp[1]) / 100) * 10000) / 10000 : kararFaizi(k, m.sec);
+  if (yeni == null) return { rows, karar: null };
+  // Yön ve büyüklük tutarlı olmalı; seri yeni faizi zaten gösteriyorsa dokunma
+  if (Math.abs(rows[rows.length - 1][1] - yeni) < 1e-9) return { rows, karar: null };
+  if ((k.yon === "artis" && !(yeni > eski)) || (k.yon === "indirim" && !(yeni < eski)) || Math.abs(yeni - eski) > 1) return { rows, karar: null };
+  const out = rows.map(([d, v]) => (d >= t ? [d, yeni] : [d, v]));
+  if (out[out.length - 1][0] < t) out.push([t, yeni]);
+  return { rows: out, karar: { tarih: t, faiz: yeni, banka: m.banka } };
+}
+
 export async function cardsFor(env, defs, now = new Date(), years = 5) {
   const today = todayTR(now);
   const meta = env.DB ? await seriMeta(env).catch(() => ({})) : {};
   const anl = defs.some((d) => ANLIK[d.id]) ? await anlikFiyatlar(env).catch(() => ({})) : {};
+  const kList = defs.some((d) => KARAR_SERI[d.id]) ? await kararlar(env).catch(() => []) : [];
   return Promise.all(defs.map(async (def) => {
     try {
       if (def.kaynak === "fred" && !env.FRED_API_KEY) return null;
@@ -1159,9 +1192,16 @@ export async function cardsFor(env, defs, now = new Date(), years = 5) {
         const norm = rows.filter((r) => typeof r[1] === "number").map(([t, v]) => [isoDate(t), v]);
         ({ rows, anlik } = anlikUygula(def, norm, anl[def.id], now));
       }
+      let kararNot = null;
+      if (KARAR_SERI[def.id]) {
+        const norm = rows.filter((r) => typeof r[1] === "number").map(([t, v]) => [isoDate(t), v]);
+        const r = kararUygula(def, norm, kList);
+        if (r.karar) { rows = r.rows; kararNot = r.karar; }
+      }
       const card = indicatorCard(def, rows, now);
       if (card) {
         card.cekim = cekim;
+        if (kararNot) card.not = `${isoLabel(kararNot.tarih, "g")} kararıyla açıklanan faiz; yürürlüğe girene kadar FRED önceki faizi gösterir.`;
         if (anlik) card.anlik = { deger: fmtValue(def, anlik.deger), zaman: anlik.zaman, kaynak: anlik.kaynak, mod: anlik.mod };
         const son = card.gecmis.t[card.gecmis.t.length - 1];
         const gecikme = Math.round((now - new Date(son)) / 86400000);
@@ -1321,6 +1361,7 @@ async function rowsFor(env, def, start, now = new Date()) {
     const anl = await anlikFiyatlar(env).catch(() => ({}));
     ({ rows: out, anlik } = anlikUygula(def, out, anl[def.id], now));
   }
+  if (KARAR_SERI[def.id]) out = kararUygula(def, out, await kararlar(env).catch(() => [])).rows;
   // Kullanılan anlık fiyat bilgisi (JSON'a girmez)
   Object.defineProperty(out, "_anlik", { value: anlik, enumerable: false });
   return out;
@@ -1556,7 +1597,7 @@ export async function buildIndicators(env, now = new Date(), only = null) {
   return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: kartSirala(cards.filter(Boolean)), ppk, faizler, takvim: CB_MEETINGS };
 }
 
-const IND_CACHE = "gostergeler-v9";
+const IND_CACHE = "gostergeler-v10";
 
 // ------------------------------------------------------------ ekonomik gündem ve akıllı soru önerileri
 
