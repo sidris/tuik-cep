@@ -150,7 +150,7 @@ assert.ok(JSON.stringify(ind).length < 400000);
 const H = { "x-device": "ExponentPushToken[a]" };
 const g1 = await worker.fetch(new Request("https://x/gostergeler", { headers: H }), fenv, {});
 assert.equal(g1.status, 200);
-assert.ok(kv.get("gostergeler-v9"));
+assert.ok(kv.get("gostergeler-v10"));
 const lite = await (await worker.fetch(new Request("https://x/gostergeler?ozet=1", { headers: H }), fenv, {})).json();
 assert.ok(lite.kartlar[0].kisa.length > 1 && !lite.kartlar[0].gecmis);
 let al = await (await worker.fetch(new Request("https://x/alarmlar", { method: "POST", headers: H, body: JSON.stringify({ id: "usd", esik: "41,5", son: 51 }) }), fenv, {})).json();
