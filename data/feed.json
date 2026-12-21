@@ -1,5 +1,238 @@
 [
  {
+  "id": 58182,
+  "title": "Tüketici Güven Endeksi",
+  "period": "Aralık 2026",
+  "date": "2026-12-21T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58182",
+  "headline": "Tüketici güven endeksi 85,6 oldu",
+  "next_release": "21 Ocak 2027",
+  "charts": [
+   {
+    "title": "Tüketici güven endeksi, Aralık 2026",
+    "type": "line",
+    "labels": [
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11",
+     "2026-12"
+    ],
+    "series": [
+     {
+      "label": "Tüketici Güven Endeksi",
+      "data": [
+       80.96,
+       82.07,
+       85.86,
+       83.86,
+       84.79,
+       85.06,
+       83.52,
+       84.25,
+       83.87,
+       83.63,
+       84.98,
+       83.49,
+       83.72,
+       85.69,
+       85.04,
+       85.5,
+       85.76,
+       87.93,
+       89.83,
+       90.77,
+       91.92,
+       84.82,
+       86.81,
+       85.58
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Tüketici güven endeksi Aralık'ta %1,4 azalarak 85,6 oldu",
+   "ozet": "TÜİK ve TCMB işbirliğiyle yürütülen tüketici eğilim anketi sonuçlarına göre tüketici güven endeksi, Aralık 2026'da bir önceki aya göre %1,4 azalarak 85,6 oldu. Kasım ayında 86,8 seviyesinde bulunan endeksin tüm alt kalemlerinde Aralık ayında düşüş görüldü. Endeks, 100 değerinin altında kalarak kötümser durum alanındaki seyrini sürdürdü.",
+   "one_cikanlar": [
+    "Tüketici güven endeksi Kasım ayındaki 86,8 seviyesinden 85,6'ya geriledi.",
+    "Aralık ayında endeksin tüm alt kalemlerinde bir önceki aya göre düşüş yaşandı.",
+    "En belirgin azalış, %2,1 düşüşle 66,9 seviyesine gerileyen mevcut dönemde hanenin maddi durumu endeksinde gerçekleşti.",
+    "Dayanıklı tüketim mallarına harcama yapma düşüncesi %1,2 azalarak 104,0'a inse de 100 eşik değerinin üzerindeki tek alt endeks olmaya devam etti."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Tüketici güven endeksi",
+     "deger": "85,6",
+     "degisim": "bir önceki aya göre: %-1,4"
+    },
+    {
+     "etiket": "Mevcut dönemde hanenin maddi durumu",
+     "deger": "66,9",
+     "degisim": "bir önceki aya göre: %-2,1"
+    },
+    {
+     "etiket": "Gelecek 12 aylık dönemde hanenin maddi durum beklentisi",
+     "deger": "89,0",
+     "degisim": "bir önceki aya göre: %-0,5"
+    },
+    {
+     "etiket": "Gelecek 12 aylık dönemde genel ekonomik durum beklentisi",
+     "deger": "82,4",
+     "degisim": "bir önceki aya göre: %-2,0"
+    },
+    {
+     "etiket": "Gelecek 12 aylık dönemde dayanıklı tüketim mallarına harcama yapma düşüncesi",
+     "deger": "104,0",
+     "degisim": "bir önceki aya göre: %-1,2"
+    }
+   ],
+   "yorum": "",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-21T07:00:54+00:00"
+ },
+ {
+  "id": 58112,
+  "title": "Yurt Dışı Üretici Fiyat Endeksi",
+  "period": "Kasım 2026",
+  "date": "2026-12-21T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58112",
+  "headline": "Yurt Dışı Üretici Fiyat Endeksi (YD-ÜFE) yıllık %31,32 arttı, aylık %0,59 azaldı",
+  "next_release": "20 Ocak 2027",
+  "charts": [
+   {
+    "title": "YD-ÜFE yıllık değişim oranı (%), Kasım 2026",
+    "type": "line",
+    "labels": [
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11"
+    ],
+    "series": [
+     {
+      "label": "YD-ÜFE yıllık değişim oranı(%)",
+      "data": [
+       23.5,
+       20.47,
+       20.08,
+       19.34,
+       22.92,
+       25.34,
+       28.38,
+       30.06,
+       28.01,
+       27.71,
+       28.75,
+       31.19,
+       32.46,
+       35.12,
+       35.55,
+       35.4,
+       35.07,
+       34.16,
+       30.33,
+       29.67,
+       32.6,
+       33.64,
+       33.45,
+       31.32
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "YD-ÜFE Kasım 2026'da yıllık %31,32 arttı, aylık %0,59 azaldı",
+   "ozet": "Yurt Dışı Üretici Fiyat Endeksi (YD-ÜFE) 2026 yılı Kasım ayında bir önceki aya göre %0,59 azalış, bir önceki yılın aynı ayına göre %31,32 artış gösterdi. Endeks, on iki aylık ortalamalara göre %33,14, bir önceki yılın Aralık ayına göre ise %28,89 yükseldi. Sektörel bazda yıllık artış madencilik ve taş ocakçılığında %32,67, imalatta %31,29 olarak gerçekleşti.",
+   "one_cikanlar": [
+    "YD-ÜFE yıllık %31,32 arttı, aylık %0,59 geriledi.",
+    "Yıllık bazda en yüksek artış %98,37 ile enerji grubunda kaydedildi.",
+    "Aylık bazda enerji grubu %15,10 azalarak en belirgin düşüşü gösterdi.",
+    "İmalat ürünleri fiyatları aylık %0,58, madencilik ve taş ocakçılığı %1,30 azaldı."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "YD-ÜFE (Yıllık)",
+     "deger": "%31,32",
+     "degisim": "önceki ay: %33,45"
+    },
+    {
+     "etiket": "YD-ÜFE (Aylık)",
+     "deger": "-%0,59",
+     "degisim": "önceki ay: %0,75"
+    },
+    {
+     "etiket": "YD-ÜFE (12 Aylık Ortalama)",
+     "deger": "%33,14",
+     "degisim": "önceki ay: %33,17"
+    },
+    {
+     "etiket": "İmalat (Yıllık)",
+     "deger": "%31,29",
+     "degisim": "önceki ay: %33,36"
+    },
+    {
+     "etiket": "Enerji (Aylık)",
+     "deger": "-%15,10",
+     "degisim": "önceki ay: %2,45"
+    },
+    {
+     "etiket": "Enerji (Yıllık)",
+     "deger": "%98,37",
+     "degisim": "önceki ay: %144,50"
+    }
+   ],
+   "yorum": "Ekim ayında %33,45 olan yıllık YD-ÜFE artışı Kasım'da %31,32'ye gerilerken, aylık değişim de %0,75'ten -%0,59'a inerek negatif alana geçti. Aylık bazdaki düşüşü özellikle %15,10 gerileyen enerji kalemi ile imalat ve madencilik sektörlerindeki azalışlar sürükledi.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-21T07:01:10+00:00"
+ },
+ {
   "id": 58349,
   "title": "Konut ve İş Yeri Satış İstatistikleri",
   "period": "Kasım 2026",
