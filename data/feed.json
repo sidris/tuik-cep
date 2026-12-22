@@ -1,5 +1,124 @@
 [
  {
+  "id": 58087,
+  "title": "Tarımsal Girdi Fiyat Endeksi",
+  "period": "Ekim 2026",
+  "date": "2026-12-22T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58087",
+  "headline": "Tarımsal girdi fiyat endeksi (Tarım-GFE) yıllık %34,43 arttı, aylık %3,64 arttı",
+  "next_release": "20 Ocak 2027",
+  "charts": [
+   {
+    "title": "Tarım-GFE yıllık değişim oranı (%), Ekim 2026",
+    "type": "line",
+    "labels": [
+     "2024-11",
+     "2024-12",
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10"
+    ],
+    "series": [
+     {
+      "label": "Tarım-GFE yıllık değişim oranı (%)",
+      "data": [
+       32.92,
+       32.49,
+       30.49,
+       28.92,
+       29.73,
+       30.12,
+       31.8,
+       33.88,
+       34.22,
+       34.09,
+       34.6,
+       33.66,
+       34.24,
+       33.15,
+       30.59,
+       31.55,
+       34.26,
+       38.97,
+       36.65,
+       32.06,
+       27.62,
+       30.28,
+       32.36,
+       34.43
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Tarım-GFE Ekim 2026'da yıllık %34,43, aylık %3,64 arttı",
+   "ozet": "Tarımsal girdi fiyat endeksi (Tarım-GFE), 2026 yılı Ekim ayında bir önceki aya göre %3,64, bir önceki yılın aynı ayına göre %34,43 artış kaydetti. Ana gruplardan tarımda kullanılan mal ve hizmetler endeksi yıllık %36,47 yükselirken, tarımsal yatırıma katkı sağlayan mal ve hizmetler endeksi %21,94 arttı. Yıllık bazda en yüksek artış %60,58 ile enerji ve yağlayıcılarda, aylık bazda ise %5,51 ile hayvan yeminde gerçekleşti.",
+   "one_cikanlar": [
+    "Tarım-GFE yıllık %34,43, aylık %3,64 arttı.",
+    "Tarımda kullanılan mal ve hizmetler endeksi yıllık %36,47 yükseldi.",
+    "Tarımsal yatırıma katkı sağlayan mal ve hizmetler endeksi yıllık %21,94 arttı.",
+    "En yüksek artışlar yıllıkta %60,58 ile enerji ve yağlayıcılarda, aylıkta %5,51 ile hayvan yeminde görüldü."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Tarım-GFE",
+     "deger": "1 113,08",
+     "degisim": "yıllık: %34,43"
+    },
+    {
+     "etiket": "Tarım-GFE (Aylık)",
+     "deger": "%3,64",
+     "degisim": "önceki aya göre: %3,64"
+    },
+    {
+     "etiket": "Tarımda kullanılan mal ve hizmetler",
+     "deger": "1 092,62",
+     "degisim": "yıllık: %36,47"
+    },
+    {
+     "etiket": "Tarımsal yatırıma katkı sağlayan mal ve hizmetler",
+     "deger": "1 276,51",
+     "degisim": "yıllık: %21,94"
+    },
+    {
+     "etiket": "Enerji ve yağlayıcılar",
+     "deger": "%60,58",
+     "degisim": "yıllık: %60,58"
+    },
+    {
+     "etiket": "Hayvan yemi",
+     "deger": "%5,51",
+     "degisim": "aylık: %5,51"
+    }
+   ],
+   "yorum": "Eylül ayında %32,36 olan yıllık artış Ekim'de %34,43'e yükselirken, aylık artış oranı %3,78'den %3,64'e sınırlı bir yavaşlama gösterdi. Yıllık artışı %36,47 ile tarımda kullanılan mal ve hizmetler ile %60,58 artan enerji ve yağlayıcılar yukarı taşırken, tarımsal yatırıma katkı sağlayan mal ve hizmetlerdeki %21,94'lük artış endeksi frenledi.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-22T07:36:01+00:00"
+ },
+ {
   "id": 58182,
   "title": "Tüketici Güven Endeksi",
   "period": "Aralık 2026",
