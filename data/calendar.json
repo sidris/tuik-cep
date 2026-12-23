@@ -1,10 +1,5 @@
 [
  {
-  "title": "Hizmet, Perakende Ticaret ve İnşaat Güven Endeksleri",
-  "date": "2026-12-23",
-  "source_id": 58160
- },
- {
   "title": "Ekonomik Güven Endeksi",
   "date": "2026-12-28",
   "source_id": 58126
@@ -93,6 +88,11 @@
   "title": "Tüketici Güven Endeksi",
   "date": "2027-01-21",
   "source_id": 58182
+ },
+ {
+  "title": "Hizmet, Perakende Ticaret ve İnşaat Güven Endeksleri",
+  "date": "2027-01-25",
+  "source_id": 58161
  },
  {
   "title": "İl Bazında Gayrisafi Yurt İçi Hasıla",
