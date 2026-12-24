@@ -6,7 +6,7 @@ import { forRN, weeklySvg } from './cards';
 import { IconBell, IconCalendar, IconChevronLeft, IconDoc, IconGlobe, IconPulse, IconSpark } from './Icons';
 import { F, type Colors } from './theme';
 
-export type InboxEntry = { no: string; tur: 'alarm' | 'sabah' | 'ppk' | 'haftalik' | 'bulten' | 'karar'; baslik: string; metin?: string; zaman: string; tab?: string; veri?: any; id?: number };
+export type InboxEntry = { no: string; tur: 'alarm' | 'sabah' | 'ppk' | 'haftalik' | 'bulten' | 'karar' | 'revizyon'; baslik: string; metin?: string; zaman: string; tab?: string; veri?: any; id?: number };
 
 const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 function when(iso: string) {
@@ -19,8 +19,8 @@ function when(iso: string) {
   return `${d.getDate()} ${AY[d.getMonth()]} ${hm}`;
 }
 
-const ICON = { alarm: IconBell, sabah: IconCalendar, ppk: IconPulse, haftalik: IconSpark, bulten: IconDoc, karar: IconGlobe } as const;
-const LABEL = { alarm: 'Alarm', sabah: 'Sabah özeti', ppk: 'PPK', haftalik: 'Haftalık özet', bulten: 'TÜİK bülteni', karar: 'Faiz kararı' } as const;
+const ICON = { alarm: IconBell, sabah: IconCalendar, ppk: IconPulse, haftalik: IconSpark, bulten: IconDoc, karar: IconGlobe, revizyon: IconPulse } as const;
+const LABEL = { alarm: 'Alarm', sabah: 'Sabah özeti', ppk: 'PPK', haftalik: 'Haftalık özet', bulten: 'TÜİK bülteni', karar: 'Faiz kararı', revizyon: 'Revizyon' } as const;
 
 export function InboxModal({
   visible, onClose, c, items, seen, loading, onRefresh, onOpen,

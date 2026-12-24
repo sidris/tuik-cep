@@ -19,12 +19,13 @@ import { F, type Colors } from './theme';
 import { IconArrowUp, IconClock, IconClose, IconDoc, IconMic, IconPlus, IconSpark } from './Icons';
 import Svg, { Polyline } from 'react-native-svg';
 import { PromptCards } from './PromptCards';
+import { shareBrifingPdf } from './pdf';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
 type Kart = { id: string; ad: string; deger: string; tarih: string; degisim?: { metin: string; yon: number; kiyas?: string }; kaynak?: string; uc?: string; spark?: number[] };
 type Msg = {
   id: string; role: 'user' | 'bot'; text: string; charts?: ChartData[]; warn?: boolean; error?: boolean;
-  mod?: 'toplanti'; kartlar?: Kart[]; retryQ?: string; retryMod?: 'toplanti';
+  mod?: 'toplanti'; kartlar?: Kart[]; retryQ?: string; retryMod?: 'toplanti'; model?: string;
 };
 type Conv = { id: string; baslik: string; zaman: number; msgs: Msg[] };
 const DOWN = '#2F6FD0';
@@ -255,7 +256,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
       if (!r.ok) throw new Error(j.hata || `Sunucu hatası (HTTP ${r.status})`);
       bot = {
         id: newId(), role: 'bot', text: j.yanit || '', charts: j.grafikler || [], warn: (j.dogrulanamayan || []).length > 0,
-        ...(j.mod === 'toplanti' ? { mod: 'toplanti' as const, kartlar: j.kartlar || [] } : {}),
+        ...(j.mod === 'toplanti' ? { mod: 'toplanti' as const, kartlar: j.kartlar || [], model: j.model } : {}),
       };
     } catch (e: any) {
       const raw = String(e?.message ?? e);
@@ -274,6 +275,20 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
     const i = msgs.findIndex((x) => x.id === item.id);
     const base = msgs.slice(0, Math.max(0, i - 1));
     send(item.retryQ, item.retryMod ?? 'sor', base);
+  };
+
+  const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+  const brifingPdf = async (item: Msg) => {
+    const i = msgs.findIndex((x) => x.id === item.id);
+    const konu = [...msgs.slice(0, i)].reverse().find((x) => x.role === 'user')?.text ?? 'Toplantı';
+    setPdfBusy(item.id);
+    try {
+      await shareBrifingPdf(konu, item.text, item.kartlar ?? [], item.model);
+    } catch (e: any) {
+      setMicErr(`PDF hazırlanamadı: ${e?.message ?? e}`);
+    } finally {
+      setPdfBusy(null);
+    }
   };
 
   const renderKart = (k: Kart) => {
@@ -317,6 +332,12 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
             </View>
           )}
           <Text selectable style={[s.botText, item.error && { color: c.accent }]}>{item.text}</Text>
+          {item.mod === 'toplanti' && !item.error && (
+            <Pressable onPress={() => brifingPdf(item)} disabled={!!pdfBusy} hitSlop={6} style={({ pressed }) => [s.retryBtn, { flexDirection: 'row', alignItems: 'center', gap: 6 }, (pressed || !!pdfBusy) && { opacity: 0.6 }]}>
+              {pdfBusy === item.id ? <ActivityIndicator size="small" color={c.onAccent} /> : <IconDoc size={15} color={c.onAccent} />}
+              <Text style={s.retryText}>PDF olarak paylaş</Text>
+            </Pressable>
+          )}
           {item.error && !!item.retryQ && (
             <Pressable onPress={() => retry(item)} disabled={busy} hitSlop={6} style={({ pressed }) => [s.retryBtn, (pressed || busy) && { opacity: 0.6 }]}>
               <Text style={s.retryText}>Tekrar dene</Text>
@@ -334,6 +355,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
     );
 
   const empty = msgs.length === 0;
+  const toplantiAc = () => { setMode('toplanti'); setTimeout(() => textRef.current?.focus(), 80); };
 
   const histRow = (cv: Conv) => (
     <Pressable key={cv.id} onPress={() => openConv(cv)} style={({ pressed }) => [s.histRow, pressed && { opacity: 0.7 }]}>
@@ -379,6 +401,16 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
           <Text style={s.hello}>Merhaba{name ? ` ${name}` : ''}</Text>
           <Text style={s.helloSub}>Neye bakalım?</Text>
           <PromptCards c={c} token={token} onSend={(q) => send(q, 'sor')} />
+          {mode !== 'toplanti' && (
+            <Pressable onPress={toplantiAc} style={({ pressed }) => [s.meetCard, pressed && { opacity: 0.85 }]}>
+              <View style={s.meetIcon}><IconDoc size={18} color={c.accent} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.meetTitle}>Toplantıya hazırlan</Text>
+                <Text style={s.meetSub}>Konuyu yaz; ilgili göstergeleri ve brifingi hazırlayayım</Text>
+              </View>
+              <Text style={s.meetArrow}>›</Text>
+            </Pressable>
+          )}
           {hist.length > 0 && (
             <View style={{ marginTop: 22 }}>
               <View style={s.recentHead}>
@@ -396,13 +428,15 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
           <View style={s.chatTop}>
             <Text style={s.chatTitle}>Asistan</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable onPress={() => setShowHist(true)} hitSlop={10} accessibilityLabel="Sohbet geçmişi" style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.7 }]}>
-                <IconClock size={16} color={c.text} />
-                <Text style={s.newText}>Geçmiş</Text>
+              <Pressable onPress={toplantiAc} disabled={busy} hitSlop={8} accessibilityLabel="Toplantıya hazırlan" style={({ pressed }) => [s.newBtn, mode === 'toplanti' && { backgroundColor: c.accentSoft }, pressed && { opacity: 0.7 }]}>
+                <IconDoc size={16} color={c.accent} />
+                <Text style={[s.newText, { color: c.accent }]}>Toplantı</Text>
               </Pressable>
-              <Pressable onPress={reset} hitSlop={10} style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.7 }]}>
-                <IconPlus size={16} color={c.text} />
-                <Text style={s.newText}>Yeni</Text>
+              <Pressable onPress={() => setShowHist(true)} hitSlop={8} accessibilityLabel="Sohbet geçmişi" style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.7 }]}>
+                <IconClock size={17} color={c.text} />
+              </Pressable>
+              <Pressable onPress={reset} hitSlop={8} accessibilityLabel="Yeni sohbet" style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.7 }]}>
+                <IconPlus size={17} color={c.text} />
               </Pressable>
             </View>
           </View>
@@ -432,19 +466,16 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
       )}
 
       <View ref={inputRef} style={s.inputWrap} collapsable={false}>
-        <View style={s.modeRow}>
-          <Pressable
-            onPress={() => { setMode(mode === 'toplanti' ? 'sor' : 'toplanti'); if (mode !== 'toplanti') setTimeout(() => textRef.current?.focus(), 50); }}
-            disabled={busy}
-            hitSlop={6}
-            style={({ pressed }) => [s.modeChip, mode === 'toplanti' && s.modeChipOn, pressed && { opacity: 0.75 }]}
-          >
-            <IconDoc size={15} color={mode === 'toplanti' ? c.onAccent : c.accent} />
-            <Text style={[s.modeText, mode === 'toplanti' && { color: c.onAccent }]}>Toplantıya hazırlan</Text>
-            {mode === 'toplanti' && <IconClose size={13} color={c.onAccent} />}
-          </Pressable>
-          {mode === 'toplanti' && <Text style={s.modeHint} numberOfLines={2}>Konuyu yaz; ilgili göstergeleri özetleyeyim.</Text>}
-        </View>
+        {mode === 'toplanti' && (
+          <View style={s.modeRow}>
+            <Pressable onPress={() => setMode('sor')} disabled={busy} hitSlop={6} style={({ pressed }) => [s.modeChip, s.modeChipOn, pressed && { opacity: 0.75 }]}>
+              <IconDoc size={15} color={c.onAccent} />
+              <Text style={[s.modeText, { color: c.onAccent }]}>Toplantıya hazırlan</Text>
+              <IconClose size={13} color={c.onAccent} />
+            </Pressable>
+            <Text style={s.modeHint} numberOfLines={2}>Konuyu yaz; ilgili göstergeleri özetleyeyim.</Text>
+          </View>
+        )}
         <View style={s.inputPill}>
           <TextInput
             ref={textRef}
@@ -486,9 +517,9 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
 
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
-    homeWrap: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 12 },
+    homeWrap: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
     hello: { color: c.accent, fontFamily: F.xb, fontSize: 38, letterSpacing: -0.8, lineHeight: 46 },
-    helloSub: { color: c.muted, fontFamily: F.m, fontSize: 19, marginTop: 4, marginBottom: 26 },
+    helloSub: { color: c.muted, fontFamily: F.m, fontSize: 19, marginTop: 4, marginBottom: 20 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
     card: { width: '48.5%', height: 150, backgroundColor: c.surface, borderRadius: 26, padding: 18, justifyContent: 'space-between' },
     cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
@@ -515,6 +546,12 @@ const makeStyles = (c: Colors) =>
     },
     input: { flex: 1, maxHeight: 120, color: c.text, fontFamily: F.m, fontSize: 16, paddingTop: 10, paddingBottom: 10 },
     sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
+    iconBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    meetCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.accentSoft, borderRadius: 22, paddingVertical: 14, paddingHorizontal: 16, marginTop: 12 },
+    meetIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
+    meetTitle: { color: c.accent, fontFamily: F.xb, fontSize: 15 },
+    meetSub: { color: c.text, fontFamily: F.m, fontSize: 12.5, marginTop: 2, lineHeight: 17 },
+    meetArrow: { color: c.accent, fontFamily: F.b, fontSize: 26 },
     userTag: { color: c.onAccent, opacity: 0.8, fontFamily: F.b, fontSize: 10.5, letterSpacing: 1, marginBottom: 3 },
     kartlar: { marginBottom: 14, gap: 8 },
     kartBaslik: { color: c.muted, fontFamily: F.b, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },

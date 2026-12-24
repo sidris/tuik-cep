@@ -6,6 +6,7 @@ import Svg, { Polyline } from 'react-native-svg';
 import { fmtNum, type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
 import { SinceView } from './Since';
+import { HeatMap } from './HeatMap';
 import type { ChartEvents } from './Chart';
 import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconPlus, IconSpark, IconStar } from './Icons';
 import { K_IND, K_IND_HIDDEN, trParts } from './cb';
@@ -199,6 +200,7 @@ export function IndicatorsScreen({
   const [cmpOpen, setCmpOpen] = useState(false);
   const [cmpKip, setCmpKip] = useState<CmpMode>('oto');
   const [sinceOpen, setSinceOpen] = useState(false);
+  const [heatOpen, setHeatOpen] = useState(false);
   const [fullHist, setFullHist] = useState<{ id: string; t: string[]; v: number[]; olaylar?: ChartEvents } | null>(null);
   const [peersOpen, setPeersOpen] = useState(false);
   const [alarms, setAlarms] = useState<Alarm[]>([]);
@@ -509,6 +511,15 @@ export function IndicatorsScreen({
             <View style={{ flex: 1 }}>
               <Text style={s.sinceTitle}>Son PPK’dan bu yana</Text>
               <Text style={s.sinceSub}>Kur, faiz, rezerv ve piyasalarda değişim · Enflasyon Raporu, yılbaşı veya seçtiğin tarihe göre de</Text>
+            </View>
+            <Text style={s.sinceArrow}>›</Text>
+          </Pressable>
+        )}
+        {!kat && !cmpMode && data && (
+          <Pressable style={({ pressed }) => [s.since, pressed && { opacity: 0.85 }]} onPress={() => setHeatOpen(true)}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.sinceTitle}>Isı haritası</Text>
+              <Text style={s.sinceSub}>Hangi göstergede olağan dışı hareket var? Tüm göstergeler tek ekranda, en hareketliler üstte</Text>
             </View>
             <Text style={s.sinceArrow}>›</Text>
           </Pressable>
@@ -842,6 +853,21 @@ export function IndicatorsScreen({
             <Text style={s.hint}>Önce kod denenir ve son değer gösterilir; doğruysa ekleyebilirsin.</Text>
             </>
             )}
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* Isı haritası */}
+      <Modal visible={heatOpen} animationType="slide" onRequestClose={() => setHeatOpen(false)}>
+        <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+          <View style={s.modalBar}>
+            <Pressable style={s.circleBtn} onPress={() => setHeatOpen(false)} hitSlop={8}>
+              <IconChevronLeft size={22} color={c.text} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
+            <Text style={[s.mName, { marginBottom: 8 }]}>Isı haritası</Text>
+            {heatOpen && <HeatMap c={c} cards={allCards.filter((k) => !hidden.includes(k.id))} onOpen={(k) => { setHeatOpen(false); setTimeout(() => setOpen(k), 250); }} />}
           </ScrollView>
         </View>
       </Modal>
