@@ -537,9 +537,9 @@ function fakeD1() {
   const now = new Date("2026-12-12T09:00:00Z");
   // yalnızca usd'yi tazele (parti=1, ilk sırada hangisi gelirse); doğrudan depolama işlevlerini dene
   const r1 = await storeRows(env8, "usd", [["2026-12-10", 50], ["2026-12-11", 51]], now);
-  assert.deepEqual(r1, { yeni: 2, revize: 0 });
+  assert.deepEqual(r1, { yeni: 2, revize: 0, degisen: [] });
   const r2 = await storeRows(env8, "usd", [["2026-12-10", 50], ["2026-12-11", 51.5], ["2026-12-12", 52]], now);
-  assert.deepEqual(r2, { yeni: 1, revize: 1 });
+  assert.deepEqual(r2, { yeni: 1, revize: 1, degisen: [{ t: "2026-12-11", eski: 51, yeni: 51.5 }] });
   const rev = DB._db.prepare("SELECT * FROM revizyon").all();
   assert.equal(rev.length, 1);
   assert.equal(rev[0].eski, 51);
