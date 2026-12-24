@@ -1268,6 +1268,7 @@ export async function storeRows(env, id, rows, now = new Date()) {
   const mevcut = new Map((results || []).map((r) => [r.t, r.v]));
   const stmts = [];
   let yeni = 0, revize = 0;
+  const degisen = [];
   const ins = env.DB.prepare("INSERT INTO gozlem (seri, t, v, ilk_v, ilk_cekim, guncelleme) VALUES (?1, ?2, ?3, ?3, ?4, ?4)");
   const upd = env.DB.prepare("UPDATE gozlem SET v = ?3, guncelleme = ?4 WHERE seri = ?1 AND t = ?2");
   const rev = env.DB.prepare("INSERT INTO revizyon (seri, t, eski, yeni, tarih) VALUES (?1, ?2, ?3, ?4, ?5)");
@@ -1275,10 +1276,11 @@ export async function storeRows(env, id, rows, now = new Date()) {
     if (!mevcut.has(t)) { stmts.push(ins.bind(id, t, v, zaman)); yeni++; }
     else if (Math.abs(mevcut.get(t) - v) > 1e-6 * Math.max(1, Math.abs(v))) {
       stmts.push(upd.bind(id, t, v, zaman), rev.bind(id, t, mevcut.get(t), v, zaman)); revize++;
+      degisen.push({ t, eski: mevcut.get(t), yeni: v });
     }
   }
   for (let i = 0; i < stmts.length; i += 200) await env.DB.batch(stmts.slice(i, i + 200));
-  return { yeni, revize };
+  return { yeni, revize, degisen };
 }
 
 // Vadesi gelen serileri kaynaktan çekip saklar. parti: tek çalıştırmada en fazla kaç seri
@@ -1300,6 +1302,31 @@ export async function kaynakGocu(env) {
     yapilan.push(anahtar);
   }
   return yapilan;
+}
+
+// ------------------------------------------------------------ revizyon takibi
+// Aylık, çeyreklik ve haftalık serilerde son 3 yıla ait gözlemlerin anlamlı düzeltmeleri bildirilir.
+export function onemliRevizyonlar(def, degisen, now = new Date()) {
+  if (!def || (def.frekansK || def.frekans) === "g") return [];
+  const sinir = new Date(now.getTime() - 3 * 366 * 86400000).toISOString().slice(0, 10);
+  const oranli = def.birim === "%" || def.degisim === "puan" || def.degisim === "bp";
+  return degisen
+    .filter(({ t, eski, yeni }) => t >= sinir && Number.isFinite(eski) && Number.isFinite(yeni)
+      && (oranli ? Math.abs(yeni - eski) >= 0.05 : Math.abs(yeni - eski) / Math.max(1e-9, Math.abs(eski)) >= 0.001))
+    .map(({ t, eski, yeni }) => ({ id: def.id, ad: def.kisa || def.ad, donem: def.frekansK === "c" ? `${t.slice(0, 4)}-Ç${Math.floor((Number(t.slice(5, 7)) - 1) / 3) + 1}` : isoLabel(t, def.frekans), eski: fmtValue(def, eski), yeni: fmtValue(def, yeni) }));
+}
+
+export function revizyonMetni(list) {
+  return list.slice(0, 6).map((r) => `${r.ad} · ${r.donem}: ${r.eski} → ${r.yeni}`).join("\n") + (list.length > 6 ? `\n+${list.length - 6} düzeltme daha` : "");
+}
+
+async function revizyonBildir(env, list) {
+  const adlar = [...new Set(list.map((r) => r.ad))];
+  const baslik = `Veri revizyonu: ${adlar.slice(0, 2).join(", ")}${adlar.length > 2 ? ` +${adlar.length - 2}` : ""}`;
+  const metin = revizyonMetni(list);
+  await logInbox(env, { tur: "revizyon", baslik, metin, tab: "ind", veri: { id: list[0].id } });
+  await pushAll(env, baslik, metin.split("\n").slice(0, 3).join("\n"), { tab: "ind", tur: "revizyon" });
+  if (env.CHAT) await env.CHAT.delete(IND_CACHE).catch(() => {});
 }
 
 export async function refreshSeries(env, now = new Date(), parti = Number(env.YENILE_PARTI || 30)) {
@@ -1327,6 +1354,8 @@ export async function refreshSeries(env, now = new Date(), parti = Number(env.YE
         const say = (m && m.gozlem_sayisi ? m.gozlem_sayisi : 0) + r.yeni;
         await upsertMeta.bind(d.id, zaman, last, say, null).run();
         sonuc.islenen++; sonuc.yeni += r.yeni; sonuc.revize += r.revize;
+        const onemli = onemliRevizyonlar(d, r.degisen || [], now);
+        if (onemli.length && m && m.son_gozlem) sonuc.revizyonlar = [...(sonuc.revizyonlar || []), ...onemli];
         if (r.yeni && d.frekansK !== "g") sonuc.yeni_seri = [...(sonuc.yeni_seri || []), d.id];
       } catch (e) {
         const msg = String(e && e.message).slice(0, 200);
@@ -1336,6 +1365,7 @@ export async function refreshSeries(env, now = new Date(), parti = Number(env.YE
     }));
   }
   sonuc.kalan = Math.max(0, due.length - secilen.length);
+  if (sonuc.revizyonlar && sonuc.revizyonlar.length) await revizyonBildir(env, sonuc.revizyonlar).catch((e) => console.log("revizyon bildirimi hatası", e && e.message));
   // Yeni açıklanan veri: gündem ve soru önerileri bir sonraki istekte yeniden üretilir
   if (sonuc.yeni_seri && env.CHAT) await env.CHAT.delete(GUNDEM_KV).catch(() => {});
   return sonuc;
