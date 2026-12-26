@@ -14,6 +14,9 @@ import { ucDeger, hesapla, enflasyonPatikasi, gerekliAylik, reelFaiz } from "./h
 import { ANLIK, anlikFiyatlar, anlikUygula, yahooGecmis } from "./anlik.js";
 import { BANKALAR, kararIsle, kararlar, ozetKayit, kararTelegram } from "./karar.js";
 import { gundemOlustur } from "./gundem.js";
+import { ortam, kimlikCoz, deviceAllowed, pushAll, pushAdresi, pushGonder, pushKuyrugu, tgIds, yonetici, cihazKaydi, tgErisimIstegi, uyelikDugmesi, kullaniciListesi } from "./uyelik.js";
+import { handleZaman, handleBenzer, uzunTazele, uzunVeri, zamanMakinesi, benzerDonemler } from "./zaman.js";
+import { brifingGonder, brifingKomutu, handleTercih, handlePpk, handleYokken, handleSenaryo, ppkOncesi } from "./gunluk.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
@@ -104,7 +107,7 @@ export function toEvdsDate(s) {
   throw new Error(`Tarih biçimi anlaşılamadı: ${s}`);
 }
 
-async function evdsFetch(env, path) {
+export async function evdsFetch(env, path) {
   const bases = env.EVDS_BASE ? [env.EVDS_BASE] : evdsBase ? [evdsBase, ...EVDS_BASES.filter((b) => b !== evdsBase)] : EVDS_BASES;
   const notes = [];
   for (const base of bases) {
@@ -709,7 +712,7 @@ async function saveHistory(env, key, contents) {
 
 // ------------------------------------------------------------ Telegram
 
-async function tg(env, method, payload) {
+export async function tg(env, method, payload) {
   const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -726,15 +729,12 @@ export async function webhookSecret(token) {
 const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 async function handleTelegram(env, update) {
+  if (update.callback_query) { await uyelikDugmesi(env, update.callback_query, tg); return; }
   const msg = update.message;
   if (!msg || !msg.text || msg.chat.type !== "private") return; // kanal gönderileri vb. yok sayılır
   const uid = String(msg.from.id);
-  const allowed = String(env.ALLOWED_TG_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!allowed.includes(uid)) {
-    await tg(env, "sendMessage", {
-      chat_id: msg.chat.id,
-      text: `Bu bot özel kullanımdadır. Erişim için bot sahibine şu kimliği iletin: ${uid}`,
-    });
+  if (!tgIds(env).includes(uid)) {
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, text: await tgErisimIstegi(env, msg.from, tg) });
     return;
   }
   const text = msg.text.trim();
@@ -742,7 +742,7 @@ async function handleTelegram(env, update) {
   if (text === "/start" || text === "/yardim") {
     await tg(env, "sendMessage", {
       chat_id: msg.chat.id,
-      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n• ABD enflasyonu ile Fed faizi nasıl seyretti?\n\n/toplanti <konu> ile bir toplantı için ilgili göstergeleri özetletebilir, /gostergeler ile etkileşimli göstergeleri açabilir, /yeni ile sohbeti sıfırlayabilirsin.",
+      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n• ABD enflasyonu ile Fed faizi nasıl seyretti?\n\n/toplanti <konu> ile bir toplantı için ilgili göstergeleri özetletebilir, /gostergeler ile etkileşimli göstergeleri açabilir, /brifing ile sabah brifingini ayarlayabilir, /yeni ile sohbeti sıfırlayabilirsin.",
     });
     return;
   }
@@ -751,6 +751,14 @@ async function handleTelegram(env, update) {
       chat_id: msg.chat.id, text: "Göstergeleri etkileşimli grafiklerle aç:",
       reply_markup: { inline_keyboard: [[{ text: "📈 Göstergeler", web_app: { url: `${env._origin}/mini` } }]] },
     });
+    return;
+  }
+  if (/^\/kullan[ıi]c[ıi]lar/i.test(text) && uid === yonetici(env)) {
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, ...kullaniciListesi(env) });
+    return;
+  }
+  if (/^\/brifing(\s|$)/i.test(text)) {
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, text: await brifingKomutu(env, uid, msg.from.first_name, text.slice(8).trim()) });
     return;
   }
   if (text === "/yeni") {
@@ -841,7 +849,7 @@ export const CB_MEETINGS = [
     .map((d) => ({ banka: "ECB", ad: "ECB faiz kararı", zaman: `${d}:00Z` })),
 ];
 
-const trNum = (v, d = 2) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
+export const trNum = (v, d = 2) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // EVDS ("DD-MM-YYYY", "YYYY-M", "YYYY-Q1") ve FRED ("YYYY-MM-DD") tarihlerini ISO'ya çevir
 export function isoDate(t) {
@@ -1402,7 +1410,7 @@ async function defFor(env, device, id) {
   return INDICATORS.find((d) => d.id === id) || null;
 }
 
-async function rowsFor(env, def, start, now = new Date()) {
+export async function rowsFor(env, def, start, now = new Date()) {
   let rows = null;
   if (env.DB && !def.ozel) rows = await readRows(env, def.id, start).catch(() => null);
   if (!rows || rows.length < 2) rows = (await seriesRows(env, def, start, todayTR(now))).map(([t, v]) => [isoDate(t), v]);
@@ -1648,7 +1656,7 @@ export async function buildIndicators(env, now = new Date(), only = null) {
   return { surum: 2, guncelleme: new Date(now).toISOString(), kartlar: kartSirala(cards.filter(Boolean)), ppk, faizler, takvim: CB_MEETINGS };
 }
 
-const IND_CACHE = "gostergeler-v10";
+export const IND_CACHE = "gostergeler-v10";
 
 // ------------------------------------------------------------ ekonomik gündem ve akıllı soru önerileri
 
@@ -1679,7 +1687,7 @@ export async function yeniAciklananlar(env, now = new Date(), gun = 7) {
   return out;
 }
 
-async function tuikTakvim(env) {
+export async function tuikTakvim(env) {
   const c = env.CHAT ? await env.CHAT.get(TAKVIM_KV) : null;
   if (c) return JSON.parse(c);
   const repo = env.GITHUB_REPO || "sidris/tuik-cep";
@@ -1990,7 +1998,7 @@ export function alarmTetik(a, k, def) {
   return null;
 }
 
-export async function checkAlarms(env, now = new Date()) {
+export async function checkAlarms(env, now = new Date(), { kuru = false } = {}) {
   const list = await loadAlarms(env);
   if (!list.length) return { kontrol: 0, tetiklenen: 0 };
   // Uç değer için 5 yıllık geçmiş gerekir; veriler veri deposundan okunur
@@ -2002,69 +2010,32 @@ export async function checkAlarms(env, now = new Date()) {
   const val = Object.fromEntries(kartlar.concat(customK).map((k) => [k.id, k]));
   const defOf = (a) => a.def || INDICATORS.find((d) => d.id === a.id);
   const fired = [];
-  const keep = [];
   for (const a of list) {
     const k = val[a.id];
     const t = k ? alarmTetik(a, k, defOf(a)) : null;
-    if (t) {
-      fired.push({ a, k, t });
-      if ((a.tur || "seviye") !== "seviye") keep.push({ ...a, son_tetik: t.sonT }); // kalıcı alarmlar
-    } else keep.push(a);
+    if (t) fired.push({ a, t });
   }
-  if (fired.length) {
-    await fetch("https://exp.host/--/api/v2/push/send", {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(fired.map(({ a, t }) => ({
-        to: a.cihaz, sound: "default", channelId: "tuik", data: { tab: "ind" },
-        title: `Alarm: ${a.ad}`, body: t.metin,
-      }))),
-    });
-    await saveAlarms(env, keep);
-    for (const { a, t } of fired) await logInbox(env, { tur: "alarm", cihaz: a.cihaz, baslik: `Alarm: ${a.ad}`, metin: t.metin, tab: "ind" });
+  if (fired.length && !kuru) {
+    const adresli = fired.filter(({ a }) => pushAdresi(env, a.cihaz));
+    const sonuc = adresli.length ? await pushGonder(env, adresli.map(({ a, t }) => ({
+      to: pushAdresi(env, a.cihaz), sound: "default", priority: "high", channelId: "tuik", data: { tab: "ind" }, title: `Alarm: ${a.ad}`, body: t.metin,
+    })), { now }) : [];
+    // Bildirim ne iletildi ne de kuyruğa alındıysa alarm olduğu gibi kalır; sonraki kontrolde yeniden denenir
+    const tamam = new Map(fired.filter((f) => { const i = adresli.indexOf(f); return i < 0 || sonuc[i] !== "hata"; }).map((f) => [f.a.no, f]));
+    const guncel = await loadAlarms(env); // bu arada eklenen ya da silinen alarmlar korunur
+    await saveAlarms(env, guncel.flatMap((a) => {
+      const f = tamam.get(a.no);
+      if (!f) return [a];
+      return (a.tur || "seviye") === "seviye" ? [] : [{ ...a, son_tetik: f.t.sonT }];
+    }));
+    for (const { a, t } of tamam.values()) await logInbox(env, { tur: "alarm", cihaz: a.cihaz, baslik: `Alarm: ${a.ad}`, metin: t.metin, tab: "ind" });
   }
   return { kontrol: list.length, tetiklenen: fired.length };
 }
 
-// ------------------------------------------------------------ sabah özeti (her iş günü 09:00)
-
-
-export async function morningBrief(env, now = new Date()) {
-  const repo = env.GITHUB_REPO || "sidris/tuik-cep";
-  const r = await fetch(`https://raw.githubusercontent.com/${repo}/main/data/calendar.json?t=${Date.now()}`);
-  if (!r.ok) throw new Error(`takvim alınamadı: HTTP ${r.status}`);
-  const cal = await r.json();
-  const today = todayTR(now);
-  const items = cal.filter((c) => c.date === today).map((c) => `${shortTitle(c.title)} (10:00)`);
-  for (const m of CB_MEETINGS) {
-    const tr = new Date(new Date(m.zaman).getTime() + 3 * 3600000).toISOString();
-    if (tr.slice(0, 10) === today) items.push(`${m.ad} (${tr.slice(11, 16)})`);
-  }
-  if (!items.length) return { gonderildi: false, neden: "bugün yayın yok" };
-  const body = items.join(", ");
-  const tokens = String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (tokens.length) {
-    await fetch("https://exp.host/--/api/v2/push/send", {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(tokens.map((to) => ({ to, title: "Bugün açıklanacaklar", body, sound: "default", channelId: "tuik", data: { tab: "calendar" } }))),
-    });
-  }
-  const ids = String(env.ALLOWED_TG_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  for (const id of ids) {
-    await tg(env, "sendMessage", { chat_id: id, text: `☀️ Bugün açıklanacaklar\n${items.map((t) => `• ${t}`).join("\n")}` });
-  }
-  await logInbox(env, { tur: "sabah", baslik: "Bugün açıklanacaklar", metin: body, tab: "calendar" });
-  return { gonderildi: true, body };
-}
-
 // ------------------------------------------------------------ uygulama (Sor sekmesi)
 
-export function deviceAllowed(env, device) {
-  const list = String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  return !!device && list.includes(String(device).trim());
-}
-
+export { deviceAllowed };
 
 // ------------------------------------------------------------ toplantıya hazırlan
 
@@ -2266,19 +2237,6 @@ async function handleAppChat(env, request) {
 
 // ------------------------------------------------------------ ortak: push, Telegram fotoğraf, bildirim kutusu
 
-const pushTokens = (env) => String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean);
-const tgIds = (env) => String(env.ALLOWED_TG_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
-
-async function pushAll(env, title, body, data = {}) {
-  const tokens = pushTokens(env);
-  if (!tokens.length) return;
-  await fetch("https://exp.host/--/api/v2/push/send", {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify(tokens.map((to) => ({ to, title, body, sound: "default", channelId: "tuik", data }))),
-  });
-}
-
 export async function tgPhoto(env, chatId, png, caption = "", replyMarkup = null) {
   const fd = new FormData();
   fd.append("chat_id", String(chatId));
@@ -2290,7 +2248,7 @@ export async function tgPhoto(env, chatId, png, caption = "", replyMarkup = null
 }
 
 // Bildirim kutusu: sunucunun gönderdiği bildirimlerin kaydı (son 100). cihaz alanı olanlar yalnızca o cihaza görünür.
-const INBOX_KEY = "bildirimler-v1";
+export const INBOX_KEY = "bildirimler-v1";
 export async function logInbox(env, entry) {
   if (!env.CHAT) return;
   const list = JSON.parse((await env.CHAT.get(INBOX_KEY)) || "[]");
@@ -2608,9 +2566,12 @@ async function handleWeeklyData(env, request, url) {
 // ------------------------------------------------------------ giriş noktası
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env0, ctx) {
     const url = new URL(request.url);
+    const env = await ortam(env0);
     env._origin = url.origin;
+    if (url.pathname === "/cihaz" && request.method === "POST") return cihazKaydi(env, request, tg);
+    request = await kimlikCoz(env, request);
     const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN || "");
 
     if (url.pathname === "/telegram" && request.method === "POST") {
@@ -2627,6 +2588,16 @@ export default {
 
     if (url.pathname === "/selftest" && request.headers.get("x-selftest") === secret) {
       const out = {};
+      // Ayrı istek: Cloudflare'in istek başına dış çağrı sınırına takılmamak için
+      if (url.searchParams.get("bolum") === "zaman") {
+        try {
+          out.uzun_hata = (await uzunTazele(env)).hata;
+          const z = await zamanMakinesi(env, "2018-05-25");
+          out.zaman = { ...z, kartlar: z.kartlar.map(({ seri, ...k }) => k), sonra: undefined, karar: z.karar && { tarih: z.karar.tarih, url: z.karar.url, metin: (z.karar.metin || "").slice(0, 160) } };
+        } catch (e) { out.zaman = { hata: String(e && e.message) }; }
+        try { out.benzer = benzerDonemler(await uzunVeri(env)); delete out.benzer.seyir; } catch (e) { out.benzer = { hata: String(e && e.message) }; }
+        return Response.json(out);
+      }
       try {
         const end = todayTR();
         const start = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10);
@@ -2637,16 +2608,15 @@ export default {
       }
       try {
         const q = url.searchParams.get("q") || "Son 6 ayda yıllık TÜFE nasıl seyretti?";
-        const hist = url.searchParams.get("tg") ? await loadHistory(env, `tg:${url.searchParams.get("tg")}`) : [];
-        const res = await answerQuestion(env, hist, q, new Date(), url.searchParams.get("tg") ? TIME_BUDGET_MS : 60000);
+        const hist = [];
+        const res = await answerQuestion(env, hist, q, new Date(), 60000);
         out.iz = res.trace;
         if (url.searchParams.get("gosterge")) {
           const g = await buildIndicators(env);
           out.gostergeler = g.kartlar.map((k) => `[${k.grup}] ${k.ad}: ${k.deger} (${k.tarih}, ${k.degisim.metin} ${k.degisim.kiyas}; geçmiş ${k.gecmis.t.length} nokta)`);
           out.ppk = g.ppk;
           out.faizler = g.faizler ? g.faizler.ulkeler.map((u) => `${u.ad}: %${u.son} (${u.tarih})`) : null;
-          out.alarm = await checkAlarms(env);
-          out.kullanim = await kullanimOzeti(env).catch((e) => ({ hata: String(e && e.message) }));
+          out.alarm = await checkAlarms(env, new Date(), { kuru: true });
           out.gosterge_bayt = JSON.stringify(g).length;
           try {
             const gd = await gundemHazirla(env, new Date(), { zorla: true });
@@ -2689,6 +2659,28 @@ export default {
     if (url.pathname === "/seri") return handleSeri(env, request, url);
     if (url.pathname === "/karsilastir") return handleKarsilastir(env, request, url);
     if (url.pathname === "/veri-yenile" && request.method === "POST") return handleVeriYenile(env, request);
+    if (["/zaman", "/benzer", "/ppk", "/yokken", "/senaryo", "/tercih"].includes(url.pathname)) {
+      const device = String(request.headers.get("x-device") || "").trim();
+      if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
+      try {
+        if (url.pathname === "/zaman") return await handleZaman(env, url);
+        if (url.pathname === "/benzer") return await handleBenzer(env);
+        if (url.pathname === "/ppk") return await handlePpk(env);
+        if (url.pathname === "/yokken") return await handleYokken(env, url, device);
+        if (url.pathname === "/senaryo") return await handleSenaryo(env, url);
+        return await handleTercih(env, request, device);
+      } catch (e) {
+        console.log(url.pathname, e && e.stack);
+        return Response.json({ hata: "Veriler şu an hazırlanamadı. Birazdan tekrar dener misin?" }, { status: 502 });
+      }
+    }
+    // GitHub'daki TÜİK izleyicisi yeni bülteni buradan tüm onaylı cihazlara gönderir
+    if (url.pathname === "/push-yayin" && request.method === "POST") {
+      if (request.headers.get("x-kart") !== secret) return Response.json({ hata: "Yetkisiz" }, { status: 403 });
+      const b = await request.json();
+      const s = await pushAll(env, String(b.title || "").slice(0, 200), String(b.body || "").slice(0, 230), b.data || {});
+      return Response.json({ alici: s.length, kabul: s.filter((x) => x === "ok" || x === "kuyruk").length, sonuc: s });
+    }
     if (url.pathname === "/bildirimler") return handleInbox(env, request);
     if (url.pathname === "/haftalik-veri") return handleWeeklyData(env, request, url);
     if (url.pathname === "/mini" || url.pathname.startsWith("/mini/")) return handleMini(env, request, url);
@@ -2697,14 +2689,15 @@ export default {
     return new Response("Veri Merkezi bot", { status: 404 });
   },
 
-  // Saat başı: alarmlar; hafta içi 06:00 UTC sabah özeti. (Haftalık özet GitHub Actions'tan tetiklenir.)
+  // Saat başı: alarmlar. Sabah brifingi kişinin seçtiği saatte (05:00–13:30 TR) 5 dakikalık turlarda gönderilir. (Haftalık özet GitHub Actions'tan tetiklenir.)
   // 11:00–12:00 UTC arası her 10 dakikada (PPK günleri) karar kontrolü.
-  async scheduled(event, env, ctx) {
+  async scheduled(event, env0, ctx) {
+    const env = await ortam(env0);
     const t = new Date(event.scheduledTime || Date.now());
     const h = t.getUTCHours(), dow = t.getUTCDay(), min = t.getUTCMinutes();
     const run = (name, p) => ctx.waitUntil(p.then((r) => console.log(name, JSON.stringify(r))).catch((e) => console.log(name, "hatası", e && e.message)));
     if (min === 0) {
-      if (h === 6 && dow >= 1 && dow <= 5) run("sabah özeti", morningBrief(env, t));
+      if (h === 1) run("uzun geçmiş", uzunTazele(env, t));
       // Önce veriyi tazele, sonra alarmları kontrol et
       run("veri+alarm", refreshSeries(env, t).catch((e) => ({ hata: e && e.message })).then(async (r) => {
         if (env.CHAT && r && r.yeni) await env.CHAT.delete(IND_CACHE).catch(() => {});
@@ -2719,5 +2712,8 @@ export default {
     }
     if ((h === 11 || h === 12) && dow >= 1 && dow <= 5) run("ppk", checkPpk(env, t));
     run("karar", kararKontrol(env, t));
+    run("push kuyruğu", pushKuyrugu(env, t));
+    if (h >= 2 && h <= 10) run("sabah brifingi", brifingGonder(env, t));
+    run("ppk öncesi fiyat", ppkOncesi(env, t));
   },
 };
