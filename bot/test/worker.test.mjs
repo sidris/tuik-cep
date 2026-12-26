@@ -866,6 +866,14 @@ import { yeniAciklananlar, CB_MEETINGS as TOPLANTILAR } from "../worker.js";
   g = gundemOlustur({ kartlar, mevcut, now: new Date("2027-01-28T09:00:00Z"), kararlar: [{ banka: "Fed", tarih: "2027-01-27", baslik: "Fed faizi sabit tuttu", yakalama: "2027-01-27T19:05:00Z" }] });
   assert.equal(g.gundem.baslik, "Öne Çıkan Gelişme");
   assert.ok(g.oneriler.para.some((x) => x.soru.startsWith("Fed'in son kararının")));
+  // Beklentiler ve günün olağan dışı seviyesi
+  const bk = { tufe: { "2027-01": "%2,10" }, ppk: { toplanti: "2027-01-21", metin: "%36,00" } };
+  let gb = gundemOlustur({ kartlar, mevcut, now: new Date("2027-01-21T06:00:00Z"), toplantilar: TOPLANTILAR, takvim: [{ title: "Tüketici Fiyat Endeksi, Ocak 2027", date: "2027-02-03" }], beklentiler: bk });
+  assert.equal(gb.gundem.ogeler[0].beklenti, "%36,00"); assert.equal(gb.gundem.dikkat, undefined, "önem listesinde olmayan uç değer öne çıkmaz");
+  gb = gundemOlustur({ kartlar: [{ ...kartlar[0], deger: "%30,08", uc: { tur: "dusuk", metin: "Kasım 2021'den bu yana en düşük" } }], mevcut, now: new Date("2027-02-03T05:00:00Z"), takvim: [{ title: "Tüketici Fiyat Endeksi, Ocak 2027", date: "2027-02-03" }], beklentiler: bk });
+  assert.equal(gb.gundem.ogeler[0].beklenti, "aylık %2,10"); assert.equal(gb.gundem.dikkat.id, "tufe");
+  gb = gundemOlustur({ kartlar: [{ id: "aylik_tufe", ad: "Aylık TÜFE", kategori: "enflasyon", frekansK: "a" }], mevcut, now: new Date("2027-02-03T08:00:00Z"), yeniler: [{ id: "aylik_tufe", t: "2027-01-01", deger: "%2,30", onceki_t: "2026-12-01", onceki_deger: "%0,80", ilk_cekim: "2027-02-03T07:05:00Z", resmiSaat: "10:00" }], beklentiler: bk });
+  assert.equal(gb.gundem.ogeler[0].beklenti, "%2,10"); assert.ok(gb.yeniler.aylik_tufe);
   assert.equal(donemMetni("2026-07-01", "c"), "3. çeyrek");
   assert.equal(trGun("2026-12-03T22:30:00Z"), "2026-12-04");
   // 5) D1: yalnızca gerçekten yeni açıklanan son gözlem; toplu doldurma sayılmaz
