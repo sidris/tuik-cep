@@ -178,6 +178,7 @@ export default function App() {
   const [tokenErr, setTokenErr] = useState<string | null>(null);
   const [erisim, setErisim] = useState<Erisim | null>(null);
   const [arac, setArac] = useState<AracId | 'yokken' | null>(null);
+  const [acikGosterge, setAcikGosterge] = useState<string | null>(null);
   const [zamanBas, setZamanBas] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfErr, setPdfErr] = useState<string | null>(null);
@@ -259,10 +260,12 @@ export default function App() {
   }, [token]);
   useEffect(() => { loadInbox(); }, [loadInbox]);
 
-  // Widget'taki gündem bağlantısı: verimerkezi://sor?q=... → asistan o soruyla açılır
+  // Widget bağlantıları: verimerkezi://sor?q=... → asistan o soruyla, verimerkezi://gosterge?id=... → göstergenin ayrıntısı
   useEffect(() => {
     const ac = (url: string | null) => {
       if (!url) return;
+      const g = url.match(/^verimerkezi:\/\/gosterge\?(?:.*&)?id=([^&]+)/);
+      if (g) { setSelected(null); setArac(null); setSettingsOpen(false); setInboxOpen(false); setAcikGosterge(decodeURIComponent(g[1])); setTab('ind'); return; }
       const m = url.match(/^verimerkezi:\/\/sor\?(?:.*&)?q=([^&]+)/);
       if (!m) return;
       try { askAbout(decodeURIComponent(m[1].replace(/\+/g, ' '))); } catch {}
@@ -583,7 +586,7 @@ export default function App() {
   if (tab === 'ask') {
     body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} pendingQ={pendingQ} onPendingDone={() => setPendingQ(null)} onArac={setArac} ust={anaUst} ppkBugun={!!ppkBugun} />;
   } else if (tab === 'ind') {
-    body = <IndicatorsScreen c={c} token={token} onAsk={askAbout} favs={indFavs} onToggleFav={toggleIndFav} onNames={setIndNames} />;
+    body = <IndicatorsScreen c={c} token={token} onAsk={askAbout} favs={indFavs} onToggleFav={toggleIndFav} onNames={setIndNames} openId={acikGosterge} onOpened={() => setAcikGosterge(null)} />;
   } else if (tab === 'feed' && feedMode === 'kb') {
     body = (
       <KararList
@@ -680,7 +683,7 @@ export default function App() {
 
         <View style={s.panel}>
           <Text style={s.label}>Widget ve favori göstergeler</Text>
-          <Text style={s.help}>Göstergeler’de ☆ ile işaretlediklerin en üstte görünür; ana ekran widget’ı ilk beşini gösterir. Sırayı oklarla değiştirebilirsin.</Text>
+          <Text style={s.help}>Göstergeler’de ☆ ile işaretlediklerin en üstte görünür; ana ekran widget’ı ilk beşini, yer kalırsa sonrakileri de gösterir. Sırayı oklarla değiştirebilirsin.</Text>
           {indFavs.length === 0 ? (
             <Text style={[s.help, { marginTop: 4 }]}>Henüz favori yok. Widget şimdilik Dolar/TL, Euro/TL, yıllık TÜFE, aylık TÜFE ve aylık Yİ-ÜFE’yi gösteriyor. Widget’ı büyütmek için ana ekranda basılı tutup boyutlandır.</Text>
           ) : indFavs.map((id, i) => (
