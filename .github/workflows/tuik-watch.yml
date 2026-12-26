@@ -61,18 +61,20 @@ jobs:
           git config user.name "tuik-cep-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Çalıştır
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+          PRESS_ID: ${{ github.event.inputs.press_id }}
+          SCHED: ${{ github.event.schedule }}
         run: |
-          MODE="${{ github.event.inputs.mode }}"
-          SCHED="${{ github.event.schedule }}"
           if [ -n "$SCHED" ] && [ "$SCHED" != "*/10 * * * *" ]; then MODE=burst; fi
           case "$MODE" in
             burst)     python watcher/tuik_watcher.py burst --until-utc 07:30 --interval 15 ;;
-            test-push) if [ -n "${{ github.event.inputs.press_id }}" ]; then
-                         python watcher/tuik_watcher.py test-push --id "${{ github.event.inputs.press_id }}"
+            test-push) if [ -n "$PRESS_ID" ]; then
+                         python watcher/tuik_watcher.py test-push --id "$PRESS_ID"
                        else
                          python watcher/tuik_watcher.py test-push
                        fi ;;
             refresh-extras) python watcher/tuik_watcher.py refresh-extras ;;
-            resummarize) python watcher/tuik_watcher.py resummarize --id "${{ github.event.inputs.press_id }}" ;;
+            resummarize) python watcher/tuik_watcher.py resummarize --id "$PRESS_ID" ;;
             *)         python watcher/tuik_watcher.py once ;;
           esac

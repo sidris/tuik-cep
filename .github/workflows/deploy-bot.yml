@@ -6,9 +6,6 @@ on:
       soru:
         description: "Kurulum sonrası test sorusu"
         default: "Son 6 ayda yıllık TÜFE nasıl seyretti?"
-      tg:
-        description: "Telegram sohbet geçmişiyle dene (kullanıcı kimliği, boş bırakılabilir)"
-        default: ""
 
 concurrency:
   group: deploy-bot
@@ -44,7 +41,7 @@ jobs:
           echo "::add-mask::$T"
           echo "TG=$T" >> $GITHUB_ENV
       - name: Testler
-        run: node test/worker.test.mjs && node test/hesap.test.mjs && node test/karar.test.mjs
+        run: node test/worker.test.mjs && node test/hesap.test.mjs && node test/karar.test.mjs && node test/uyelik.test.mjs
       - run: npm i -g wrangler@4 --no-audit --no-fund
       - name: KV alanı (sohbet geçmişi)
         run: |
@@ -96,14 +93,14 @@ jobs:
           curl -sS "https://api.telegram.org/bot$TG/setWebhook" \
             --data-urlencode "url=$URL/telegram" \
             --data-urlencode "secret_token=$SECRET" \
-            --data-urlencode 'allowed_updates=["message"]' | tee hook.json
+            --data-urlencode 'allowed_updates=["message","callback_query"]' | tee hook.json
           grep -q '"ok":true' hook.json
           # Mini App: sohbetteki menü düğmesi ve komut listesi
           curl -sS "https://api.telegram.org/bot$TG/setChatMenuButton" -H "content-type: application/json" \
             -d "{\"menu_button\":{\"type\":\"web_app\",\"text\":\"Göstergeler\",\"web_app\":{\"url\":\"$URL/mini\"}}}" || true
           echo
           curl -sS "https://api.telegram.org/bot$TG/setMyCommands" -H "content-type: application/json" \
-            -d '{"commands":[{"command":"gostergeler","description":"Etkileşimli göstergeler"},{"command":"yeni","description":"Sohbeti sıfırla"},{"command":"yardim","description":"Örnek sorular"}]}' || true
+            -d '{"commands":[{"command":"gostergeler","description":"Etkileşimli göstergeler"},{"command":"toplanti","description":"Toplantıya hazırlan: konu yaz"},{"command":"brifing","description":"Sabah brifingi ayarı"},{"command":"yeni","description":"Sohbeti sıfırla"},{"command":"yardim","description":"Örnek sorular"}]}' || true
       - name: Veri deposunu doldur
         if: env.D1 != ''
         continue-on-error: true
@@ -135,11 +132,14 @@ jobs:
             echo ""
           } >> $GITHUB_STEP_SUMMARY
       - name: Kurulum testi
+        env:
+          SORU: ${{ github.event.inputs.soru }}
         run: |
           sleep 5
           SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
-          Q="${{ github.event.inputs.soru || 'Son 6 ayda yıllık TÜFE nasıl seyretti?' }}"
-          curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "q=$Q" --data-urlencode "tg=${{ github.event.inputs.tg }}" --data-urlencode "gosterge=1" --max-time 120 | tee selftest.json
+          Q="${SORU:-Son 6 ayda yıllık TÜFE nasıl seyretti?}"
+          curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "q=$Q" --data-urlencode "gosterge=1" --max-time 150 > selftest.json
+          curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "bolum=zaman" --max-time 120 > zaman.json || echo '{}' > zaman.json
           echo
           node -e "const j=require('./selftest.json'); if(j.evds_hata){console.log('::error::EVDS: '+j.evds_hata);process.exit(1)} if(j.soru_hata){console.log('::error::Soru: '+j.soru_hata);process.exit(1)}"
           {
@@ -154,7 +154,10 @@ jobs:
             echo ""
             echo "**PPK / faiz karşılaştırması / alarm:**"
             node -e "const j=require('./selftest.json');console.log('- TCMB sayfası (PPK yakalama denemesi): '+JSON.stringify(j.ppk_sayfa||null));console.log('- Haftalık özet verisi: '+JSON.stringify(j.haftalik||null))"
-            node -e "const j=require('./selftest.json');console.log('- PPK: '+JSON.stringify(j.ppk||null));for(const t of (j.faizler||[]))console.log('- '+t);console.log('- alarm: '+JSON.stringify(j.alarm||null)+' · gösterge verisi '+(j.gosterge_bayt||0)+' bayt');console.log('- kullanım: '+JSON.stringify(j.kullanim||null))"
+            node -e "const j=require('./selftest.json');console.log('- PPK: '+JSON.stringify(j.ppk||null));for(const t of (j.faizler||[]))console.log('- '+t);console.log('- alarm denetimi: '+(j.alarm&&!j.alarm.hata?'çalışıyor':'HATA')+' · gösterge verisi '+(j.gosterge_bayt||0)+' bayt')"
+            echo ""
+            echo "**Zaman makinesi ve benzer dönemler:**"
+            node -e "let j={};try{j=require('./zaman.json')}catch{};const z=j.zaman||{},b=j.benzer||{};console.log('- '+(z.hata||z.ad+': '+(z.kartlar||[]).map(k=>k.ad+' '+k.o+' ('+k.o_tarih+') → '+k.b+' ['+k.fark+']').join('; ')));console.log('- Karar: '+JSON.stringify(z.karar||null));console.log('- Alım gücü: '+JSON.stringify(z.alim||null));console.log('- Bugüne benzerlik: '+JSON.stringify(z.benzerlik||null));for(const d of b.donemler||[])console.log('- '+d.ad+' %'+d.yuzde+': '+d.ayrinti.map(x=>x.ad+' '+x.o+'/'+x.bugun).join(', '));if(b.hata)console.log('- '+b.hata);console.log('- Uzun geçmiş hataları: '+JSON.stringify(j.uzun_hata||[]))"
             echo ""
             echo "**Gündem ve soru önerileri:**"
             node -e "const j=require('./selftest.json');const g=j.gundem||{};console.log('- '+(g.baslik||g.hata||'-'));for(const t of (g.ogeler||[]))console.log('  - '+t.replace(/[|]/g,'/'));for(const [k,l] of Object.entries(g.oneriler||{})){console.log('- '+k+':');for(const t of l)console.log('  - '+t)}"
