@@ -1,13 +1,13 @@
 // Ana ekran widget'ı (yalnızca Android)
 //
 // Üstte favori göstergeler (yoksa varsayılanlar) üç sabit sütunda: ad+tarih | eşit boyutlu mini grafik | değer+değişim.
-// Altta, widget yüksekliği yetiyorsa ekonomik gündem alanı: bugün açıklanan / açıklanacak veriler, öne çıkan
-// gelişme ya da sıradaki önemli veri. Gündem satırına ya da "Analiz" bağlantısına dokununca asistan o veriye
-// ilişkin hazır soruyla açılır. Veri sunucudaki /gostergeler?ozet=1 yanıtından gelir; ayrı API ya da LLM çağrısı yok.
+// Altta, widget yüksekliği yetiyorsa güne göre değişen gündem alanı: bugün açıklanan / açıklanacak veriler (beklentiyle),
+// PPK günü, sakin günlerde olağan dışı bir seviye ve sıradaki veri. Gündem satırı asistanı hazır soruyla, gösterge satırı
+// o göstergenin ayrıntısını açar. Hâlâ yer varsa ek göstergeler gelir. Veri sunucudaki /gostergeler?ozet=1 yanıtından gelir; ayrı API ya da LLM çağrısı yok.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { FlexWidget, SvgWidget, TextWidget, requestWidgetUpdate, type WidgetTaskHandlerProps } from 'react-native-android-widget';
-import { DEFAULT_WIDGET, K_IND_FAV, K_TOKEN, WIDGET_MAX, widgetIdsFrom } from './cb';
+import { DEFAULT_WIDGET, K_IND_FAV, K_TOKEN, WIDGET_EK, WIDGET_MAX, widgetIdsFrom } from './cb';
 import { anahtarYukle, basliklar } from './kimlik';
 
 export const WIDGET_NAME = 'VeriWidget';
@@ -19,13 +19,13 @@ const WARN: Hex = '#C77700';
 
 type WCard = {
   id: string; ad: string; kisaAd?: string; deger: string; tarih?: string; degisim: { metin: string; yon: number; kiyas?: string };
-  kisa?: number[]; grafik?: { series: { data: (number | null)[] }[] }; anlik?: { deger: string; zaman: string; mod: 'ana' | 'yan' };
+  kisa?: number[]; grafik?: { series: { data: (number | null)[] }[] }; anlik?: { deger: string; zaman: string; mod: 'ana' | 'yan' }; yeni?: string;
 };
 export type GOge = {
-  tur: 'veri' | 'karar' | 'takvim' | 'toplanti'; ad: string; donem?: string; gun: string; saat: string; saatTuru?: 'resmi' | 'tespit';
+  tur: 'veri' | 'karar' | 'takvim' | 'toplanti' | 'uc'; ad: string; donem?: string; gun: string; saat: string; saatTuru?: 'resmi' | 'tespit';
   kaynak: string; gercek?: string; onceki?: string; oncekiDonem?: string; beklenti?: string | null; baslik?: string; soru: string;
 };
-export type WGundem = { baslik: string; tur: string; ogeler: GOge[]; sonraki?: GOge };
+export type WGundem = { baslik: string; tur: string; ogeler: GOge[]; sonraki?: GOge; dikkat?: GOge };
 type WData = { guncelleme: string; alindi?: string; ppk?: { faiz: number; sonraki: string | null } | null; kartlar: WCard[]; gundem?: WGundem };
 type Boyut = { w: number; h: number };
 
@@ -47,9 +47,14 @@ function gunEtiketi(gun: string) {
   const b = new Date(); const yarin = new Date(b.getTime() + 86400000);
   if (gun === yerelGun(b)) return 'Bugün';
   if (gun === yerelGun(yarin)) return 'Yarın';
+  if (gun === yerelGun(new Date(b.getTime() - 86400000))) return 'Dün';
   const [, m, d] = gun.split('-').map(Number);
   return `${d} ${AYK[m - 1]}`;
 }
+const kartUri = (id: string) => `verimerkezi://gosterge?id=${encodeURIComponent(id)}`;
+// "−1,0 mlr $ (%0,7)" etikete sığmaz; birim zaten üstteki değerde yazdığı için "−1,0 (%0,7)" gösterilir
+export const kisaDegisim = (m: string) => m.replace(/^([+−-]?[\d.,]+) [^()]*(\(%[^)]+\))$/, '$1 $2');
+const yeniMi = (iso?: string) => !!iso && Date.now() - Date.parse(iso) < 86400000;
 const soruUri = (q: string) => `verimerkezi://sor?q=${encodeURIComponent(q)}`;
 
 // Alanı dolgulu mini çizgi grafik; son nokta vurgulu. Kartın değişim etiketiyle aynı seri (son 30 gözlem).
@@ -76,12 +81,19 @@ function Row({ k, p, last }: { k: WCard; p: Pal; last: boolean }) {
   const alt = canli ? `● ${bugun(canli.zaman) ? hhmm(canli.zaman) : 'son'} anlık` : k.anlik?.mod === 'yan' ? `Piyasa ${k.anlik.deger}` : k.tarih ?? '';
   const uzun = k.deger.length > 9;
   return (
-    <FlexWidget style={{ flexDirection: 'column', width: 'match_parent' }}>
+    <FlexWidget clickAction="OPEN_URI" clickActionData={{ uri: kartUri(k.id) }} style={{ flexDirection: 'column', width: 'match_parent' }}>
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', height: ROW_H - 1 }}>
         {/* 1. sütun: ad ve tarih (esnek) */}
         <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
           <TextWidget text={SHORT[k.id] ?? k.kisaAd ?? k.ad} maxLines={1} truncate="END" style={{ fontSize: 12.5, fontWeight: '600', color: p.ink }} />
-          {alt ? <TextWidget text={alt} maxLines={1} truncate="END" style={{ fontSize: 10, color: canli ? GREEN : p.faint, marginTop: 1 }} /> : null}
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', marginTop: 1 }}>
+            {yeniMi(k.yeni) ? (
+              <FlexWidget style={{ backgroundColor: ACCENT, borderRadius: 5, paddingHorizontal: 4, marginRight: 5 }}>
+                <TextWidget text="YENİ" style={{ fontSize: 8, fontWeight: '800', color: '#FFFFFF' }} />
+              </FlexWidget>
+            ) : null}
+            {alt ? <TextWidget text={alt} maxLines={1} truncate="END" style={{ fontSize: 10, color: canli ? GREEN : p.faint }} /> : null}
+          </FlexWidget>
         </FlexWidget>
         {/* 2. sütun: sabit boyutlu grafik */}
         <SvgWidget svg={svg} style={{ width: SW, height: SH, marginHorizontal: 8 }} />
@@ -89,7 +101,7 @@ function Row({ k, p, last }: { k: WCard; p: Pal; last: boolean }) {
         <FlexWidget style={{ width: VW, flexDirection: 'column', alignItems: 'flex-end' }}>
           <TextWidget text={k.deger} maxLines={1} truncate="END" style={{ fontSize: uzun ? 13.5 : 15, fontWeight: '800', color: p.ink, textAlign: 'right' }} />
           <FlexWidget style={{ backgroundColor: up ? p.upBg : down ? p.downBg : p.flatBg, borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1, marginTop: 2 }}>
-            <TextWidget text={`${up ? '▲' : down ? '▼' : '•'} ${k.degisim.metin}`} maxLines={1} style={{ fontSize: 10, fontWeight: '700', color: col }} />
+            <TextWidget text={`${up ? '▲' : down ? '▼' : '•'} ${kisaDegisim(k.degisim.metin)}`} maxLines={1} style={{ fontSize: 10, fontWeight: '700', color: col }} />
           </FlexWidget>
         </FlexWidget>
       </FlexWidget>
@@ -100,13 +112,17 @@ function Row({ k, p, last }: { k: WCard; p: Pal; last: boolean }) {
 
 // Gündem satırı: gerçekleşen / önceki / beklenti ayrı etiketlerle; dokununca asistan açılır
 function GSatir({ o, p }: { o: GOge; p: Pal }) {
-  const zaman = o.tur === 'veri' || o.tur === 'karar'
-    ? `${o.saatTuru === 'tespit' ? '~' : ''}${o.saat} · ${o.kaynak}`
-    : `${gunEtiketi(o.gun)} ${o.saat} · ${o.kaynak}`;
-  const sag1 = o.tur === 'veri' ? o.gercek ?? '' : o.tur === 'karar' ? 'Karar metni' : '';
+  const bugunMu = gunEtiketi(o.gun) === 'Bugün';
+  const zaman = o.tur === 'uc' ? o.baslik ?? ''
+    : o.tur === 'karar' && o.baslik ? o.baslik
+    : o.tur === 'veri' || o.tur === 'karar'
+      ? `${bugunMu ? '' : `${gunEtiketi(o.gun)} `}${o.saatTuru === 'tespit' ? '~' : ''}${o.saat} · ${o.kaynak}`
+      : `${gunEtiketi(o.gun)} ${o.saat} · ${o.kaynak}`;
+  const gelecek = o.tur === 'takvim' || o.tur === 'toplanti';
+  const sag1 = o.tur === 'veri' || o.tur === 'uc' ? o.gercek ?? '' : o.tur === 'karar' ? 'Karar metni' : gelecek && o.beklenti ? o.beklenti : '';
   const sag2 = o.tur === 'veri'
     ? [o.onceki ? `Önceki ${o.onceki}` : '', o.beklenti ? `Beklenti ${o.beklenti}` : ''].filter(Boolean).join(' · ')
-    : '';
+    : gelecek && o.beklenti ? 'Beklenti' : '';
   const baslik = o.tur === 'veri' && o.donem ? `${o.ad} · ${o.donem}` : o.ad;
   return (
     <FlexWidget clickAction="OPEN_URI" clickActionData={{ uri: soruUri(o.soru) }} style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', height: GITEM }}>
@@ -115,7 +131,7 @@ function GSatir({ o, p }: { o: GOge; p: Pal }) {
         <TextWidget text={zaman} maxLines={1} truncate="END" style={{ fontSize: 10, color: p.faint, marginTop: 1 }} />
       </FlexWidget>
       <FlexWidget style={{ flexDirection: 'column', alignItems: 'flex-end', marginLeft: 8 }}>
-        {sag1 ? <TextWidget text={sag1} maxLines={1} style={{ fontSize: o.tur === 'veri' ? 14 : 11, fontWeight: '800', color: o.tur === 'veri' ? p.ink : ACCENT, textAlign: 'right' }} /> : null}
+        {sag1 ? <TextWidget text={sag1} maxLines={1} style={{ fontSize: o.tur === 'karar' ? 11 : 13.5, fontWeight: '800', color: o.tur === 'karar' ? ACCENT : p.ink, textAlign: 'right' }} /> : null}
         {sag2 ? <TextWidget text={sag2} maxLines={1} style={{ fontSize: 10, color: p.muted, marginTop: 1, textAlign: 'right' }} /> : null}
         {!sag1 && !sag2 ? <TextWidget text="Analiz ›" style={{ fontSize: 10.5, fontWeight: '700', color: ACCENT }} /> : null}
       </FlexWidget>
@@ -123,40 +139,51 @@ function GSatir({ o, p }: { o: GOge; p: Pal }) {
   );
 }
 
-function Gundem({ g, p, adet }: { g: WGundem; p: Pal; adet: number }) {
+function Gundem({ g, p, adet }: { g: { baslik: string; ogeler: GOge[] }; p: Pal; adet: number }) {
   const ogeler = g.ogeler.slice(0, adet);
   if (!ogeler.length) return null;
   return (
     <FlexWidget style={{ flexDirection: 'column', width: 'match_parent', backgroundColor: p.panel, borderRadius: 16, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 2, marginTop: 6 }}>
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', height: GHEAD - 6 }}>
         <TextWidget text={g.baslik.toLocaleUpperCase('tr-TR')} maxLines={1} style={{ fontSize: 10, fontWeight: '800', color: ACCENT, letterSpacing: 0.4 }} />
-        <FlexWidget style={{ flex: 1 }} />
-        <FlexWidget clickAction="OPEN_URI" clickActionData={{ uri: soruUri(ogeler[0].soru) }} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9, backgroundColor: p.bg }}>
-          <TextWidget text="✦ Analiz" style={{ fontSize: 10, fontWeight: '700', color: ACCENT }} />
-        </FlexWidget>
       </FlexWidget>
       {ogeler.map((o, i) => <GSatir key={`${o.ad}${i}`} o={o} p={p} />)}
     </FlexWidget>
   );
 }
 
-// Yüksekliğe göre içerik: önce gösterge satırları (en fazla 5), yer kalırsa gündem alanı
-export function yerlesim(h: number, kartSayisi: number, gundemVar: boolean) {
+// Güne göre gündem: sakin günde önce olağan dışı seviye, diğer günlerde önce günün gelişmeleri
+export function gundemDuzenle(g?: WGundem | null): { baslik: string; ogeler: GOge[] } | null {
+  if (!g) return null;
+  const ek = [g.sonraki, g.dikkat].filter((x): x is GOge => !!x);
+  const sakin = g.tur === 'sonraki' || g.tur === 'bos';
+  const ogeler = sakin && g.dikkat ? [g.dikkat, ...g.ogeler] : [...g.ogeler, ...ek];
+  const ppk = g.ogeler.find((o) => o.tur === 'toplanti' && o.kaynak === 'TCMB' && gunEtiketi(o.gun) === 'Bugün');
+  const tekil = ogeler.filter((o, i) => ogeler.findIndex((x) => x.ad === o.ad && x.tur === o.tur) === i);
+  if (!tekil.length) return null;
+  return { baslik: ppk ? 'Bugün PPK günü' : sakin && g.dikkat ? 'Öne çıkanlar' : g.baslik, ogeler: tekil };
+}
+
+// Yüksekliğe göre içerik: önce gösterge satırları (en fazla 5), sonra gündem (en fazla 4), kalan yere ek göstergeler
+export function yerlesim(h: number, kartSayisi: number, gundemSayisi: number) {
   const alan = Math.max(0, h - CHROME);
   const tam = Math.min(kartSayisi, WIDGET_MAX);
-  if (gundemVar && alan >= tam * ROW_H + GHEAD + GITEM + 10) {
-    return { satir: tam, gundem: Math.min(3, Math.floor((alan - tam * ROW_H - GHEAD - 10) / GITEM)) };
+  let gundem = 0, kalan = alan - tam * ROW_H;
+  if (gundemSayisi && kalan >= GHEAD + GITEM + 10) {
+    gundem = Math.min(4, gundemSayisi, Math.floor((kalan - GHEAD - 10) / GITEM));
+    kalan -= GHEAD + 10 + gundem * GITEM;
   }
-  return { satir: Math.max(1, Math.min(tam, Math.floor(alan / ROW_H))), gundem: 0 };
+  if (kalan < 0) return { satir: Math.max(1, Math.floor(alan / ROW_H)), gundem: 0 };
+  return { satir: Math.min(kartSayisi, tam + Math.floor(kalan / ROW_H)), gundem };
 }
 
 export function VeriWidget({ data, dark = false, note, ids = DEFAULT_WIDGET, busy = false, boyut, hata = false }: {
   data: WData | null; dark?: boolean; note?: string; ids?: string[]; busy?: boolean; boyut?: Boyut; hata?: boolean;
 }) {
   const p = dark ? DARK : LIGHT;
-  const tum = data ? ids.slice(0, WIDGET_MAX).map((id) => data.kartlar.find((k) => k.id === id)).filter((k): k is WCard => !!k) : [];
-  const g = data?.gundem && data.gundem.ogeler.length ? data.gundem : null;
-  const yer = yerlesim(boyut?.h ?? 320, tum.length, !!g);
+  const tum = data ? [...new Set([...ids, ...WIDGET_EK])].map((id) => data.kartlar.find((k) => k.id === id)).filter((k): k is WCard => !!k) : [];
+  const g = gundemDuzenle(data?.gundem);
+  const yer = yerlesim(boyut?.h ?? 320, tum.length, g ? g.ogeler.length : 0);
   const cards = tum.slice(0, yer.satir);
   const alindi = data?.alindi ?? data?.guncelleme;
   const eski = !!alindi && Date.now() - Date.parse(alindi) > 3 * 3600000;
@@ -209,7 +236,7 @@ async function cached(): Promise<WData | null> {
 
 let widgetIds: string[] = DEFAULT_WIDGET;
 async function loadIds() {
-  try { const v = await AsyncStorage.getItem(K_IND_FAV); const f = v ? JSON.parse(v) : []; widgetIds = widgetIdsFrom(Array.isArray(f) ? f : []); } catch {}
+  try { const v = await AsyncStorage.getItem(K_IND_FAV); const f = v ? JSON.parse(v) : []; const l: string[] = Array.isArray(f) ? f : []; widgetIds = [...new Set([...widgetIdsFrom(l), ...l])]; } catch {}
 }
 const render = (data: WData | null, boyut: Boyut | undefined, o: { note?: string; busy?: boolean; hata?: boolean } = {}) => ({
   light: <VeriWidget data={data} ids={widgetIds} boyut={boyut} {...o} />,

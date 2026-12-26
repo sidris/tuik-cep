@@ -172,8 +172,9 @@ export async function refreshWidget(data?: Data) {
 }
 
 export function IndicatorsScreen({
-  c, token, onAsk, favs = [], onToggleFav, onNames,
+  c, token, onAsk, favs = [], onToggleFav, onNames, openId, onOpened,
 }: {
+  openId?: string | null; onOpened?: () => void;
   c: Colors; token: string | null; onAsk: (q: string) => void;
   favs?: string[]; onToggleFav?: (id: string) => void; onNames?: (m: Record<string, string>) => void;
 }) {
@@ -375,6 +376,12 @@ export function IndicatorsScreen({
     if (!a.gecmis || !b.gecmis) return null;
     return compareChart({ ad: a.ad, birim: a.birim, h: a.gecmis }, { ad: b.ad, birim: b.birim, h: b.gecmis }, cmpKip);
   }, [cmpSel, cmpKip]);
+  // Widget satırından gelindiyse: kart yüklenince ayrıntısını aç
+  useEffect(() => {
+    if (!openId || !data) return;
+    const k = data.kartlar.find((x) => x.id === openId);
+    if (k) { setCmpMode(false); setAlarmInput(''); setAlarmErr(null); setOpen(k); onOpened?.(); } else if (!loading) onOpened?.();
+  }, [openId, data, loading]); // eslint-disable-line react-hooks/exhaustive-deps
   // Gösterge ayrıntısı açılınca tüm geçmişi (10 yıla kadar) ve PPK/ER tarihlerini getir
   useEffect(() => {
     if (!open || (fullHist && fullHist.id === open.id)) return;

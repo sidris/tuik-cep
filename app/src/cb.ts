@@ -33,5 +33,7 @@ export const K_INBOX_SEEN = 'inbox-seen-v1';
 export const K_IND_HIDDEN = 'indicator-hidden-v1';
 export const DEFAULT_WIDGET = ['usd', 'eur', 'tufe', 'aylik_tufe', 'aylik_ufe'];
 export const WIDGET_MAX = 5;
+// Widget'ta yer kalırsa sırayla eklenen göstergeler (önce beşinciden sonraki favoriler)
+export const WIDGET_EK = ['usd', 'eur', 'bist100', 'rezerv', 'tlref', 'issizlik', 'brent', 'gsyh_yillik'];
 // Widget: önce favoriler (sırasıyla), kalan yerler varsayılanlarla dolar
 export const widgetIdsFrom = (favs: string[]) => [...favs, ...DEFAULT_WIDGET.filter((id) => !favs.includes(id))].slice(0, WIDGET_MAX);
