@@ -1723,13 +1723,19 @@ export async function gundemHazirla(env, now = new Date(), { zorla = false } = {
     if (c) return JSON.parse(c);
   }
   const ind = env.CHAT ? await env.CHAT.get(IND_CACHE) : null;
-  const kartlar = ind ? JSON.parse(ind).kartlar || [] : (await buildIndicators(env, now)).kartlar || [];
-  const [yeniler, takvim, kl] = await Promise.all([
+  const gosterge = ind ? JSON.parse(ind) : await buildIndicators(env, now);
+  const kartlar = gosterge.kartlar || [], pb = gosterge.ppk && gosterge.ppk.beklenti;
+  const [yeniler, takvim, kl, tb] = await Promise.all([
     yeniAciklananlar(env, now).catch((e) => { console.log("gündem: yeni veri", e && e.message); return []; }),
     tuikTakvim(env).catch((e) => { console.log("gündem: takvim", e && e.message); return []; }),
     kararlar(env).catch(() => []),
+    evdsAll(env, "TP.PKAUO.S01.A.U", new Date(now.getTime() - 100 * 86400000).toISOString().slice(0, 10), todayTR(now)).catch(() => []),
   ]);
-  const g = gundemOlustur({ kartlar, mevcut: new Set(INDICATORS.map((d) => d.id)), yeniler, takvim, toplantilar: CB_MEETINGS, kararlar: kl, now });
+  const beklentiler = {
+    tufe: Object.fromEntries(tb.filter((r) => typeof r[1] === "number").map(([t, v]) => [isoDate(t).slice(0, 7), `%${trNum(v)}`])),
+    ...(pb && pb.toplanti ? { ppk: { toplanti: pb.toplanti, metin: `%${trNum(pb.deger)}` } } : {}),
+  };
+  const g = gundemOlustur({ kartlar, mevcut: new Set(INDICATORS.map((d) => d.id)), yeniler, takvim, toplantilar: CB_MEETINGS, kararlar: kl, beklentiler, now });
   if (env.CHAT) await env.CHAT.put(GUNDEM_KV, JSON.stringify(g), { expirationTtl: 900 });
   return g;
 }
@@ -1760,7 +1766,7 @@ async function handleIndicators(env, request) {
     const gd = await gundemHazirla(env).catch(() => null);
     return Response.json({
       guncelleme: d.guncelleme, ppk: d.ppk ? { faiz: d.ppk.faiz, sonraki: d.ppk.sonraki } : null, ...(gd ? { gundem: gd.gundem } : {}),
-      kartlar: d.kartlar.map(({ gecmis, grafik, ...k }) => ({ ...k, kisa: grafik ? grafik.series[0].data : [] })),
+      kartlar: d.kartlar.map(({ gecmis, grafik, ...k }) => ({ ...k, kisa: grafik ? grafik.series[0].data : [], ...(gd && gd.yeniler && gd.yeniler[k.id] ? { yeni: gd.yeniler[k.id] } : {}) })),
     });
   }
   return Response.json(d);

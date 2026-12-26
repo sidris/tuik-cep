@@ -118,12 +118,15 @@ const takvimBilgi = (title) => {
  *   takvim: [{ title, date }] (TÜİK yayım takvimi, saat 10:00),
  *   toplantilar: [{ banka, ad, zaman }] (gelecek merkez bankası toplantıları),
  *   kararlar: [{ banka, ad, tarih, baslik, yakalama }] (yakalanan karar metinleri, yeniden eskiye),
+ *   beklentiler: { tufe: { "YYYY-AA": "%0,79" }, ppk: { toplanti: "YYYY-AA-GG", metin: "%36,00" } } (anket),
  *   now
  * }
  */
-export function gundemOlustur({ kartlar = [], mevcut = new Set(), yeniler = [], takvim = [], toplantilar = [], kararlar = [], now = new Date() }) {
+export function gundemOlustur({ kartlar = [], mevcut = new Set(), yeniler = [], takvim = [], toplantilar = [], kararlar = [], beklentiler = {}, now = new Date() }) {
   const bugun = trGun(now);
   const kart = new Map(kartlar.map((k) => [k.id, k]));
+  const tufeBek = (t) => (beklentiler.tufe || {})[String(t).slice(0, 7)] || null;
+  const oncekiAy = (gun) => new Date(Date.UTC(Number(gun.slice(0, 4)), Number(gun.slice(5, 7)) - 2, 1)).toISOString();
   const var_ = (ids) => ids.every((id) => mevcut.has(id) || kart.has(id));
 
   // --- yeni açıklanan veriler (karar vericiler için önem sırasıyla)
@@ -136,7 +139,7 @@ export function gundemOlustur({ kartlar = [], mevcut = new Set(), yeniler = [], 
       return {
         tur: "veri", id: y.id, ad: k.kisaAd || k.ad, donem, gun: trGun(y.ilk_cekim),
         saat: y.resmiSaat || trSaat(y.ilk_cekim), saatTuru: y.resmiSaat ? "resmi" : "tespit",
-        kaynak: k.kaynak || "TCMB EVDS", gercek: y.deger, onceki: y.onceki_deger, oncekiDonem: donemMetni(y.onceki_t, k.frekansK), beklenti: null,
+        kaynak: k.kaynak || "TCMB EVDS", gercek: y.deger, onceki: y.onceki_deger, oncekiDonem: donemMetni(y.onceki_t, k.frekansK), beklenti: (y.id === "aylik_tufe" && tufeBek(y.t)) || null,
         onem: ONEM[y.id], kategori: vs ? vs[0] : oneriKategorisi(k.kategori), soru: vs ? vs[1] : `${k.ad} son açıklanan veride nasıl değişti?`, kisa: vs ? vs[2] : null,
       };
     })
@@ -159,10 +162,10 @@ export function gundemOlustur({ kartlar = [], mevcut = new Set(), yeniler = [], 
   const gelecek = [
     ...takvim.filter((c) => c.date >= bugun).map((c) => {
       const b = takvimBilgi(c.title);
-      return { tur: "takvim", ad: b.kisa, uzunAd: c.title, gun: c.date, saat: "10:00", saatTuru: "resmi", kaynak: "TÜİK", onem: b.onem, at: `${c.date}T07:00:00Z` };
+      return { tur: "takvim", ad: b.kisa, uzunAd: c.title, gun: c.date, saat: "10:00", saatTuru: "resmi", kaynak: "TÜİK", onem: b.onem, at: `${c.date}T07:00:00Z`, ...(b.kisa === "TÜFE" && tufeBek(oncekiAy(c.date)) ? { beklenti: `aylık ${tufeBek(oncekiAy(c.date))}` } : {}) };
     }),
     ...toplantilar.filter((m) => Date.parse(m.zaman) > now.getTime() - 3 * 3600000).map((m) => ({
-      tur: "toplanti", banka: m.banka, ad: m.ad, gun: trGun(m.zaman), saat: trSaat(m.zaman), saatTuru: "resmi", kaynak: m.banka, onem: CB_ONEM[m.banka] || 50, at: m.zaman,
+      tur: "toplanti", banka: m.banka, ad: m.ad, gun: trGun(m.zaman), saat: trSaat(m.zaman), saatTuru: "resmi", kaynak: m.banka, onem: CB_ONEM[m.banka] || 50, at: m.zaman, ...(m.banka === "TCMB" && beklentiler.ppk && beklentiler.ppk.toplanti === trGun(m.zaman) ? { beklenti: beklentiler.ppk.metin } : {}),
     })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   for (const g of gelecek) {
@@ -196,6 +199,12 @@ export function gundemOlustur({ kartlar = [], mevcut = new Set(), yeniler = [], 
   else if (sonraki) gundem = { baslik: "Sıradaki Önemli Veri", tur: "sonraki", ogeler: onemliSonraki.slice(0, 2) };
   else gundem = { baslik: "Sıradaki Önemli Veri", tur: "bos", ogeler: [] };
   if (gundem.tur !== "sonraki" && sonraki) gundem.sonraki = sonraki;
+  // Olağan dışı seviyeler: her gün önemli göstergelerden biri (sakin günlerde widget'ta öne çıkar)
+  const uclar = kartlar.filter((k) => k.uc && k.uc.tur !== "seri" && k.uc.metin && ONEM[k.id] != null).sort((a, b) => ONEM[b.id] - ONEM[a.id]).slice(0, 7);
+  if (uclar.length) {
+    const k = uclar[Math.floor(Date.parse(bugun) / 86400000) % uclar.length];
+    gundem.dikkat = { tur: "uc", id: k.id, ad: KISA_AD[k.id] || k.kisaAd || k.ad, baslik: k.uc.metin, gercek: k.deger, gun: bugun, saat: "", kaynak: k.kaynak || "TCMB EVDS", soru: `${k.ad}: ${k.uc.metin}. Bu seviyeyi tarihsel bağlamı ve son eğilimiyle değerlendirir misin?` };
+  }
 
   // --- soru havuzları (öncelik sırasıyla)
   const havuz = { enflasyon: [], para: [], piyasa: [], makro: [] };
@@ -229,5 +238,5 @@ export function gundemOlustur({ kartlar = [], mevcut = new Set(), yeniler = [], 
   for (const [kat, liste] of Object.entries(GENEL)) liste.forEach(([soru, gerek, kisa], i) => { if (var_(gerek)) ekle(kat, soru, 50 - i, null, kisa); });
 
   const oneriler = Object.fromEntries(Object.entries(havuz).map(([kat, l]) => [kat, l.sort((a, b) => b.oncelik - a.oncelik).slice(0, 6)]));
-  return { olusturma: new Date(now).toISOString(), gundem, oneriler, kategoriler: KATEGORI_ADLARI };
+  return { olusturma: new Date(now).toISOString(), gundem, yeniler: Object.fromEntries(yeniler.map((y) => [y.id, y.ilk_cekim])), oneriler, kategoriler: KATEGORI_ADLARI };
 }
