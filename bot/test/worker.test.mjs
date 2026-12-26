@@ -18,7 +18,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.includes("generativelanguage")) {
     geminiCalls++;
     const body = JSON.parse(opt.body);
-    assert.ok(body.tools[0].functionDeclarations.length === 10);
+    assert.ok(body.tools[0].functionDeclarations.length === 11);
     if (geminiCalls === 1) return Response.json({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "evds_seri_verisi", args: { seri_kodu: "TP.TUKFIY2025.GENEL", baslangic: "2026-06-01", bitis: "2026-12-12", formul: "3" } }, thoughtSignature: "abc" }] } }] });
     const last = body.contents.at(-1).parts[0].functionResponse;
     assert.equal(last.name, "evds_seri_verisi");
