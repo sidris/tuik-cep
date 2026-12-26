@@ -258,6 +258,21 @@ export const TOOL_DECLS = [
     parameters: { type: "OBJECT", properties: { banka: { type: "STRING", description: "TCMB | Fed | ECB; boşsa üçü de" } } },
   },
   {
+    name: "analiz",
+    description: "Kesin istatistik hesapları (veri deposundaki katalog göstergeleriyle): korelasyon (iki göstergenin aylık değişimleri arasında), gecikmeli_korelasyon (id1'deki değişimin id2'ye kaç ay gecikmeyle yansıdığı), trend (doğrusal eğilim: yıllık eğim ve uyum), mevsimsellik (aylık değişimlerin takvim aylarına göre ortalaması). 'X ile Y arasındaki ilişki', 'kur TÜFE'ye kaç ayda yansıyor', 'mevsimsel kalıp' soruları için kullan.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        islem: { type: "STRING", description: "korelasyon | gecikmeli_korelasyon | trend | mevsimsellik" },
+        id1: { type: "STRING", description: "Gösterge kimliği (GÖSTERGE KİMLİKLERİ listesinden)" },
+        id2: { type: "STRING", description: "İkinci gösterge (korelasyon ve gecikmeli_korelasyon için)" },
+        yil: { type: "INTEGER", description: "Kaç yıllık veriyle; varsayılan 3 (mevsimsellikte 5), en fazla 10" },
+        olcu: { type: "STRING", description: "degisim (varsayılan; aylık değişimler) | seviye (yalnızca açıkça istenirse)" },
+      },
+      required: ["islem", "id1"],
+    },
+  },
+  {
     name: "tuik_bultenleri",
     description: "TÜİK Cep arşivindeki son TÜİK bülten özetlerini (başlık, dönem, tarih, özet, temel rakamlar) getirir. Bülten içeriği, manşet rakamı veya 'bugün ne açıklandı' soruları için kullan.",
     parameters: {
@@ -346,6 +361,7 @@ export async function runTool(env, name, args) {
     return { kararlar: b.flatMap((x) => l.filter((k) => k.banka === x).slice(0, 2)).map((k) => ({ banka: k.banka, tarih: k.tarih, baslik: k.baslik, ozet: k.ozet, one_cikanlar: k.one_cikanlar, degisen_ifadeler: k.degisen_ifadeler, kaynak: k.url, metin: String(k.metin || "").slice(0, 3000) })) };
   }
   if (name === "hesapla") return hesapla(args || {});
+  if (name === "analiz") return analiz(env, args || {});
   if (name === "enflasyon_senaryosu") return enflasyonSenaryosu(env, args || {});
   throw new Error(`Bilinmeyen araç: ${name}`);
 }
@@ -545,6 +561,7 @@ HESAP KURALLARI
 - "Aylık X gelirse yıllık ne olur", "yıl sonu %Y için aylık ne gerekir", baz etkisi soruları için enflasyon_senaryosu aracını kullan. Senaryo sonuçlarını "varsayıma dayalı hesap" diye belirt; tahmin değildir.
 - Reel politika faizi için katalogdaki reel_faiz_bek (12 ay sonrası beklentiye göre, ex-ante) ve reel_faiz_gerc (gerçekleşen yıllık TÜFE'ye göre, ex-post) göstergelerini kullan.
 - Uç değer ifadelerini ("… bu yana en yüksek") yalnızca katalog_gostergesi çıktısındaki uc alanından aktar.
+- İlişki, korelasyon, gecikme, eğilim ve mevsimsellik soruları için analiz aracını kullan; katsayıyı kendin hesaplama. Sonucu sade dille anlat (ör. "orta güçte, aynı yönlü") ve her zaman "korelasyon nedensellik göstermez" uyarısını ekle. Analiz yönteminin (aylık değişimler, dönem, gözlem sayısı) kısa bir notunu ver.
 
 Faiz kararı metinleri, karar gerekçesi ve önceki metne göre değişen ifadeler için karar_metinleri aracını kullan; metni yorumlama, yalnızca aktar.
 Toplantı tarihleri ve son PPK kararları için merkez_bankasi_takvimi aracını kullan. Kaynağı "FRED" veya "TCMB EVDS" diye belirt.
@@ -574,6 +591,7 @@ async function gemini(env, contents, today, noTools = false) {
       const j = await r.json();
       const content = j.candidates && j.candidates[0] && j.candidates[0].content;
       if (!content || !content.parts) throw new Error(`Gemini ${m} boş yanıt`);
+      await geminiSay(env).catch(() => {});
       return { content, model: m };
     } catch (e) {
       lastErr = e;
@@ -750,6 +768,8 @@ async function handleTelegram(env, update) {
   try {
     const history = await loadHistory(env, key);
     const q = text.slice(0, 1000);
+    await sayac(env, toplantiTg ? "toplanti_tg" : "soru_tg").catch(() => {});
+    await sayac(env, `tg:${uid}`).catch(() => {});
     const res = await answerQuestion(env, history, toplantiTg ? toplantiSorusu(q.replace(/^\/toplant[ıi]/i, "")) : q, new Date(), TIME_BUDGET_MS);
     if (toplantiTg) res.charts = [];
     console.log("telegram iz", JSON.stringify(res.trace));
@@ -1234,6 +1254,7 @@ const GERI_PENCERE = { g: 20, h: 60, a: 400, c: 800 };
 const DOLDURMA_YIL = 10;
 
 const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS kullanim (gun TEXT NOT NULL, anahtar TEXT NOT NULL, sayi INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (gun, anahtar))",
   "CREATE TABLE IF NOT EXISTS seri (id TEXT PRIMARY KEY, son_cekim TEXT, son_gozlem TEXT, gozlem_sayisi INTEGER, hata TEXT)",
   "CREATE TABLE IF NOT EXISTS gozlem (seri TEXT NOT NULL, t TEXT NOT NULL, v REAL NOT NULL, ilk_v REAL, ilk_cekim TEXT, guncelleme TEXT, PRIMARY KEY (seri, t)) WITHOUT ROWID",
   "CREATE TABLE IF NOT EXISTS revizyon (seri TEXT NOT NULL, t TEXT NOT NULL, eski REAL, yeni REAL, tarih TEXT)",
@@ -2089,6 +2110,123 @@ export function tohumGecmis(gecmis) {
   return c;
 }
 
+// ------------------------------------------------------------ kullanım sayacı (D1; KV yazma kotasını harcamaz)
+export async function sayac(env, anahtar, now = new Date()) {
+  if (!env.DB) return 0;
+  await ensureSchema(env);
+  const r = await env.DB.prepare("INSERT INTO kullanim (gun, anahtar, sayi) VALUES (?1, ?2, 1) ON CONFLICT(gun, anahtar) DO UPDATE SET sayi = sayi + 1 RETURNING sayi")
+    .bind(todayTR(now), String(anahtar).slice(0, 60)).first();
+  return r ? r.sayi : 0;
+}
+
+// Gemini çağrısı sayılır; günlük eşik aşılınca yöneticiye bir kez Telegram uyarısı
+async function geminiSay(env, now = new Date()) {
+  const n = await sayac(env, "gemini", now);
+  const esik = Number(env.GEMINI_GUNLUK_UYARI || 400);
+  if (n === esik && tgIds(env)[0] && env.TELEGRAM_BOT_TOKEN) {
+    await tg(env, "sendMessage", { chat_id: tgIds(env)[0], text: `⚠ Veri Merkezi bugün ${esik} Gemini çağrısına ulaştı. Ücretsiz kota sınırına yaklaşılıyor olabilir; Google AI Studio'da kullanım ekranına bakmanı öneririm.` }).catch(() => {});
+  }
+}
+
+export async function kullanimOzeti(env, now = new Date(), gun = 7) {
+  if (!env.DB) return null;
+  await ensureSchema(env);
+  const bas = new Date(now.getTime() - (gun - 1) * 86400000).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare("SELECT gun, anahtar, sayi FROM kullanim WHERE gun >= ?1 ORDER BY gun").bind(bas).all();
+  const rows = results || [];
+  const topla = (f) => rows.filter((r) => f(r.anahtar)).reduce((a, r) => a + r.sayi, 0);
+  const bugun = todayTR(now);
+  const kisi = new Set(rows.filter((r) => /^(cihaz|tg):/.test(r.anahtar)).map((r) => r.anahtar));
+  return {
+    donem: `son ${gun} gün`,
+    soru: topla((a) => a.startsWith("soru_")), toplanti: topla((a) => a.startsWith("toplanti_")), gemini: topla((a) => a === "gemini"),
+    bugun_gemini: rows.filter((r) => r.gun === bugun && r.anahtar === "gemini").reduce((a, r) => a + r.sayi, 0),
+    aktif_kullanici: kisi.size,
+  };
+}
+
+// ------------------------------------------------------------ analiz araçları (kesin kodla)
+const ayAnahtar = (t) => String(t).slice(0, 7);
+function aylik(rows) {
+  const m = new Map();
+  for (const [t, v] of rows) if (typeof v === "number" && Number.isFinite(v)) m.set(ayAnahtar(t), v); // ayın son gözlemi
+  return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+}
+function degisimler(seri, yuzde) {
+  const out = [];
+  for (let i = 1; i < seri.length; i++) {
+    const [t, v] = seri[i], p = seri[i - 1][1];
+    out.push([t, yuzde ? ((v - p) / Math.abs(p || 1)) * 100 : v - p]);
+  }
+  return out;
+}
+export function pearson(x, y) {
+  const n = x.length;
+  if (n < 6) return null;
+  const mx = x.reduce((a, b) => a + b, 0) / n, my = y.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) { const dx = x[i] - mx, dy = y[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
+  return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
+}
+const guc = (r) => { const a = Math.abs(r); return a >= 0.7 ? "güçlü" : a >= 0.4 ? "orta" : a >= 0.2 ? "zayıf" : "anlamlı bir ilişki yok"; };
+const yuvarla = (v, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
+
+export async function analiz(env, args, now = new Date()) {
+  const islem = String(args.islem || "");
+  const bul = (id) => { const d = INDICATORS.find((x) => x.id === String(id || "").trim()); if (!d) throw new Error(`Katalogda yok: ${id}`); return d; };
+  const d1 = bul(args.id1);
+  const yil = Math.min(10, Math.max(1, Number(args.yil) || (islem === "mevsimsellik" ? 5 : 3)));
+  const bas = new Date(now.getTime() - (yil * 366 + 40) * 86400000).toISOString().slice(0, 10);
+  const seviye = args.olcu === "seviye";
+  const hazirla = async (d) => {
+    const m = aylik(await rowsFor(env, d, bas, now));
+    // Oran türündeki seriler (enflasyon, faiz, büyüme %) zaten değişim/oran: düzeyiyle; diğerleri aylık değişimiyle
+    return { m, ser: seviye || d.birim === "%" ? m : degisimler(m, (d.degisim || "yuzde") === "yuzde") };
+  };
+  const uyari = "Korelasyon ve eğilim hesapları nedensellik göstermez; başka etkenler de rol oynayabilir.";
+  const olcuMetni = (d) => (seviye ? "aylık düzeyler" : d.birim === "%" ? "aylık oranlar (düzey)" : (d.degisim || "yuzde") === "yuzde" ? "aylık yüzde değişimler" : "aylık farklar");
+  if (islem === "korelasyon" || islem === "gecikmeli_korelasyon") {
+    const d2 = bul(args.id2);
+    const [a, b] = await Promise.all([hazirla(d1), hazirla(d2)]);
+    const hesap = (k) => {
+      const ia = new Map(a.ser.map(([t, v], i) => [t, i]));
+      const x = [], y = [];
+      for (const [t, v] of b.ser) { const i = ia.get(t); if (i == null || i - k < 0) continue; x.push(a.ser[i - k][1]); y.push(v); }
+      return { r: pearson(x, y), n: x.length };
+    };
+    if (islem === "korelasyon") {
+      const { r, n } = hesap(0);
+      if (r == null) throw new Error("Ortak gözlem sayısı yetersiz");
+      return { islem, gosterge1: d1.ad, gosterge2: d2.ad, olcu: `${olcuMetni(d1)} / ${olcuMetni(d2)}`, donem: `son ${yil} yıl`, gozlem: n, korelasyon: yuvarla(r), yorum: `${guc(r)}${Math.abs(r) >= 0.2 ? (r > 0 ? ", aynı yönlü" : ", ters yönlü") : ""}`, uyari };
+    }
+    const tablo = [];
+    for (let k = 0; k <= Math.min(12, Number(args.gecikme) || 12); k++) { const { r, n } = hesap(k); if (r != null) tablo.push({ gecikme_ay: k, korelasyon: yuvarla(r), gozlem: n }); }
+    if (!tablo.length) throw new Error("Ortak gözlem sayısı yetersiz");
+    const en = tablo.reduce((p, c) => (Math.abs(c.korelasyon) > Math.abs(p.korelasyon) ? c : p));
+    return { islem, oncu: d1.ad, izleyen: d2.ad, olcu: `${olcuMetni(d1)} → ${olcuMetni(d2)}`, donem: `son ${yil} yıl`, en_guclu: { ...en, yorum: guc(en.korelasyon) }, tablo, uyari };
+  }
+  if (islem === "trend") {
+    const m = aylik(await rowsFor(env, d1, bas, now));
+    if (m.length < 6) throw new Error("Gözlem sayısı yetersiz");
+    const x = m.map((_, i) => i), y = m.map(([, v]) => v), n = m.length;
+    const mx = (n - 1) / 2, my = y.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < n; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) ** 2; syy += (y[i] - my) ** 2; }
+    const egim = sxy / sxx, r2 = syy > 0 ? (sxy * sxy) / (sxx * syy) : 0;
+    return { islem, gosterge: d1.ad, birim: d1.birim, donem: `${m[0][0]} – ${m[n - 1][0]}`, gozlem: n, yillik_egim: yuvarla(egim * 12, 4), uyum_r2: yuvarla(r2), yorum: r2 >= 0.6 ? "belirgin doğrusal eğilim" : r2 >= 0.3 ? "orta düzeyde eğilim" : "doğrusal eğilim zayıf; dalgalı seyir", ilk: { ay: m[0][0], deger: m[0][1] }, son: { ay: m[n - 1][0], deger: m[n - 1][1] }, uyari };
+  }
+  if (islem === "mevsimsellik") {
+    const { ser } = await hazirla(d1);
+    const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    const g = AYLAR.map(() => []);
+    for (const [t, v] of ser) g[Number(t.slice(5, 7)) - 1].push(v);
+    const ort = g.map((l, i) => ({ ay: AYLAR[i], ortalama: l.length ? yuvarla(l.reduce((a, b) => a + b, 0) / l.length) : null, yil_sayisi: l.length })).filter((x) => x.ortalama != null);
+    const sirali = [...ort].sort((a, b) => b.ortalama - a.ortalama);
+    return { islem, gosterge: d1.ad, olcu: olcuMetni(d1), donem: `son ${yil} yıl`, aylar: ort, en_yuksek_aylar: sirali.slice(0, 3).map((x) => x.ay), en_dusuk_aylar: sirali.slice(-3).map((x) => x.ay), not: "Ortalamalar takvim aylarına göre; az sayıda yıl olduğundan tek bir yılın etkisi büyük olabilir.", uyari };
+  }
+  throw new Error("islem: korelasyon | gecikmeli_korelasyon | trend | mevsimsellik");
+}
+
 async function handleAppChat(env, request) {
   const device = request.headers.get("x-device") || "";
   if (!deviceAllowed(env, device)) {
@@ -2111,6 +2249,8 @@ async function handleAppChat(env, request) {
     let history = await loadHistory(env, key);
     // Sunucudaki bağlam süresi dolmuş eski bir sohbet sürdürülüyorsa uygulamanın gönderdiği son mesajlarla tohumla
     if (!history.length && Array.isArray(body.gecmis)) history = tohumGecmis(body.gecmis);
+    await sayac(env, toplanti ? "toplanti_app" : "soru_app").catch(() => {});
+    await sayac(env, `cihaz:${device.slice(-6)}`).catch(() => {});
     const res = await answerQuestion(env, history, toplanti ? toplantiSorusu(soru) : soru);
     await saveHistory(env, key, res.contents);
     return Response.json({
@@ -2506,6 +2646,7 @@ export default {
           out.ppk = g.ppk;
           out.faizler = g.faizler ? g.faizler.ulkeler.map((u) => `${u.ad}: %${u.son} (${u.tarih})`) : null;
           out.alarm = await checkAlarms(env);
+          out.kullanim = await kullanimOzeti(env).catch((e) => ({ hata: String(e && e.message) }));
           out.gosterge_bayt = JSON.stringify(g).length;
           try {
             const gd = await gundemHazirla(env, new Date(), { zorla: true });
