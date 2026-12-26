@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { FlexWidget, SvgWidget, TextWidget, requestWidgetUpdate, type WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { DEFAULT_WIDGET, K_IND_FAV, K_TOKEN, WIDGET_MAX, widgetIdsFrom } from './cb';
+import { anahtarYukle, basliklar } from './kimlik';
 
 export const WIDGET_NAME = 'VeriWidget';
 const K_WIDGET = 'widget-cache-v1';
@@ -163,7 +164,6 @@ export function VeriWidget({ data, dark = false, note, ids = DEFAULT_WIDGET, bus
   return (
     <FlexWidget clickAction="OPEN_APP" style={{ height: 'match_parent', width: 'match_parent', backgroundColor: p.bg, borderRadius: 24, flexDirection: 'column' }}>
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', backgroundColor: ACCENT, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 14, paddingVertical: 10 }}>
-        <FlexWidget style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FFFFFF', marginRight: 7 }} />
         <TextWidget text="Veri Merkezi" style={{ fontSize: 13, fontWeight: '800', color: '#FFFFFF' }} />
         <FlexWidget style={{ flex: 1 }} />
         {data?.ppk ? (
@@ -193,7 +193,8 @@ async function fetchData(): Promise<WData | null> {
   const token = await AsyncStorage.getItem(K_TOKEN);
   const chat: string = Constants.expoConfig?.extra?.chatUrl ?? '';
   if (!token || !chat) return null;
-  const r = await fetch(`${chat.replace(/\/chat$/, '')}/gostergeler?ozet=1`, { headers: { 'x-device': token } });
+  await anahtarYukle();
+  const r = await fetch(`${chat.replace(/\/chat$/, '')}/gostergeler?ozet=1`, { headers: basliklar(token) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = await r.json();
   if (!j || !Array.isArray(j.kartlar) || !j.kartlar.length) throw new Error('boş yanıt');

@@ -9,6 +9,7 @@ import { AccessibilityInfo, Animated, AppState, Easing, Pressable, StyleSheet, T
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { F, type Colors } from './theme';
+import { basliklar } from './kimlik';
 import { IconArrowUp, IconBank, IconExchange, IconGauge, IconGlobe } from './Icons';
 
 export type Oneri = { soru: string; kisa?: string; oncelik?: number; neden?: string };
@@ -24,7 +25,7 @@ const KARTLAR: { key: KatKey; title: string; Icon: typeof IconGauge; period: num
   { key: 'enflasyon', title: 'Enflasyon ve Fiyatlar', Icon: IconGauge, period: 9500, delay: 2500 },
   { key: 'para', title: 'Para Politikası', Icon: IconBank, period: 11500, delay: 6000 },
   { key: 'piyasa', title: 'Finansal Piyasalar', Icon: IconExchange, period: 10500, delay: 8500 },
-  { key: 'makro', title: 'Makroekonomik Görünüm', Icon: IconGlobe, period: 12000, delay: 4000 },
+  { key: 'makro', title: 'Makro Görünüm', Icon: IconGlobe, period: 12000, delay: 4000 },
 ];
 
 // Sunucuya ulaşılamazsa: asistanın her zaman yanıtlayabildiği genel analitik sorular
@@ -63,7 +64,7 @@ export function useOneriler(token: string | null) {
       if (eski && Date.now() - Date.parse(eski.olusturma) < TAZE_MS) return;
       if (!token || !CHAT_URL) return;
       try {
-        const r = await fetch(`${CHAT_URL.replace(/\/chat$/, '')}/gundem`, { headers: { 'x-device': token } });
+        const r = await fetch(`${CHAT_URL.replace(/\/chat$/, '')}/gundem`, { headers: basliklar(token) });
         if (!r.ok) return;
         const g: Gundem = await r.json();
         if (!g || !g.oneriler) return;
@@ -81,8 +82,8 @@ export function useOneriler(token: string | null) {
 const birlestir = (o: Partial<Record<KatKey, Oneri[]>>) =>
   Object.fromEntries((Object.keys(YEDEK) as KatKey[]).map((k) => [k, o[k] && o[k]!.length ? o[k]! : YEDEK[k]])) as Record<KatKey, Oneri[]>;
 
-const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, delay, aktif, azHareket, onSend }: {
-  c: Colors; title: string; Icon: typeof IconGauge; sorular: Oneri[]; period: number; delay: number; aktif: boolean; azHareket: boolean; onSend: (q: string) => void;
+const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, delay, aktif, azHareket, onSend, h }: {
+  h: number; c: Colors; title: string; Icon: typeof IconGauge; sorular: Oneri[]; period: number; delay: number; aktif: boolean; azHareket: boolean; onSend: (q: string) => void;
 }) {
   const s = styles(c);
   const [i, setI] = useState(0);
@@ -121,7 +122,7 @@ const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, d
   const o = sorular[Math.min(i, sorular.length - 1)];
   return (
     <Pressable
-      style={({ pressed }) => [s.card, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [s.card, { height: h }, pressed && { opacity: 0.8 }]}
       onPress={() => { const q = listRef.current[iRef.current]?.soru; if (q) onSend(q); }}
       accessibilityRole="button"
       accessibilityLabel={`${title}: ${o?.soru ?? ''}`}
@@ -135,17 +136,17 @@ const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, d
         </View>
       </View>
       <Text style={s.title} numberOfLines={1}>{title}</Text>
-      <View style={s.qBox}>
+      <View style={[s.qBox, { height: h - 108 }]}>
         <Animated.View style={{ opacity: op, transform: [{ translateY: ty }] }}>
           {!!o?.neden && <Text style={s.neden} numberOfLines={1}>● {o.neden}</Text>}
-          <Text style={s.q} numberOfLines={o?.neden ? 4 : 5} adjustsFontSizeToFit minimumFontScale={0.85}>{o?.kisa || o?.soru}</Text>
+          <Text style={s.q} numberOfLines={Math.floor((h - 108 - (o?.neden ? 15 : 0)) / 18.5)} maxFontSizeMultiplier={1.15} adjustsFontSizeToFit minimumFontScale={0.8}>{o?.kisa || o?.soru}</Text>
         </Animated.View>
       </View>
     </Pressable>
   );
 });
 
-export function PromptCards({ c, token, onSend }: { c: Colors; token: string | null; onSend: (q: string) => void }) {
+export function PromptCards({ c, token, onSend, cardH = 202 }: { cardH?: number; c: Colors; token: string | null; onSend: (q: string) => void }) {
   const havuz = useOneriler(token);
   const [aktif, setAktif] = useState(AppState.currentState === 'active');
   const [azHareket, setAzHareket] = useState(false);
@@ -159,7 +160,7 @@ export function PromptCards({ c, token, onSend }: { c: Colors; token: string | n
   return (
     <View style={s.grid}>
       {KARTLAR.map((k) => (
-        <PromptCard key={k.key} c={c} title={k.title} Icon={k.Icon} sorular={havuz[k.key]} period={k.period} delay={k.delay} aktif={aktif} azHareket={azHareket} onSend={onSend} />
+        <PromptCard key={k.key} h={cardH} c={c} title={k.title} Icon={k.Icon} sorular={havuz[k.key]} period={k.period} delay={k.delay} aktif={aktif} azHareket={azHareket} onSend={onSend} />
       ))}
     </View>
   );

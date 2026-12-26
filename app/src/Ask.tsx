@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,7 +16,8 @@ import { type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
 import { ChartTable } from './ChartTable';
 import { F, type Colors } from './theme';
-import { IconArrowUp, IconClock, IconClose, IconDoc, IconMic, IconPlus, IconSpark } from './Icons';
+import { basliklar } from './kimlik';
+import { IconArrowUp, IconBank, IconClock, IconClose, IconCompare, IconDoc, IconMic, IconPlus, IconPulse, IconSpark } from './Icons';
 import Svg, { Polyline } from 'react-native-svg';
 import { PromptCards } from './PromptCards';
 import { shareBrifingPdf } from './pdf';
@@ -62,9 +63,20 @@ function MiniSpark({ data, color }: { data: number[]; color: string }) {
 }
 
 
+const ARACLAR: { id: AracId | 'toplanti'; ad: string; Icon: typeof IconDoc }[] = [
+  { id: 'toplanti', ad: 'Toplantıya hazırlan', Icon: IconDoc },
+  { id: 'zaman', ad: 'Zaman makinesi', Icon: IconClock },
+  { id: 'benzer', ad: 'Benzer dönemler', Icon: IconCompare },
+  { id: 'senaryo', ad: 'Senaryolar', Icon: IconPulse },
+  { id: 'ppk', ad: 'PPK', Icon: IconBank },
+];
+
 const newId = () => Math.random().toString(36).slice(2, 12);
 
-export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }: {
+export type AracId = 'zaman' | 'benzer' | 'senaryo' | 'ppk';
+
+export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, onArac, ust, ppkBugun }: {
+  onArac?: (a: AracId) => void; ust?: ReactNode; ppkBugun?: boolean;
   c: Colors; token: string | null; tokenErr: string | null; name: string; pendingQ?: string | null; onPendingDone?: () => void;
 }) {
   const s = makeStyles(c);
@@ -74,6 +86,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
   const [busy, setBusy] = useState(false);
   const [kbPad, setKbPad] = useState(0);
   const [mode, setMode] = useState<'sor' | 'toplanti'>('sor');
+  const [homeH, setHomeH] = useState(0);
   const [hist, setHist] = useState<Conv[]>([]);
   const [showHist, setShowHist] = useState(false);
   const textRef = useRef<TextInput>(null);
@@ -227,7 +240,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
       try {
         return await fetch(CHAT_URL, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-device': token as string },
+          headers: { 'content-type': 'application/json', ...basliklar(token) },
           body: JSON.stringify({ soru: question, oturum: session, gecmis, ...(m === 'toplanti' ? { mod: 'toplanti' } : {}) }),
           signal: ctrl.signal,
         });
@@ -237,7 +250,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
     };
     try {
       if (!CHAT_URL) throw new Error('Sohbet sunucusu adresi tanımlı değil.');
-      if (!token) throw new Error(tokenErr ?? 'Bildirim kimliği henüz alınmadı; birkaç saniye sonra tekrar dene.');
+      if (!token) throw new Error(tokenErr ?? 'Cihaz kaydı tamamlanmadı; birkaç saniye sonra tekrar dene.');
       let r: Response;
       try {
         r = await istek();
@@ -248,11 +261,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
         r = await istek();
       }
       const j = await r.json().catch(() => ({}));
-      if (r.status === 403)
-        throw new Error(
-          `Bu cihaz sohbet için yetkili değil (sunucuda kayıtlı cihaz: ${j.kayitli_cihaz ?? '?'}). ` +
-            'Ayarlar ekranındaki push token, GitHub’daki EXPO_PUSH_TOKENS listesinde olmalı.',
-        );
+      if (r.status === 403) throw new Error('Bu cihazın erişimi açık değil. Ayarlar ekranından erişim durumuna bakabilirsin.');
       if (!r.ok) throw new Error(j.hata || `Sunucu hatası (HTTP ${r.status})`);
       bot = {
         id: newId(), role: 'bot', text: j.yanit || '', charts: j.grafikler || [], warn: (j.dogrulanamayan || []).length > 0,
@@ -355,6 +364,8 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
     );
 
   const empty = msgs.length === 0;
+  // Kart yüksekliği ekrana göre: araç satırı yazı kutusunun altında kalmasın (karşılama 92 + iki sıra araç 108 + boşluklar 38)
+  const cardH = homeH ? Math.max(172, Math.min(202, Math.floor((homeH - 238) / 2))) : 188;
   const toplantiAc = () => { setMode('toplanti'); setTimeout(() => textRef.current?.focus(), 80); };
 
   const histRow = (cv: Conv) => (
@@ -396,21 +407,28 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone }:
   return (
     <View style={{ flex: 1, paddingBottom: kbPad }}>
       {empty ? (
-        <ScrollView contentContainerStyle={s.homeWrap} keyboardShouldPersistTaps="handled">
-          <View style={{ flex: 1 }} />
-          <Text style={s.hello}>Merhaba{name ? ` ${name}` : ''}</Text>
-          <Text style={s.helloSub}>Neye bakalım?</Text>
-          <PromptCards c={c} token={token} onSend={(q) => send(q, 'sor')} />
-          {mode !== 'toplanti' && (
-            <Pressable onPress={toplantiAc} style={({ pressed }) => [s.meetCard, pressed && { opacity: 0.85 }]}>
-              <View style={s.meetIcon}><IconDoc size={18} color={c.accent} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.meetTitle}>Toplantıya hazırlan</Text>
-                <Text style={s.meetSub}>Konuyu yaz; ilgili göstergeleri ve brifingi hazırlayayım</Text>
-              </View>
-              <Text style={s.meetArrow}>›</Text>
-            </Pressable>
-          )}
+        <ScrollView contentContainerStyle={s.homeWrap} keyboardShouldPersistTaps="handled" onLayout={(e) => setHomeH(e.nativeEvent.layout.height)}>
+          <View style={s.helloRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.hello} maxFontSizeMultiplier={1.15}>Merhaba{name ? ` ${name}` : ''}</Text>
+              <Text style={s.helloSub} maxFontSizeMultiplier={1.15}>Neye bakalım?</Text>
+            </View>
+            {hist.length > 0 && (
+              <Pressable onPress={() => setShowHist(true)} hitSlop={8} accessibilityLabel="Sohbet geçmişi" style={({ pressed }) => [s.iconBtn, { width: 42, height: 42, borderRadius: 21 }, pressed && { opacity: 0.7 }]}>
+                <IconClock size={19} color={c.text} />
+              </Pressable>
+            )}
+          </View>
+          {ust}
+          <PromptCards c={c} token={token} onSend={(q) => send(q, 'sor')} cardH={cardH} />
+          <View style={s.araclar}>
+            {ARACLAR.filter((a) => a.id !== 'ppk' || !ppkBugun).map(({ id, ad, Icon }) => (
+              <Pressable key={id} onPress={() => (id === 'toplanti' ? toplantiAc() : onArac?.(id))} style={({ pressed }) => [s.arac, pressed && { opacity: 0.75 }]}>
+                <Icon size={17} color={c.accent} />
+                <Text style={s.aracAd} maxFontSizeMultiplier={1.15}>{ad}</Text>
+              </Pressable>
+            ))}
+          </View>
           {hist.length > 0 && (
             <View style={{ marginTop: 22 }}>
               <View style={s.recentHead}>
@@ -519,7 +537,11 @@ const makeStyles = (c: Colors) =>
   StyleSheet.create({
     homeWrap: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
     hello: { color: c.accent, fontFamily: F.xb, fontSize: 38, letterSpacing: -0.8, lineHeight: 46 },
-    helloSub: { color: c.muted, fontFamily: F.m, fontSize: 19, marginTop: 4, marginBottom: 20 },
+    helloSub: { color: c.muted, fontFamily: F.m, fontSize: 18 },
+    helloRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+    araclar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+    arac: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.accentSoft, borderRadius: 999, paddingHorizontal: 12, height: 44 },
+    aracAd: { color: c.accent, fontFamily: F.b, fontSize: 13 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
     card: { width: '48.5%', height: 150, backgroundColor: c.surface, borderRadius: 26, padding: 18, justifyContent: 'space-between' },
     cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
@@ -547,11 +569,6 @@ const makeStyles = (c: Colors) =>
     input: { flex: 1, maxHeight: 120, color: c.text, fontFamily: F.m, fontSize: 16, paddingTop: 10, paddingBottom: 10 },
     sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
     iconBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
-    meetCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.accentSoft, borderRadius: 22, paddingVertical: 14, paddingHorizontal: 16, marginTop: 12 },
-    meetIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
-    meetTitle: { color: c.accent, fontFamily: F.xb, fontSize: 15 },
-    meetSub: { color: c.text, fontFamily: F.m, fontSize: 12.5, marginTop: 2, lineHeight: 17 },
-    meetArrow: { color: c.accent, fontFamily: F.b, fontSize: 26 },
     userTag: { color: c.onAccent, opacity: 0.8, fontFamily: F.b, fontSize: 10.5, letterSpacing: 1, marginBottom: 3 },
     kartlar: { marginBottom: 14, gap: 8 },
     kartBaslik: { color: c.muted, fontFamily: F.b, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },

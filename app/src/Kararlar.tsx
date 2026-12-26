@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { IconChevronLeft, IconShare, IconSpark } from './Icons';
 import { F, type Colors } from './theme';
+import { basliklar } from './kimlik';
 
 const BASE: string = (Constants.expoConfig?.extra?.chatUrl ?? '').replace(/\/chat$/, '');
 const K_KARAR = 'kararlar-cache-v1';
@@ -36,7 +37,7 @@ export function KararList({ c, token, header, openId, onOpened }: {
     if (!token || !BASE) { setErr('Bu cihaz henüz kayıtlı değil.'); return; }
     setLoading(true); setErr(null);
     try {
-      const r = await fetch(`${BASE}/kararlar`, { headers: { 'x-device': token } });
+      const r = await fetch(`${BASE}/kararlar`, { headers: basliklar(token) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
       setList(j.kararlar ?? []);
@@ -50,7 +51,7 @@ export function KararList({ c, token, header, openId, onOpened }: {
     setOpen(k); setFull(false);
     if (k.metin || !token) return;
     try {
-      const r = await fetch(`${BASE}/kararlar?id=${encodeURIComponent(k.id)}`, { headers: { 'x-device': token } });
+      const r = await fetch(`${BASE}/kararlar?id=${encodeURIComponent(k.id)}`, { headers: basliklar(token) });
       if (r.ok) setOpen(await r.json());
     } catch {}
   }, [token]);

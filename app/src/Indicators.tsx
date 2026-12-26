@@ -7,6 +7,7 @@ import { fmtNum, type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
 import { SinceView } from './Since';
 import { HeatMap } from './HeatMap';
+import { api as apiCagir } from './kimlik';
 import type { ChartEvents } from './Chart';
 import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconPlus, IconSpark, IconStar } from './Icons';
 import { K_IND, K_IND_HIDDEN, trParts } from './cb';
@@ -220,16 +221,10 @@ export function IndicatorsScreen({
   const [addErr, setAddErr] = useState<string | null>(null);
   const now = new Date();
 
-  const api = useCallback(async (path: string, init?: RequestInit) => {
-    const r = await fetch(`${BASE}${path}`, { ...init, headers: { 'x-device': token ?? '', 'content-type': 'application/json', ...(init?.headers || {}) } });
-    const j = await r.json().catch(() => ({}));
-    if (r.status === 403) throw new Error('Bu cihaz yetkili değil. Ayarlar’daki kimlik GitHub’daki EXPO_PUSH_TOKENS kaydında olmalı.');
-    if (!r.ok) throw new Error(j.hata || `Sunucu hatası (HTTP ${r.status})`);
-    return j;
-  }, [token]);
+  const api = useCallback((path: string, init?: RequestInit) => apiCagir(token, path, init), [token]);
 
   const load = useCallback(async (fresh = false) => {
-    if (!token) { setErr('Bildirim kimliği henüz alınmadı; birazdan aşağı çekip yenile.'); return; }
+    if (!token) { setErr('Bu cihazın erişimi henüz açılmadı.'); return; }
     setLoading(true);
     setErr(null);
     try {
