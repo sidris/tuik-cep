@@ -446,7 +446,9 @@ export function IndicatorsScreen({
             <Text style={s.cmpBannerText}>Karşılaştırmak için iki gösterge seç ({cmpSel.length}/2). Türkiye ve Dünya’dan karışık seçebilirsin.</Text>
           </View>
         )}
-        {err && <Text style={s.err}>{err}</Text>}
+        {err && data && /network|fetch|java\.net|connect|socket|timed? ?out/i.test(err) ? (
+          <Text style={s.err}>Sunucuya ulaşılamadı; telefonda kayıtlı son veriler gösteriliyor ({updText.replace(' itibarıyla güncellendi', '') || 'son güncelleme'}). Bağlantı gelince aşağı çekip yenileyebilirsin.</Text>
+        ) : err ? <Text style={s.err}>{err}</Text> : null}
         {!data && loading && <ActivityIndicator style={{ marginTop: 40 }} color={c.accent} />}
 
         {grup === 'tr' && !kat && ppk && !cmpMode && (
