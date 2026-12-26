@@ -152,6 +152,8 @@ console.log("üyelik, push ve brifing testleri geçti");
   assert.ok(b.donemler[0].ay >= "2010-03" && b.donemler[0].ay <= "2010-09", b.donemler[0].ay);
   assert.ok(b.donemler.every((d) => d.ay <= "2025-12") && b.donemler.length === 5 && /öngörmez/.test(b.not));
   assert.equal(b.donemler[0].sonra[0].sonra.length, 3);
+  assert.ok(b.donemler.filter((d) => d.ay >= "2021-12").length <= 1, "son beş yıldan en çok bir dönem");
+  assert.match(b.donemler[0].ayrinti.find((x) => x.id === "cari_pay").o, /^−%/);
   const aynı = { tufe: 1, fon: 1, reel: 1, usd_yillik: 1, kredi: 1, cari_pay: 1, rezerv_pay: 1, gsyh: 1, issizlik: 1 };
   assert.equal(benzerlik(aynı, aynı, Object.fromEntries(Object.keys(aynı).map((k) => [k, 1]))).yuzde, 100);
 }
