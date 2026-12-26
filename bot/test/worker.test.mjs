@@ -65,7 +65,8 @@ assert.equal(r403b.status, 403);
 console.log("grafik testleri geçti");
 
 // göstergeler ve sabah özeti
-import { indicatorCard, INDICATORS, morningBrief } from "../worker.js";
+import { indicatorCard, INDICATORS } from "../worker.js";
+import { brifingMetni, brifingGonder, VARSAYILAN_BRIFING } from "../gunluk.js";
 const usd = indicatorCard(INDICATORS.find((d) => d.id === "usd"), [["01-11-2026", 49], ["11-11-2026", 50], ["15-11-2026", 50.5], ["11-12-2026", 51]]);
 assert.equal(usd.gecmis.t[0], "2026-11-01");
 assert.equal(usd.tarih, "11.12.26");
@@ -82,18 +83,19 @@ let pushed = null, tgSent = [];
 globalThis.fetch = async (u, o = {}) => {
   u = String(u);
   if (u.includes("calendar.json")) return Response.json([{ title: "Tüketici Fiyat Endeksi", date: "2026-12-15" }, { title: "Hizmet Üretim Endeksi", date: "2026-12-16" }]);
-  if (u.includes("exp.host")) { pushed = JSON.parse(o.body); return Response.json({ data: [] }); }
+  if (u.includes("exp.host")) { pushed = JSON.parse(o.body); return Response.json({ data: pushed.map(() => ({ status: "ok" })) }); }
   if (u.includes("api.telegram.org")) { tgSent.push(JSON.parse(o.body)); return Response.json({ ok: true }); }
   throw new Error(u);
 };
-const mb = await morningBrief({ EXPO_PUSH_TOKENS: "ExponentPushToken[a]", ALLOWED_TG_IDS: "1", TELEGRAM_BOT_TOKEN: "t" }, new Date("2026-12-15T06:00:00Z"));
-assert.equal(mb.body, "TÜFE (10:00)");
-const mbEcb = await morningBrief({}, new Date("2026-12-17T06:00:00Z"));
-assert.equal(mbEcb.body, "ECB faiz kararı (16:15)");
+const bEnv = { EXPO_PUSH_TOKENS: "ExponentPushToken[a]", ALLOWED_TG_IDS: "1", TELEGRAM_BOT_TOKEN: "t" };
+assert.equal((await brifingGonder(bEnv, new Date("2026-12-15T06:00:00Z"))).gonderilen, 2);
+assert.equal(pushed[0].body, "TÜFE (10:00)");
+assert.equal((await brifingMetni({}, VARSAYILAN_BRIFING, new Date("2026-12-17T06:00:00Z"))).kisa, "ECB faiz kararı (16:15)");
 assert.equal(pushed[0].title, "Bugün açıklanacaklar");
 assert.equal(tgSent.length, 1);
-const none = await morningBrief({}, new Date("2026-12-14T06:00:00Z"));
-assert.equal(none.gonderildi, false);
+assert.equal(await brifingMetni({}, VARSAYILAN_BRIFING, new Date("2026-12-14T06:00:00Z")), null);
+assert.equal((await brifingGonder(bEnv, new Date("2026-12-15T05:55:00Z"))).gonderilen, 0, "saati gelmeden gitmez");
+assert.equal((await brifingGonder(bEnv, new Date("2026-12-19T06:00:00Z"))).gonderilen, 0, "hafta sonu gitmez");
 console.log("gösterge ve sabah özeti testleri geçti");
 
 // FRED, Dünya göstergeleri, PPK, alarmlar
@@ -122,7 +124,7 @@ globalThis.fetch = async (u, o = {}) => {
     else items = Array.from({ length: 1200 }, (_, i) => { const d = new Date(Date.UTC(2022, 0, 3) + i * 86400000); return { Tarih: `${String(d.getUTCDate()).padStart(2, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${d.getUTCFullYear()}`, [col]: String(40 + i * 0.01) }; });
     return Response.json({ items });
   }
-  if (u.includes("exp.host")) { pushes.push(...JSON.parse(o.body)); return Response.json({ data: [] }); }
+  if (u.includes("exp.host")) { pushes.push(...JSON.parse(o.body)); return Response.json({ data: JSON.parse(o.body).map(() => ({ status: "ok" })) }); }
   if (u.includes("finance.yahoo.com/v8/finance/chart/DX-Y.NYB") && u.includes("period1")) { const t0 = Date.UTC(2022, 0, 3) / 1000; return Response.json({ chart: { result: [{ timestamp: Array.from({ length: 1200 }, (_, i) => t0 + i * 86400), indicators: { quote: [{ close: Array.from({ length: 1200 }, (_, i) => 95 + i * 0.01) }] } }] } }); }
   throw new Error("beklenmeyen istek " + u);
 };
@@ -175,7 +177,7 @@ assert.equal(isoLabel("2026-11-01", "a"), "Kas 26");
 // zamanlanmış görev: 06:00 UTC hafta içi → sabah özeti + alarm, diğer saatler yalnızca alarm
 const waits = [];
 await worker.scheduled({ scheduledTime: Date.parse("2026-12-12T09:00:00Z") }, fenv, { waitUntil: (p) => waits.push(p) });
-assert.equal(waits.length, 2); // veri+alarm ve karar metni kontrolü
+assert.equal(waits.length, 5); // veri+alarm, karar metni, push kuyruğu, sabah brifingi, PPK öncesi fiyat
 await Promise.all(waits);
 
 // FRED aracıyla grafik (ISO tarihler, aylık etiket)
@@ -279,7 +281,7 @@ assert.equal(ppkText(pi), "TCMB politika faizini %36'dan %34,5'a indirdi.");
     if (u.includes("stlouisfed")) { const id = new URL(u).searchParams.get("series_id"); return Response.json({ observations: Array.from({ length: 40 }, (_, i) => ({ date: new Date(Date.UTC(2026, 10, 1) + i * 86400000).toISOString().slice(0, 10), value: String((id === "DGS10" ? 4.5 : 90) + i * 0.01) })) }); }
     if (u.includes("evds")) { const code = new URL(u.replace("igmevdsms-dis/", "igmevdsms-dis/?")).searchParams.get("series"); return Response.json({ items: Array.from({ length: 40 }, (_, i) => { const d = new Date(Date.UTC(2026, 10, 1) + i * 86400000); return { Tarih: `${String(d.getUTCDate()).padStart(2, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-2026`, [code.replace(/\./g, "_")]: String(50 + i * 0.1) }; }) }); }
     if (u.includes("sendPhoto")) { photos.push(o.body); return Response.json({ ok: true }); }
-    if (u.includes("exp.host")) return Response.json({ data: [] });
+    if (u.includes("exp.host")) return Response.json({ data: JSON.parse(o.body).map(() => ({ status: "ok" })) });
     throw new Error("beklenmeyen " + u);
   };
   const wenv = { EVDS_API_KEY: "k", FRED_API_KEY: "f", CHAT: KV4, ALLOWED_TG_IDS: "1", TELEGRAM_BOT_TOKEN: "t", EXPO_PUSH_TOKENS: "ExponentPushToken[a]" };
@@ -354,7 +356,7 @@ import { stepMonths, monthEnds, normalizeCode, inferFreq, buildPolicyPeers } fro
       const n = code.includes("BISPOLFAIZ") ? 22 : 30; // BIS: Ekim 2026'ya kadar
       return Response.json({ items: Array.from({ length: n }, (_, i) => ({ Tarih: `${2025 + Math.floor(i / 12)}-${(i % 12) + 1}`, [code.replace(/\./g, "_")]: String(code.includes("USA") ? 3.88 : 1000 + i * 10) })) });
     }
-    if (u.includes("exp.host")) return Response.json({ data: [] });
+    if (u.includes("exp.host")) return Response.json({ data: JSON.parse(o.body).map(() => ({ status: "ok" })) });
     throw new Error("beklenmeyen " + u);
   };
   const env5 = { EVDS_API_KEY: "k", FRED_API_KEY: "f", CHAT: KV5, EXPO_PUSH_TOKENS: "ExponentPushToken[a]" };
