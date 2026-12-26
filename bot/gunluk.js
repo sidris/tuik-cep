@@ -2,7 +2,7 @@
 // Hiçbiri yapay zekâ kotası harcamaz; metinler veriden kurallarla kurulur.
 
 import {
-  todayTR, trNum, tg, CB_MEETINGS, shortTitle, buildIndicators, buildPpk, buildKarsilastirma, yeniAciklananlar,
+  todayTR, trNum, tg, CB_MEETINGS, shortTitle, buildIndicators, buildPpk, ppkBeklentisi, buildKarsilastirma, yeniAciklananlar,
   logInbox, INBOX_KEY, INDICATORS, rowsFor, isoLabel, ppkDecisions,
 } from "./worker.js";
 import { pushTokens, pushGonder, tgIds, tercihCihaz, tercihYaz, uyeleriUnut } from "./uyelik.js";
@@ -180,6 +180,8 @@ export async function ppkGunu(env, now = new Date()) {
   const [p, kl, g, tumu] = await Promise.all([
     buildPpk(env, now), kararlar(env).catch(() => []), buildIndicators(env, now, ["tufe", "bek_12ay", "aofm", "ana_egilim"]).catch(() => ({ kartlar: [] })), ppkDecisions(env),
   ]);
+  // Toplantı günü karar açıklandıktan sonra da o toplantının beklentisi gösterilir
+  const beklenti = p.beklenti && p.beklenti.toplanti === gun ? p.beklenti : await ppkBeklentisi(env, gun, now).catch(() => null);
   const kart = (id) => g.kartlar.find((k) => k.id === id);
   const tcmb = kl.filter((k) => k.banka === "TCMB");
   const karar = bugunMu ? tcmb.find((k) => k.tarih === bugun) || null : null;
@@ -204,13 +206,13 @@ export async function ppkGunu(env, now = new Date()) {
   return {
     toplanti: toplanti && { zaman: toplanti.zaman, gun, bugun: bugunMu, gecti: new Date(toplanti.zaman) <= now },
     faiz: p.faiz, faiz_metin: yuzde(p.faiz), aciklandi: faizAciklandi, degisim: p.degisim, son_karar: p.son_karar,
-    beklenti: p.beklenti && { ...p.beklenti, metin: yuzde(p.beklenti.deger) },
+    beklenti: beklenti && { ...beklenti, metin: yuzde(beklenti.deger) },
     gostergeler: [tufe && { ad: "Yıllık enflasyon", deger: tufe.deger, tarih: tufe.tarih }, kart("ana_egilim") && { ad: "Ana eğilim", deger: kart("ana_egilim").deger, tarih: kart("ana_egilim").tarih },
       bek && { ad: "12 ay sonrası beklenti", deger: bek.deger, tarih: bek.tarih }, kart("aofm") && { ad: "Fonlama maliyeti", deger: kart("aofm").deger, tarih: kart("aofm").tarih},
       bek && { ad: "Reel faiz (beklentiye göre)", deger: yuzde(reelFaiz(p.faiz, bek.son)), tarih: bek.tarih },
       tufe && { ad: "Reel faiz (gerçekleşene göre)", deger: yuzde(reelFaiz(p.faiz, tufe.son)), tarih: tufe.tarih }].filter(Boolean),
     secenekler, gecmis: p.kararlar.slice().reverse(), karar: oz(karar), onceki: oz(onceki), piyasa,
-    not: "Olası karar tablosu yalnızca hesaplamadır; tahmin ya da beklenti değildir. Reel faiz, Piyasa Katılımcıları Anketi'nin 12 ay sonrası enflasyon beklentisiyle hesaplanır.",
+    not: `${beklenti ? `${beklenti.aciklama} ` : ""}Olası karar tablosu yalnızca hesaplamadır; tahmin ya da beklenti değildir. Reel faiz, Piyasa Katılımcıları Anketi'nin 12 ay sonrası enflasyon beklentisiyle hesaplanır.`,
   };
 }
 export const handlePpk = async (env) => Response.json(await ppkGunu(env));

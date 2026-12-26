@@ -54,7 +54,8 @@ export const CATALOG = [
   ["TP.PKAUO.S04.H.U", "Piyasa Katılımcıları Anketi: cari yıl sonu politika faizi beklentisi (%)"],
   ["TP.PKAUO.S04.D.U", "Piyasa Katılımcıları Anketi: 12 ay sonrası politika faizi beklentisi (%)"],
   ["TP.PKAUO.S05.B.U", "Piyasa Katılımcıları Anketi: cari yıl sonu USD/TL beklentisi"],
-  ["TP.PKAUO.S04.C.U", "Piyasa Katılımcıları Anketi: bir sonraki (ilk) PPK toplantısı için politika faizi beklentisi (%)"],
+  ["TP.PKAUO.S04.C.U", "Piyasa Katılımcıları Anketi: ilk PPK toplantısı için politika faizi beklentisi (%). İlk toplantı, anket ayındaki toplantıdır; o ay toplantı yoksa sonraki ilk toplantıdır"],
+  ["TP.PKAUO.S04.F.U", "Piyasa Katılımcıları Anketi: ikinci PPK toplantısı için politika faizi beklentisi (%). Anket ayındaki karar açıklandıysa bir sonraki toplantının beklentisi budur"],
   ["TP.PKAUO.S04.I.U", "Piyasa Katılımcıları Anketi: gelecek yıl sonu politika faizi beklentisi (%)"],
   ["TP.ALTINPIYASA.KAP03", "Altın kapanış fiyatı, ABD doları/ons (Borsa İstanbul), iş günü"],
   ["TP.BRENTPETROL.EUBP", "Brent petrol spot fiyatı (varil başına $), iş günü"],
@@ -1065,6 +1066,25 @@ export async function evdsAll(env, code, start, end, formul = "") {
   return parseSeriesItems(await evdsFetch(env, path), 5000).rows;
 }
 
+// Belirli bir toplantı için anket beklentisi. Toplantı olan aylarda anket karardan hemen önce yapılır; bu yüzden
+// "ilk toplantı", anket ayının başından sonraki ilk toplantıdır. İkinci ve üçüncü toplantının ayrı serileri vardır.
+const BEKLENTI_SERI = ["TP.PKAUO.S04.C.U", "TP.PKAUO.S04.F.U", "TP.PKAUO.S04.G.U"];
+export async function ppkBeklentisi(env, toplantiGunu, now = new Date()) {
+  if (!toplantiGunu) return null;
+  const today = todayTR(now), start = new Date(now.getTime() - 120 * 86400000).toISOString().slice(0, 10);
+  const son = (rows) => rows.filter((r) => typeof r[1] === "number").pop();
+  const ilk = son(await evdsAll(env, BEKLENTI_SERI[0], start, today));
+  if (!ilk) return null;
+  const ay = isoDate(ilk[0]).slice(0, 7);
+  const gunler = [...new Set([...(await ppkDecisions(env)).map(([t]) => t), ...CB_MEETINGS.filter((m) => m.banka === "TCMB").map((m) => todayTR(new Date(m.zaman)))])].sort();
+  const sira = gunler.filter((t) => t >= `${ay}-01`).indexOf(toplantiGunu);
+  if (sira < 0 || sira >= BEKLENTI_SERI.length) return null;
+  const r = sira === 0 ? ilk : son(await evdsAll(env, BEKLENTI_SERI[sira], start, today));
+  if (!r || isoDate(r[0]).slice(0, 7) !== ay) return null;
+  const [y, m, g] = toplantiGunu.split("-").map(Number);
+  return { deger: r[1], anket: `${AY_UZUN[m - 1]} PPK, ${isoLabel(isoDate(ilk[0]), "a")}`, toplanti: toplantiGunu, aciklama: `Beklenti, Piyasa Katılımcıları Anketi’nin (${isoLabel(isoDate(ilk[0]), "a")}) ${g} ${AY_UZUN[m - 1]} ${y} toplantısı için verdiği değerdir.` };
+}
+
 export async function buildPpk(env, now = new Date()) {
   const today = todayTR(now);
   const past = (await ppkDecisions(env)).filter(([d]) => d <= today);
@@ -1073,9 +1093,7 @@ export async function buildPpk(env, now = new Date()) {
   const sonraki = CB_MEETINGS.filter((m) => m.banka === "TCMB" && new Date(m.zaman) > now).sort((a, b) => a.zaman.localeCompare(b.zaman))[0] || null;
   let beklenti = null;
   try {
-    const start = new Date(now.getTime() - 120 * 86400000).toISOString().slice(0, 10);
-    const rows = await evdsAll(env, "TP.PKAUO.S04.C.U", start, today);
-    if (rows.length) beklenti = { deger: rows[rows.length - 1][1], anket: isoLabel(isoDate(rows[rows.length - 1][0]), "a") };
+    beklenti = await ppkBeklentisi(env, sonraki ? todayTR(new Date(sonraki.zaman)) : null, now);
   } catch (e) {
     console.log("PPK beklenti hatası", e && e.message);
   }
@@ -1089,7 +1107,7 @@ export async function buildPpk(env, now = new Date()) {
     faiz, son_karar: sonTarih, degisim: onceki == null ? 0 : Math.round((faiz - onceki) * 100),
     sonraki: sonraki ? sonraki.zaman : null, beklenti, gelecek_yil_sonu_beklenti: yilSonu,
     kararlar: past.slice(-8).map(([t, v]) => ({ t, v })),
-    not: "Beklenti: TCMB Piyasa Katılımcıları Anketi, ilk toplantı için politika faizi beklentisi",
+    not: "Beklenti: TCMB Piyasa Katılımcıları Anketi, sıradaki toplantı için politika faizi beklentisi",
   };
 }
 
