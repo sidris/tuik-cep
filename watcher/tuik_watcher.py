@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import hashlib
 import json
 import os
 import re
@@ -47,6 +48,7 @@ PRESS_URL = f"{BASE}/api/tr/press/{{id}}"
 PUBLIC_URL = f"{BASE}/tr/press/{{id}}"
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
+BOT_URL = os.environ.get("BOT_URL", "https://tuik-cep-bot.s-idrisoglu.workers.dev").rstrip("/")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 FEED_MAX = 150
@@ -294,14 +296,38 @@ def compact_amount(s: str) -> str:
 
 # ---------------------------------------------------------------- push
 
-def send_push(title: str, body: str, data: dict) -> None:
+def _yayinla(title: str, body: str, data: dict) -> bool | None:
+    """Bildirimi bot sunucusu üzerinden tüm onaylı cihazlara gönderir. None: sunucuya ulaşılamadı."""
+    tg = "".join(os.environ.get("TELEGRAM_BOT_TOKEN", "").split())
+    if not tg or not BOT_URL:
+        return None
+    anahtar = hashlib.sha256(f"tuik-cep-webhook:{tg}".encode()).hexdigest()[:48]
+    try:
+        r = requests.post(f"{BOT_URL}/push-yayin", json={"title": title, "body": body[:230], "data": data}, timeout=30, headers={"x-kart": anahtar})
+        if r.status_code != 200:
+            log("push yayını:", r.status_code)
+            return None
+        j = r.json()
+        log(f"push yayını: {j.get('kabul')}/{j.get('alici')} cihaz")
+        return j.get("alici", 0) == 0 or j.get("kabul", 0) > 0
+    except Exception as e:  # noqa: BLE001
+        log("push yayını hatası:", type(e).__name__)
+        return None
+
+
+def send_push(title: str, body: str, data: dict) -> bool:
+    """Bildirimi gönderir. False dönerse bildirim iletilmemiştir ve yeniden denenmelidir."""
+    if env_flag("DRY_RUN"):
+        log(f"[DRY_RUN] push: {title} — {body}")
+        return True
+    s = _yayinla(title, body, data)
+    if s is not None:
+        return s
+    # Yedek yol: sunucu yanıt vermezse GitHub'daki kayıtlı adreslere doğrudan gönder
     tokens = [t.strip() for t in os.environ.get("EXPO_PUSH_TOKENS", "").split(",") if t.strip()]
     if not tokens:
         log("EXPO_PUSH_TOKENS yok, push atlanıyor")
-        return
-    if env_flag("DRY_RUN"):
-        log(f"[DRY_RUN] push: {title} — {body}")
-        return
+        return True
     msgs = [{
         "to": t, "title": title, "body": body[:230], "data": data,
         "sound": "default", "priority": "high", "channelId": "tuik",
@@ -309,9 +335,34 @@ def send_push(title: str, body: str, data: dict) -> None:
     try:
         r = requests.post(EXPO_PUSH_URL, json=msgs, timeout=20,
                           headers={"Accept": "application/json", "Content-Type": "application/json"})
-        log("push yanıtı:", r.status_code, r.text[:400])
+        if r.status_code != 200:
+            log("push reddedildi:", r.status_code)
+            return False
+        bilet = r.json().get("data") or []
+        ok = sum(1 for b in bilet if isinstance(b, dict) and b.get("status") == "ok")
+        log(f"push: {ok}/{len(msgs)} kabul edildi")
+        # Kaydı silinmiş cihaz yeniden denenmez
+        return ok > 0 or (len(bilet) == len(msgs) and all((b.get("details") or {}).get("error") == "DeviceNotRegistered" for b in bilet))
     except Exception as e:  # noqa: BLE001
-        log("push hatası:", e)
+        log("push hatası:", type(e).__name__)
+        return False
+
+
+def flush_push_queue(state: dict) -> bool:
+    """Önceki kontrollerde iletilemeyen bildirimleri yeniden dener (en fazla 12 saat). Durum değiştiyse True."""
+    q = state.get("push_kuyruk") or []
+    if not q:
+        return False
+    now = dt.datetime.now(dt.timezone.utc)
+    kalan = []
+    for m in q:
+        if now - dt.datetime.fromisoformat(m["zaman"]) > dt.timedelta(hours=12):
+            log("push süresi doldu:", m["title"])
+        elif not send_push(m["title"], m["body"], m["data"]):
+            kalan.append(m)
+    degisti = len(kalan) != len(q)
+    state["push_kuyruk"] = kalan
+    return degisti
 
 
 # ---------------------------------------------------------------- durum / feed
@@ -521,7 +572,10 @@ def notify(item: dict, state: dict) -> None:
     bk = item.get("beklenti") or {}
     if bk.get("beklenen"):
         body += f" · Beklenti: aylık {bk['beklenen']}"
-    send_push(title, body, {"id": item["id"], "url": item["url"]})
+    data = {"id": item["id"], "url": item["url"]}
+    if not send_push(title, body, data):
+        state.setdefault("push_kuyruk", []).append({
+            "title": title, "body": body, "data": data, "zaman": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
     if not env_flag("DRY_RUN"):
         try:
             import telegram_pdf
@@ -541,6 +595,9 @@ def check_once(backfill: int = 5) -> int:
     """Bir kez kontrol et. Yeni (izlenen) bülten sayısını döndürür."""
     state = load_json(STATE_PATH, {"seen": [], "pending": {}})
     feed = load_json(FEED_PATH, [])
+    if flush_push_queue(state):
+        save_json(STATE_PATH, state)
+        git_commit("TÜİK Cep: bekleyen bildirimler gönderildi")
     wl = load_watchlist()
     latest = fetch_latest()
     seen = set(state.get("seen", []))
