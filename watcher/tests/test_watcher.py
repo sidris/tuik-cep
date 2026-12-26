@@ -18,9 +18,11 @@ def fx(name):
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "STATE_PATH", tmp_path / "state.json")
     monkeypatch.setattr(w, "FEED_PATH", tmp_path / "feed.json")
+    monkeypatch.setattr(w, "CALENDAR_PATH", tmp_path / "calendar.json")
+    monkeypatch.setattr(w, "BOT_URL", "")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     pushes = []
-    monkeypatch.setattr(w, "send_push", lambda t, b, d: pushes.append((t, b, d)))
+    monkeypatch.setattr(w, "send_push", lambda t, b, d: pushes.append((t, b, d)) or True)
     latest = fx("latest.json")
     press = fx("press_58177.json")
 
@@ -213,3 +215,48 @@ def test_message_and_pdf_with_expectation():
             "ai": {"baslik": "b", "ozet": "o", "one_cikanlar": [], "rakamlar": [], "dogrulanamayan": [], "model": "m"}}
     assert "Beklenti:" in tp.format_message(item)
     assert tp.build_pdf(item)[:4] == b"%PDF"
+
+
+class _Yanit:
+    def __init__(self, status, body=None):
+        self.status_code, self._b, self.text = status, body, ""
+
+    def json(self):
+        return self._b
+
+
+def test_push_failure_is_queued_and_retried(env, monkeypatch):
+    latest, pushes = env
+    w.check_once()
+    st = w.load_json(w.STATE_PATH, {})
+    st["seen"] = [x for x in st["seen"] if x != 58177]
+    w.save_json(w.STATE_PATH, st)
+    monkeypatch.setattr(w, "send_push", lambda t, b, d: False)
+    w.check_once()
+    st = w.load_json(w.STATE_PATH, {})
+    assert 58177 in st["seen"] and len(st["push_kuyruk"]) == 1
+    monkeypatch.setattr(w, "send_push", lambda t, b, d: pushes.append((t, b, d)) or True)
+    w.check_once()
+    assert len(pushes) == 1 and w.load_json(w.STATE_PATH, {})["push_kuyruk"] == []
+
+
+def test_send_push_checks_tickets(monkeypatch):
+    monkeypatch.setenv("EXPO_PUSH_TOKENS", "ExponentPushToken[a]")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    cevap = {}
+    monkeypatch.setattr(w.requests, "post", lambda *a, **k: cevap["r"])
+    cevap["r"] = _Yanit(500)
+    assert w.send_push("t", "b", {}) is False
+    cevap["r"] = _Yanit(200, {"data": [{"status": "error", "details": {"error": "MessageRateExceeded"}}]})
+    assert w.send_push("t", "b", {}) is False
+    cevap["r"] = _Yanit(200, {"data": [{"status": "ok"}]})
+    assert w.send_push("t", "b", {}) is True
+
+
+def test_send_push_uses_server_first(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
+    monkeypatch.setattr(w, "BOT_URL", "https://bot")
+    istek = []
+    monkeypatch.setattr(w.requests, "post", lambda u, **k: istek.append(u) or _Yanit(200, {"alici": 2, "kabul": 2}))
+    assert w.send_push("t", "b", {}) is True
+    assert istek == ["https://bot/push-yayin"]
