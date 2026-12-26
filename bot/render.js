@@ -63,7 +63,7 @@ const tri = (x, y, dir, color, size = 18) => dir === 0
     : `<path d="M${x},${y - size * 0.9} L${x + size},${y - size * 0.9} L${x + size / 2},${y} Z" fill="${color}"/>`;
 
 function brand(x, y, label = "Veri Merkezi") {
-  return `<circle cx="${x + 9}" cy="${y - 9}" r="9" fill="${ACCENT}"/>${T(x + 28, y, label, { size: 26, weight: 800 })}`;
+  return T(x, y, label, { size: 26, weight: 800, color: ACCENT });
 }
 
 // ------------------------------------------------------------ grafik (Telegram)
@@ -197,7 +197,7 @@ export function cardSvg(item, { width = 1080, height = 1080 } = {}) {
   out += `<rect width="${width}" height="${height}" fill="#FFFFFF"/>`;
   out += `<rect x="0" y="0" width="${width}" height="330" fill="${ACCENT}"/>`;
   out += `<circle cx="${width - 90}" cy="70" r="200" fill="#FFFFFF" opacity="0.06"/><circle cx="${width - 30}" cy="300" r="120" fill="#FFFFFF" opacity="0.05"/>`;
-  out += `<circle cx="81" cy="91" r="9" fill="#FFFFFF"/>` + T(100, 100, "Veri Merkezi", { size: 28, weight: 800, color: "#FFFFFF" });
+  out += T(72, 100, "Veri Merkezi", { size: 28, weight: 800, color: "#FFFFFF" });
   const title = shortTitle(item.title);
   wrap(title, 26).slice(0, 2).forEach((l, i) => { out += T(72, 190 + i * 66, l, { size: 58, weight: 800, color: "#FFFFFF", spacing: -1 }); });
   out += T(72, 296, [item.period, item.date ? item.date.slice(0, 10).split("-").reverse().join(".") : ""].filter(Boolean).join(" · "), { size: 28, weight: 600, color: "#FFFFFF" });
@@ -245,7 +245,7 @@ export function weeklySvg(w, { width = 1080, height = 1350 } = {}) {
   out += `<rect width="${width}" height="${height}" fill="#FFFFFF"/>`;
   out += `<rect x="0" y="0" width="${width}" height="250" fill="${ACCENT}"/>`;
   out += `<circle cx="${width - 80}" cy="40" r="190" fill="#FFFFFF" opacity="0.06"/>`;
-  out += `<circle cx="81" cy="91" r="9" fill="#FFFFFF"/>` + T(100, 100, "Veri Merkezi", { size: 28, weight: 800, color: "#FFFFFF" });
+  out += T(72, 100, "Veri Merkezi", { size: 28, weight: 800, color: "#FFFFFF" });
   out += T(72, 180, "Haftalık özet", { size: 60, weight: 800, color: "#FFFFFF", spacing: -1 });
   out += T(72, 222, w.aralik || "", { size: 28, weight: 600, color: "#FFFFFF" });
   let yy = 320;

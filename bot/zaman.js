@@ -16,6 +16,8 @@ export const ayUzun = (ym) => `${AY_UZUN[Number(ym.slice(5, 7)) - 1]} ${ym.slice
 const ayKisa = (ym) => `${AY[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
 const gunUzun = (iso) => `${Number(iso.slice(8, 10))} ${ayUzun(iso)}`;
 export const ayEkle = (ym, n) => { const t = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
+// Eksi değerler Türkçe yazımla: −%5,2
+const eksi = (v, f) => (v < 0 ? `−${f(-v)}` : f(v));
 const yuv = (x, d = 2) => (Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
 
 // Net asgari ücret (TL/ay), yürürlük ayına göre. Kaynak: ÇSGB ve Resmî Gazete kararları.
@@ -129,7 +131,7 @@ export const OZELLIK = [
   ["usd_yillik", "Dolar/TL yıllık artış", "%", 1.5, 1], ["kredi", "Kredi büyümesi", "%", 1, 4], ["cari_pay", "Cari denge / GSYH", "%", 1, 4],
   ["rezerv_pay", "Brüt rezerv / GSYH", "%", 1, 2], ["gsyh", "Yıllık büyüme", "%", 1, 6], ["issizlik", "İşsizlik", "%", 0.75, 4],
 ];
-const deger = (birim, v) => (birim === "%" ? `%${trNum(v, 1)}` : `${trNum(v, 1)}${birim ? ` ${birim}` : ""}`);
+const deger = (birim, v) => eksi(v, (x) => (birim === "%" ? `%${trNum(x, 1)}` : `${trNum(x, 1)}${birim ? ` ${birim}` : ""}`));
 
 function durum(u, a, guncel) {
   return Object.fromEntries(OZELLIK.map(([id, , , , geri]) => [id, u.son_(u.s[id], a, guncel || id === "gsyh" ? geri : id === "kredi" ? 1 : 0)]));
@@ -161,7 +163,7 @@ const SONRA = [["tufe", "Yıllık enflasyon", "%"], ["fon", "Fonlama faizi", "%"
 export function sonrasi(u, a) {
   return SONRA.map(([id, ad, birim]) => {
     const oku = (n) => { const x = ayEkle(a, n); return x > u.son ? null : u.son_(u.s[id], x, id === "gsyh" ? 2 : 0); };
-    const f = (v) => (v == null ? null : birim === "%" ? `%${trNum(v, 1)}` : birim === "TL" ? trNum(v, v < 10 ? 2 : 1) : `${trNum(v, 0)} ${birim}`);
+    const f = (v) => (v == null ? null : birim === "%" ? deger("%", v) : birim === "TL" ? trNum(v, v < 10 ? 2 : 1) : `${trNum(v, 0)} ${birim}`);
     const v0 = oku(0);
     return { id, ad, birim, o: f(v0), sonra: [3, 6, 12].map((n) => { const v = oku(n); return { ay: n, deger: f(v), yon: v == null || v0 == null ? 0 : Math.sign(yuv(v - v0, 1)) }; }) };
   });
@@ -175,15 +177,18 @@ export function benzerDonemler(u, adet = 5) {
   const puan = u.aylar.filter((a) => a >= "2006-01" && a <= sinir).map((a) => ({ a, b: benzerlik(bugun, durum(u, a, false), olc) })).filter((x) => x.b);
   const sirali = [...puan].sort((x, y) => y.b.yuzde - x.b.yuzde || y.a.localeCompare(x.a));
   const sec = [];
-  // Aynı dönemin komşu ayları listeyi doldurmasın: seçilenler arasında en az 9 ay
+  // Aynı dönemin komşu ayları listeyi doldurmasın: seçilenler arasında en az 9 ay.
+  // Son beş yıl aynı döngünün parçası olduğu için oradan yalnızca en benzer ay alınır.
+  const yakin = (x) => x >= ayEkle(u.son, -60);
   for (const p of sirali) {
     if (sec.length >= adet) break;
+    if (yakin(p.a) && sec.some((x) => yakin(x.a))) continue;
     if (sec.every((s) => p.a > ayEkle(s.a, 8) || p.a < ayEkle(s.a, -8))) sec.push(p);
   }
   return {
-    bugun: ayUzun(u.son), donemler: sec.map(({ a, b }) => ({ ay: a, ad: ayUzun(a), yuzde: b.yuzde, ayrinti: b.ayrinti, sonra: sonrasi(u, a) })),
+    bugun: ayUzun(u.son), donemler: sec.map(({ a, b }) => ({ ay: a, ad: ayUzun(a), yuzde: b.yuzde, duzey: `${b.yuzde >= 75 ? "Güçlü" : b.yuzde >= 60 ? "Orta" : "Zayıf"} benzerlik${yakin(a) ? ", yakın geçmiş" : ""}`, ayrinti: b.ayrinti, sonra: sonrasi(u, a) })),
     seyir: { t: puan.map((p) => p.a), v: puan.map((p) => p.b.yuzde) },
-    yontem: `Bugünkü tablo, 2006'dan bu yana her ayla ${OZELLIK.length} göstergede karşılaştırıldı: ${OZELLIK.map((o) => o[1].toLocaleLowerCase("tr-TR")).join(", ")}. Her göstergedeki fark, o göstergenin tarihsel oynaklığına bölünür; enflasyon, faiz ve kur daha yüksek ağırlık alır. Son 12 ay karşılaştırmaya alınmaz. Kredi verisi Ekim 2008'de başladığı için daha eski aylar kalan göstergelerle hesaplanır.`,
+    yontem: `Bugünkü tablo, 2006'dan bu yana her ayla ${OZELLIK.length} göstergede karşılaştırıldı: yıllık enflasyon, fonlama faizi, reel faiz, doların yıllık artışı, kredi büyümesi, cari denge ve brüt rezervin GSYH’ye oranı, yıllık büyüme, işsizlik. Her göstergedeki fark, o göstergenin tarihsel oynaklığına bölünür; enflasyon, faiz ve kur daha yüksek ağırlık alır. Son 12 ay karşılaştırmaya alınmaz; son beş yıldan yalnızca en benzer ay listelenir. %60’ın altı zayıf benzerlik sayılır. Kredi verisi Ekim 2008'de başladığı için daha eski aylar kalan göstergelerle hesaplanır.`,
     not: BENZER_NOT,
   };
 }
@@ -264,7 +269,7 @@ async function gunDegerleri(env, tarih) {
   await Promise.all(gunluk.map(async ([id, kod, olc, gecikme]) => {
     if (id === "aofm" && tarih < "2011-01-10") return;
     try {
-      const r = (await evdsAll(env, kod, geri(25 + gecikme), geri(gecikme))).filter((x) => typeof x[1] === "number").pop();
+      const r = (await evdsAll(env, kod, geri(25 + gecikme), geri(gecikme))).filter((x) => typeof x[1] === "number" && isoDate(x[0]) <= geri(gecikme)).pop();
       if (r) o[id] = { v: r[1] * olc, t: isoDate(r[0]) };
     } catch (e) { console.log("zaman", id, e && e.message); }
   }));
@@ -284,8 +289,8 @@ export async function zamanMakinesi(env, tarih, now = new Date()) {
   };
   const ayDeger = (id, x, geri = 3) => { for (let i = 0; i <= geri; i++) { const y = ayEkle(x, -i); if (s[id][y] != null) return { v: s[id][y], t: y }; } return null; };
   const son = (id) => ayDeger(id, u.son, 7);
-  const yz = (v) => `%${trNum(v, 2)}`, yz1 = (v) => `%${trNum(v, 1)}`, puan = (x, y) => `${y >= x ? "+" : "−"}${trNum(Math.abs(y - x), 1)} puan`;
-  const tl = (v) => `${trNum(v, v < 100 ? 2 : 0)} TL`, md = (v) => `${trNum(v, 1)} mlr $`, mf = (x, y) => `${y >= x ? "+" : "−"}${trNum(Math.abs(y - x), 1)} mlr $`;
+  const yz = (v) => eksi(v, (x) => `%${trNum(x, 2)}`), yz1 = (v) => deger("%", v), puan = (x, y) => `${y >= x ? "+" : "−"}${trNum(Math.abs(y - x), 1)} puan`;
+  const tl = (v) => `${trNum(v, v < 100 ? 2 : 0)} TL`, md = (v) => eksi(v, (x) => `${trNum(x, 1)} mlr $`), mf = (x, y) => `${y >= x ? "+" : "−"}${trNum(Math.abs(y - x), 1)} mlr $`;
 
   // Ay içindeki karardan önceki günlerde bir önceki ayın faizi geçerlidir
   const pol = karar && karar.tarih.slice(0, 7) === a ? a : karar ? ayEkle(a, -1) : ayEkle(a, -1);
@@ -326,7 +331,7 @@ export async function handleZaman(env, url) {
   const son = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || Number.isNaN(Date.parse(t)) || new Date(t).toISOString().slice(0, 10) !== t || t < "2006-02-01" || t > son)
     return Response.json({ hata: "Şubat 2006 ile geçen ay arasında bir tarih seç." }, { status: 400 });
-  const k = `zaman-v1:${t}:${todayTR(now)}`;
+  const k = `zaman-v2:${t}:${todayTR(now)}`;
   const c = env.CHAT ? await env.CHAT.get(k) : null;
   if (c) return new Response(c, { headers: { "content-type": "application/json; charset=utf-8" } });
   const v = JSON.stringify(await zamanMakinesi(env, t, now));
