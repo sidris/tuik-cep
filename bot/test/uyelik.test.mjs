@@ -159,6 +159,21 @@ console.log("üyelik, push ve brifing testleri geçti");
 }
 console.log("zaman makinesi testleri geçti");
 
+// PPK beklentisi: hangi toplantı, hangi seri
+{
+  const { ppkBeklentisi } = await import("../worker.js");
+  const V = { C: 36, F: 36.5, G: 34.82 }; let anketAy = "2026-12";
+  globalThis.fetch = async (u) => Response.json({ items: [{ Tarih: anketAy.replace("-0", "-"), X: V[String(u).match(/S04\.(.)\.U/)[1]] }] });
+  const b = (gun, t) => ppkBeklentisi({ EVDS_API_KEY: "k" }, gun, new Date(t));
+  const a = await b("2027-01-21", "2026-12-27T09:00:00Z"); assert.equal(a.deger, 36.5); assert.equal(a.anket, "Ocak PPK, Ara 26");
+  assert.equal((await b("2027-03-18", "2026-12-27T09:00:00Z")).deger, 34.82);
+  assert.equal((await b("2026-12-10", "2026-12-10T12:00:00Z")).deger, 36, "toplantı günü ilk toplantı beklentisi");
+  assert.equal(await b("2027-06-10", "2026-12-27T09:00:00Z"), null);
+  anketAy = "2027-01"; assert.equal((await b("2027-01-21", "2027-01-20T09:00:00Z")).deger, 36);
+  anketAy = "2027-02"; assert.equal((await b("2027-03-18", "2027-02-20T09:00:00Z")).deger, 36, "toplantısız ayda sonraki toplantı ilk sayılır");
+}
+console.log("PPK beklentisi testleri geçti");
+
 // Senaryolar
 {
   const env = { DB: fakeD1(), EVDS_API_KEY: "k", ANLIK_KAPALI: "1" }, now = new Date("2026-12-20T09:00:00Z");
