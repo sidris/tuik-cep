@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   BackHandler,
   FlatList,
   Linking,
@@ -18,7 +19,6 @@ import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -31,7 +31,12 @@ import {
 } from '@expo-google-fonts/manrope';
 import { sharePdf } from './src/pdf';
 import { MiniChart, type ChartData } from './src/Chart';
-import { AskScreen } from './src/Ask';
+import { AskScreen, type AracId } from './src/Ask';
+import { anahtarYukle, basliklar, kaydol, type Erisim } from './src/kimlik';
+import { Logo } from './src/Logo';
+import { ZamanMakinesi } from './src/Zaman';
+import { BenzerDonemler } from './src/Benzer';
+import { BrifingAyar, PpkGunu, Senaryolar, YokkenEkran, YokkenKart, geriSayim, useYokken } from './src/Gunluk';
 import { IndicatorsScreen, refreshWidget } from './src/Indicators';
 import { InboxModal, type InboxEntry } from './src/Inbox';
 import { KararList } from './src/Kararlar';
@@ -39,7 +44,7 @@ import { SvgCard } from './src/SvgCard';
 import { cardSvg, forRN } from './src/cards';
 import { Modal } from 'react-native';
 import { CalendarScreen } from './src/Calendar';
-import { K_IND, K_IND_FAV, K_INBOX_SEEN, K_TOKEN, WIDGET_MAX, widgetIdsFrom } from './src/cb';
+import { CB_MEETINGS, K_IND, K_IND_FAV, K_INBOX_SEEN, K_TOKEN, WIDGET_MAX, widgetIdsFrom } from './src/cb';
 import { ACCENT, F, darkColors, lightColors, type Colors } from './src/theme';
 import { IconArrowDown, IconArrowUp, IconBell, IconCalendar, IconChevronLeft, IconClose, IconDoc, IconGear, IconPulse, IconSearch, IconSpark, IconStar } from './src/Icons';
 
@@ -134,7 +139,7 @@ async function registerForPush(): Promise<string> {
   if (!Device.isDevice) throw new Error('Push bildirimleri yalnızca gerçek cihazda çalışır.');
   let { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
-  if (status !== 'granted') throw new Error('Bildirim izni verilmedi. Ayarlar > Uygulamalar > TÜİK Cep > Bildirimler.');
+  if (status !== 'granted') throw new Error('Bildirim izni verilmedi. Ayarlar > Uygulamalar > Veri Merkezi > Bildirimler.');
   const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
   if (!projectId) throw new Error('EAS projectId bulunamadı (eas init çalıştırıldı mı?).');
   return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
@@ -171,7 +176,9 @@ export default function App() {
   const [selected, setSelected] = useState<Item | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [tokenErr, setTokenErr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [erisim, setErisim] = useState<Erisim | null>(null);
+  const [arac, setArac] = useState<AracId | 'yokken' | null>(null);
+  const [zamanBas, setZamanBas] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfErr, setPdfErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('ask');
@@ -186,6 +193,36 @@ export default function App() {
   const [pendingQ, setPendingQ] = useState<string | null>(null);
   const askAbout = useCallback((q: string) => { setPendingQ(q); setTab('ask'); }, []);
   const saveToken = useCallback((t: string) => { setToken(t); AsyncStorage.setItem(K_TOKEN, t).catch(() => {}); }, []);
+  const yokken = useYokken(token);
+  // Cihazı sunucuya tanıt. Onaylıysa push adresi (yoksa sunucu kimliği) oturum belirteci olur; asıl giriş anahtarı güvenli depodadır.
+  const pushRef = useRef<string | null>(null);
+  const tanit = useCallback(async () => {
+    try {
+      const e = await kaydol(pushRef.current);
+      setErisim(e); setTokenErr(null);
+      if (e.durum === 'onayli') saveToken(e.kimlik ?? 'cihaz');
+      else { setToken(null); AsyncStorage.removeItem(K_TOKEN).catch(() => {}); setTokenErr(e.durum === 'bekliyor' ? 'Bu cihaz yönetici onayı bekliyor.' : 'Bu cihazın erişimi kapalı.'); }
+    } catch (e: any) {
+      // Sunucuya ulaşılamadı: daha önce onaylanmış cihaz kayıtlı verilerle açılır
+      const eski = await AsyncStorage.getItem(K_TOKEN).catch(() => null);
+      if (eski) setToken(eski); else setTokenErr(e?.message ?? String(e));
+    }
+  }, [saveToken]);
+  const baglan = useCallback(async () => {
+    // Daha önce açılmış cihaz: bildirim kaydı beklenmeden hemen çalışmaya başlar
+    await anahtarYukle();
+    const eski = await AsyncStorage.getItem(K_TOKEN).catch(() => null);
+    if (eski) setToken(eski);
+    try { pushRef.current = await registerForPush(); setPushErr(null); } catch (e: any) { setPushErr(e?.message ?? String(e)); }
+    await tanit();
+  }, [tanit]);
+  const [pushErr, setPushErr] = useState<string | null>(null);
+  // Onay beklerken 8 saniyede bir durum sorulur
+  useEffect(() => {
+    if (erisim?.durum !== 'bekliyor') return;
+    const t = setInterval(() => { if (AppState.currentState === 'active') tanit(); }, 8000);
+    return () => clearInterval(t);
+  }, [erisim?.durum, tanit]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [serverInbox, setServerInbox] = useState<InboxEntry[]>([]);
@@ -216,7 +253,7 @@ export default function App() {
     if (!token || !BASE_URL) return;
     setInboxLoading(true);
     try {
-      const r = await fetch(`${BASE_URL}/bildirimler`, { headers: { 'x-device': token } });
+      const r = await fetch(`${BASE_URL}/bildirimler`, { headers: basliklar(token) });
       if (r.ok) setServerInbox((await r.json()).bildirimler || []);
     } catch {} finally { setInboxLoading(false); }
   }, [token]);
@@ -332,7 +369,7 @@ export default function App() {
         openById(p.id, p.url);
       }
     })();
-    registerForPush().then(saveToken).catch((e) => setTokenErr(e?.message ?? String(e)));
+    baglan();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -368,9 +405,7 @@ export default function App() {
 
   if (!fontsLoaded) {
     return (
-      <View style={[s.root, { alignItems: 'center', justifyContent: 'center' }]}>
-        <ActivityIndicator color={c.accent} />
-      </View>
+      <View style={s.root} />
     );
   }
 
@@ -521,8 +556,32 @@ export default function App() {
 
   let body: ReactNode = null;
 
+  const yeniBulten = yokken.v ? feed.filter((x) => (x.detected_at || '') > yokken.v!.baslangic) : [];
+  const bugunTR = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
+  const ppkBugun = CB_MEETINGS.find((m) => m.banka === 'TCMB' && m.zaman.slice(0, 10) === bugunTR);
+  const anaUst = (
+    <>
+      {erisim && erisim.durum !== 'onayli' && (
+        <View style={[s.panel, { backgroundColor: c.accentSoft, marginBottom: 12 }]}>
+          <Text style={[s.label, { color: c.accent }]}>{erisim.durum === 'bekliyor' ? `Onay kodun: ${erisim.kod}` : 'Bu cihazın erişimi kapalı'}</Text>
+          <Text style={[s.help, { marginBottom: 0, color: c.text }]}>{erisim.durum === 'bekliyor' ? 'Erişim isteğin yöneticiye iletildi. Onaylanınca bu ekran kendiliğinden açılır. Bültenler ve takvimi şimdiden kullanabilirsin.' : 'Açılması için uygulamayı seninle paylaşan kişiye yaz.'}</Text>
+        </View>
+      )}
+      {ppkBugun && token && (
+        <Pressable onPress={() => setArac('ppk')} style={({ pressed }) => [s.panel, { backgroundColor: ACCENT, marginBottom: 12, flexDirection: 'row', alignItems: 'center' }, pressed && { opacity: 0.85 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.label, { color: '#FFFFFF' }]}>Bugün PPK günü</Text>
+            <Text style={[s.help, { color: '#FFFFFF', marginBottom: 0 }]}>{Date.parse(ppkBugun.zaman) > Date.now() ? `Karara ${geriSayim(ppkBugun.zaman, Date.now())} var. Beklenti ve olası kararlar` : 'Karar, değişen ifadeler ve piyasa tepkisi'}</Text>
+          </View>
+          <Text style={{ color: '#FFFFFF', fontFamily: F.b, fontSize: 24 }}>›</Text>
+        </Pressable>
+      )}
+      {yokken.v && <YokkenKart c={c} v={yokken.v} bulten={yeniBulten.length} onAc={() => setArac('yokken')} onKapat={yokken.kapat} />}
+    </>
+  );
+
   if (tab === 'ask') {
-    body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} pendingQ={pendingQ} onPendingDone={() => setPendingQ(null)} />;
+    body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} pendingQ={pendingQ} onPendingDone={() => setPendingQ(null)} onArac={setArac} ust={anaUst} ppkBugun={!!ppkBugun} />;
   } else if (tab === 'ind') {
     body = <IndicatorsScreen c={c} token={token} onAsk={askAbout} favs={indFavs} onToggleFav={toggleIndFav} onNames={setIndNames} />;
   } else if (tab === 'feed' && feedMode === 'kb') {
@@ -648,20 +707,14 @@ export default function App() {
           />
         </View>
 
+        <BrifingAyar c={c} token={token} favs={indFavs} />
+
         <View style={[s.panel, { marginTop: 14 }]}>
-          <Text style={s.label}>Bildirim kimliği (push token)</Text>
-          <Text style={s.help}>GitHub’da repo → Settings → Secrets → Actions → EXPO_PUSH_TOKENS. Hem bildirimler hem Asistan bu kimlikle çalışır.</Text>
-          <View style={s.tokenBox}>
-            {token ? <Text selectable style={s.mono}>{token}</Text> : <Text style={s.err}>{tokenErr ?? 'Alınıyor…'}</Text>}
-          </View>
-          {token ? (
-            <Pressable style={({ pressed }) => [s.primaryBtn, { marginTop: 12 }, pressed && { opacity: 0.8 }]}
-              onPress={async () => { await Clipboard.setStringAsync(token); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
-              <Text style={s.primaryBtnText}>{copied ? 'Kopyalandı ✓' : 'Token’ı kopyala'}</Text>
-            </Pressable>
-          ) : (
-            <Pressable style={[s.secondaryBtn, { backgroundColor: c.raised }]} onPress={() => { setTokenErr(null); registerForPush().then(saveToken).catch((e) => setTokenErr(e?.message ?? String(e))); }}>
-              <Text style={s.secondaryBtnText}>Tekrar dene</Text>
+          <Text style={s.label}>Erişim ve bildirimler</Text>
+          <Text style={s.help}>{erisim?.durum === 'onayli' ? 'Bu cihaz onaylı.' : erisim?.durum === 'bekliyor' ? `Yönetici onayı bekleniyor. Kod: ${erisim.kod}` : erisim ? 'Bu cihazın erişimi kapalı. Açılması için yöneticiye yaz.' : tokenErr ?? 'Durum kontrol ediliyor…'}{pushErr ? `\n${pushErr}` : erisim ? '\nBildirimler açık.' : ''}</Text>
+          {(!!pushErr || erisim?.durum !== 'onayli') && (
+            <Pressable style={[s.secondaryBtn, { backgroundColor: c.raised, marginTop: 0 }]} onPress={baglan}>
+              <Text style={s.secondaryBtnText}>Yeniden kontrol et</Text>
             </Pressable>
           )}
         </View>
@@ -701,8 +754,7 @@ export default function App() {
       <StatusBar style={dark ? 'light' : 'dark'} />
       <View style={s.topBar}>
         <View style={s.brand}>
-          <View style={s.brandDot} />
-          <Text style={s.brandText}>Veri Merkezi</Text>
+          <Logo h={38} />
         </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           <Pressable style={s.topBtn} onPress={openInbox} hitSlop={6} accessibilityLabel="Bildirimler">
@@ -725,6 +777,12 @@ export default function App() {
           {settingsBody}
         </View>
       </Modal>
+      <ZamanMakinesi c={c} visible={arac === 'zaman'} onClose={() => { setArac(null); setZamanBas(null); }} token={token} onAsk={askAbout} baslangic={zamanBas} />
+      <BenzerDonemler c={c} visible={arac === 'benzer'} onClose={() => setArac(null)} token={token} onZaman={(iso) => { setZamanBas(iso); setArac(null); setTimeout(() => setArac('zaman'), 350); }} />
+      <Senaryolar c={c} visible={arac === 'senaryo'} onClose={() => setArac(null)} token={token} />
+      <PpkGunu c={c} visible={arac === 'ppk'} onClose={() => setArac(null)} token={token} onAsk={askAbout} onKarar={(id) => { setTab('feed'); setFeedMode('kb'); setOpenKarar(id); }} />
+      <YokkenEkran c={c} v={yokken.v} visible={arac === 'yokken'} onClose={() => setArac(null)} onBulten={(id) => openById(id)} onKarar={(id) => { setTab('feed'); setFeedMode('kb'); setOpenKarar(id); }}
+        bultenler={yeniBulten.map((x) => ({ id: x.id, baslik: `${shortTitle(x.title)}${x.period ? ` · ${x.period}` : ''}`, metin: x.ai?.baslik || x.headline }))} />
       <InboxModal visible={inboxOpen} onClose={closeInbox} c={c} items={inboxItems} seen={seen} loading={inboxLoading}
         onRefresh={() => { loadInbox(); load(); }} onOpen={openInboxEntry} />
       <View style={[s.tabBar, { paddingBottom: 8 + BOTTOM_INSET }]}>
@@ -786,8 +844,6 @@ const makeStyles = (c: Colors) => StyleSheet.create({
 
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 2 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  brandDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent },
-  brandText: { color: c.text, fontFamily: F.xb, fontSize: 16, letterSpacing: -0.2 },
   topBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   topDot: { position: 'absolute', top: 8, right: 9, width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent, borderWidth: 1.5, borderColor: c.bg },
   favRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
@@ -816,8 +872,6 @@ const makeStyles = (c: Colors) => StyleSheet.create({
 
   label: { color: c.text, fontFamily: F.b, fontSize: 15 },
   help: { color: c.muted, fontFamily: F.m, fontSize: 13, marginTop: 4, marginBottom: 12, lineHeight: 18 },
-  tokenBox: { backgroundColor: c.raised, borderRadius: 14, padding: 12 },
-  mono: { color: c.text, fontFamily: Platform.OS === 'android' ? 'monospace' : 'Menlo', fontSize: 12 },
   err: { color: c.accent, fontFamily: F.m, fontSize: 14 },
   input: { backgroundColor: c.raised, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: c.text, fontFamily: F.m, fontSize: 15 },
   primaryBtn: { backgroundColor: c.accent, borderRadius: 999, paddingVertical: 16, alignItems: 'center', marginTop: 28 },

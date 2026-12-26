@@ -3,7 +3,7 @@
     "name": "Veri Merkezi",
     "slug": "tuik-cep",
     "scheme": "verimerkezi",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -24,9 +24,19 @@
         "RECORD_AUDIO"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 24
+      "versionCode": 25
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/acilis.png",
+          "imageWidth": 240,
+          "resizeMode": "contain",
+          "backgroundColor": "#D50032"
+        }
+      ],
+      "expo-secure-store",
       [
         "expo-notifications",
         {
