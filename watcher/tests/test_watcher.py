@@ -260,3 +260,38 @@ def test_send_push_uses_server_first(monkeypatch):
     monkeypatch.setattr(w.requests, "post", lambda u, **k: istek.append(u) or _Yanit(200, {"alici": 2, "kabul": 2}))
     assert w.send_push("t", "b", {}) is True
     assert istek == ["https://bot/push-yayin"]
+
+
+def test_telegram_retries_and_queues(env, monkeypatch):
+    import requests
+    import telegram_pdf as tp
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "gizli")
+    monkeypatch.setattr(tp.time, "sleep", lambda s: None)
+    monkeypatch.setattr(tp, "build_pdf", lambda i: b"%PDF")
+    monkeypatch.setattr(tp, "render_card", lambda i: None)
+    kayit, plan = [], []
+
+    def post(url, **kw):
+        m = url.rsplit("/", 1)[1]
+        h = plan.pop(0) if plan else None
+        if h == "kopma":
+            raise requests.ConnectionError("Connection reset by peer")
+        if h == "red":
+            return _Yanit(400, {"ok": False, "description": "can't parse entities"})
+        kayit.append(m)
+        return _Yanit(200, {"ok": True, "result": {}})
+
+    monkeypatch.setattr(tp.requests, "post", post)
+    item = {**SAMPLE, "id": 58177}
+    st = {"telegram_chat_id": "-1"}
+    plan[:] = ["kopma"]  # bugünkü hata: tek kopma artık aynı çağrıda atlatılır
+    assert tp.send_item(item, st) and kayit == ["sendMessage", "sendDocument"] and not st.get("telegram_kuyruk")
+    kayit.clear()
+    plan[:] = [None] + ["kopma"] * 4  # mesaj gitti, PDF hiç gidemedi
+    assert not tp.send_item(item, st)
+    assert st["telegram_kuyruk"][0]["kalan"] == ["pdf", "kart"]
+    kayit.clear()
+    assert tp.flush_queue(st, [item]) and kayit == ["sendDocument"] and st["telegram_kuyruk"] == []
+    kayit.clear()
+    plan[:] = ["red"]  # kalıcı hata kuyruğa girmez, diğer parçalar yine gider
+    assert tp.send_item(item, st) and kayit == ["sendDocument"] and st["telegram_kuyruk"] == []
