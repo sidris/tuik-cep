@@ -1,5 +1,124 @@
 [
  {
+  "id": 58127,
+  "title": "Ekonomik Güven Endeksi",
+  "period": "Aralık 2026",
+  "date": "2026-12-28T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58127",
+  "headline": "Ekonomik güven endeksi 95,9 oldu",
+  "next_release": "28 Ocak 2027",
+  "charts": [
+   {
+    "title": "Ekonomik Güven Endeksi, Aralık 2026",
+    "type": "line",
+    "labels": [
+     "2025-01",
+     "2025-02",
+     "2025-03",
+     "2025-04",
+     "2025-05",
+     "2025-06",
+     "2025-07",
+     "2025-08",
+     "2025-09",
+     "2025-10",
+     "2025-11",
+     "2025-12",
+     "2026-01",
+     "2026-02",
+     "2026-03",
+     "2026-04",
+     "2026-05",
+     "2026-06",
+     "2026-07",
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11",
+     "2026-12"
+    ],
+    "series": [
+     {
+      "label": "Ekonomik güven endeksi",
+      "data": [
+       99.72,
+       99.16,
+       100.76,
+       96.5,
+       96.47,
+       96.53,
+       96.13,
+       97.71,
+       97.75,
+       98.05,
+       99.34,
+       99.4,
+       99.37,
+       100.73,
+       97.91,
+       96.42,
+       97.15,
+       98.91,
+       99.76,
+       100.57,
+       101.29,
+       97.33,
+       98.39,
+       95.85
+      ]
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "baslik": "Ekonomik güven endeksi Aralık'ta %2,6 azalarak 95,9 değerini aldı",
+   "ozet": "Ekonomik güven endeksi Kasım ayındaki 98,4 seviyesinden Aralık ayında %2,6 azalarak 95,9 değerine geriledi. Aylık bazda en sert düşüş %4,8 ile perakende ticaret ve %3,8 ile reel kesim güven endekslerinde yaşandı. Hizmet ve inşaat sektörü güven endeksleri ise %0,5 oranında sınırlı artış kaydetti.",
+   "one_cikanlar": [
+    "Ekonomik güven endeksi Kasım'daki 98,4 seviyesinden Aralık'ta 95,9'a indi.",
+    "Perakende ticaret sektörü güveni aylık %4,8, reel kesim güveni %3,8 azaldı.",
+    "Tüketici güven endeksi bir önceki aya göre %1,4 gerileyerek 85,6 oldu.",
+    "Hizmet ve inşaat sektörü güven endeksleri aylık bazda %0,5 yükseldi."
+   ],
+   "rakamlar": [
+    {
+     "etiket": "Ekonomik güven endeksi",
+     "deger": "95,9",
+     "degisim": "bir önceki aya göre: -%2,6"
+    },
+    {
+     "etiket": "Perakende ticaret sektörü güven endeksi",
+     "deger": "108,2",
+     "degisim": "bir önceki aya göre: -%4,8"
+    },
+    {
+     "etiket": "Reel kesim güven endeksi",
+     "deger": "97,5",
+     "degisim": "bir önceki aya göre: -%3,8"
+    },
+    {
+     "etiket": "Tüketici güven endeksi",
+     "deger": "85,6",
+     "degisim": "bir önceki aya göre: -%1,4"
+    },
+    {
+     "etiket": "Hizmet sektörü güven endeksi",
+     "deger": "110,5",
+     "degisim": "bir önceki aya göre: %0,5"
+    },
+    {
+     "etiket": "İnşaat sektörü güven endeksi",
+     "deger": "80,6",
+     "degisim": "bir önceki aya göre: %0,5"
+    }
+   ],
+   "yorum": "Kasım ayında %1,1 artan ekonomik güven endeksi, Aralık ayında perakende ticaret, reel kesim ve tüketici güvenindeki düşüşlerin etkisiyle yeniden gerilemeye geçti. Hizmet ve inşaat sektörlerindeki %0,5'lik sınırlı artışlar endeksteki genel kaybı telafi etmeye yetmedi.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-28T07:00:47+00:00"
+ },
+ {
   "id": 58161,
   "title": "Hizmet, Perakende Ticaret ve İnşaat Güven Endeksleri",
   "period": "Aralık 2026",
