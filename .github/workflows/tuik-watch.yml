@@ -25,7 +25,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: tuik-watch
+  # Yalnızca Telegram gönderimi kayıt değiştirmez; sabah izlemesini beklemeden çalışır
+  group: tuik-watch${{ github.event.inputs.mode == 'telegram' && '-telegram' || '' }}
   cancel-in-progress: false
 
 jobs:
