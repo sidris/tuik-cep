@@ -13,6 +13,7 @@ import io
 import json
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -36,12 +37,29 @@ def _token() -> str:
     return os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 
 
-def _call(method: str, **kw) -> dict:
-    r = requests.post(API.format(token=_token(), method=method), timeout=30, **kw)
-    j = r.json()
-    if not j.get("ok"):
-        raise RuntimeError(f"{method}: {j.get('description')}")
-    return j["result"]
+class KaliciHata(RuntimeError):
+    """Telegram isteği reddetti (ör. geçersiz biçim); aynı istek yeniden denenmez."""
+
+
+def _call(method: str, deneme: int = 4, **kw) -> dict:
+    """Bağlantı kopması, 429 ve 5xx'te kısa aralıklarla yeniden dener. Hata metninde bot anahtarı geçmez."""
+    son = ""
+    for n in range(deneme):
+        bekle = 2 ** n
+        try:
+            r = requests.post(API.format(token=_token(), method=method), timeout=30, **kw)
+            j = r.json()
+            if j.get("ok"):
+                return j["result"]
+            son = f"{method}: {j.get('description')}"
+            if r.status_code != 429 and r.status_code < 500:
+                raise KaliciHata(son)
+            bekle = min(int((j.get("parameters") or {}).get("retry_after") or bekle), 30)
+        except (requests.RequestException, ValueError) as ex:
+            son = f"{method}: {type(ex).__name__}"
+        if n < deneme - 1:
+            time.sleep(bekle)
+    raise RuntimeError(son)
 
 
 # ---------------------------------------------------------------- sohbet kimliği
@@ -261,28 +279,72 @@ def render_card(item: dict) -> bytes | None:
 
 # ---------------------------------------------------------------- gönder
 
-def send_item(item: dict, state: dict) -> bool:
-    if not _token():
-        _log("TELEGRAM_BOT_TOKEN yok, atlanıyor")
-        return False
-    chat = resolve_chat_id(state)
-    if not chat:
-        return False
-    try:
+PARCALAR = ("mesaj", "pdf", "kart")
+
+
+def _parca_gonder(parca: str, chat: str, item: dict) -> None:
+    if parca == "mesaj":
         _call("sendMessage", json={"chat_id": chat, "text": format_message(item), "parse_mode": "HTML",
                                    "link_preview_options": {"is_disabled": True}})
-        pdf = build_pdf(item)
+    elif parca == "pdf":
         _call("sendDocument", data={"chat_id": chat, "caption": f"{item['title']} — {item['period']} (PDF)"},
-              files={"document": (pdf_filename(item), pdf, "application/pdf")})
+              files={"document": (pdf_filename(item), build_pdf(item), "application/pdf")})
+    else:
         card = render_card(item)
         if card:
-            try:
-                _call("sendPhoto", data={"chat_id": chat, "caption": f"{item['title']} — veri kartı"},
-                      files={"photo": ("veri-karti.png", card, "image/png")})
-            except Exception as ex:  # noqa: BLE001
-                _log("veri kartı gönderilemedi:", ex)
-        _log("gönderildi:", item["title"])
-        return True
-    except Exception as ex:  # noqa: BLE001
-        _log("gönderim hatası:", ex)
+            _call("sendPhoto", data={"chat_id": chat, "caption": f"{item['title']} — veri kartı"},
+                  files={"photo": ("veri-karti.png", card, "image/png")})
+
+
+def send_parts(item: dict, state: dict, parcalar=PARCALAR) -> list[str]:
+    """Mesaj, PDF ve veri kartını sırayla gönderir. Geçici hatayla gidemeyen parçaları döndürür."""
+    if not _token():
+        _log("TELEGRAM_BOT_TOKEN yok, atlanıyor")
+        return []
+    chat = resolve_chat_id(state)
+    if not chat:
+        return []
+    kalan: list[str] = []
+    for p in parcalar:
+        try:
+            if kalan:  # sıra bozulmasın: önceki parça gitmediyse sonrakiler de bekler
+                kalan.append(p)
+                continue
+            _parca_gonder(p, chat, item)
+        except RuntimeError as ex:
+            _log(f"{p} gönderilemedi:", ex)
+            if not isinstance(ex, KaliciHata):
+                kalan.append(p)
+        except Exception as ex:  # noqa: BLE001
+            _log(f"{p} hazırlanamadı:", type(ex).__name__, ex)
+    _log("eksik kaldı, yeniden denenecek:" if kalan else "gönderildi:", item["title"], *kalan)
+    return kalan
+
+
+def send_item(item: dict, state: dict) -> bool:
+    """Gönderir; gidemeyen parçaları state'teki kuyruğa yazar."""
+    kalan = send_parts(item, state)
+    if kalan:
+        state.setdefault("telegram_kuyruk", []).append({
+            "id": item["id"], "kalan": kalan, "zaman": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
+    return not kalan
+
+
+def flush_queue(state: dict, feed: list[dict]) -> bool:
+    """Bekleyen parçaları yeniden dener (en fazla 12 saat). Durum değiştiyse True."""
+    q = state.get("telegram_kuyruk") or []
+    if not q:
         return False
+    now = dt.datetime.now(dt.timezone.utc)
+    items = {x["id"]: x for x in feed}
+    yeni = []
+    for m in q:
+        item = items.get(m["id"])
+        if not item or now - dt.datetime.fromisoformat(m["zaman"]) > dt.timedelta(hours=12):
+            _log("kuyruktan çıkarıldı:", m["id"])
+            continue
+        kalan = send_parts(item, state, m["kalan"])
+        if kalan:
+            yeni.append({**m, "kalan": kalan})
+    state["telegram_kuyruk"] = yeni
+    return yeni != q

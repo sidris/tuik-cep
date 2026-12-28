@@ -595,7 +595,11 @@ def check_once(backfill: int = 5) -> int:
     """Bir kez kontrol et. Yeni (izlenen) bülten sayısını döndürür."""
     state = load_json(STATE_PATH, {"seen": [], "pending": {}})
     feed = load_json(FEED_PATH, [])
-    if flush_push_queue(state):
+    degisti = flush_push_queue(state)
+    if state.get("telegram_kuyruk") and not env_flag("DRY_RUN"):
+        import telegram_pdf
+        degisti = telegram_pdf.flush_queue(state, feed) or degisti
+    if degisti:
         save_json(STATE_PATH, state)
         git_commit("TÜİK Cep: bekleyen bildirimler gönderildi")
     wl = load_watchlist()
@@ -683,6 +687,8 @@ def main() -> None:
     tp = sub.add_parser("test-push")
     tp.add_argument("--id", type=int)
     sub.add_parser("refresh-extras")
+    tt = sub.add_parser("telegram")
+    tt.add_argument("--id", type=int, required=True)
     s = sub.add_parser("summarize")
     s.add_argument("--id", type=int, required=True)
     rs = sub.add_parser("resummarize")
@@ -716,6 +722,14 @@ def main() -> None:
         print(json.dumps(item, ensure_ascii=False, indent=2))
     elif args.cmd == "summarize":
         print(json.dumps(build_item({"id": args.id}), ensure_ascii=False, indent=2))
+    elif args.cmd == "telegram":
+        # Feed'deki bir bülteni yalnızca Telegram kanalına gönderir (uygulama bildirimi yok)
+        import telegram_pdf
+        item = next((x for x in load_json(FEED_PATH, []) if x["id"] == args.id), None)
+        if not item:
+            sys.exit("bu numara feed'de yok")
+        if telegram_pdf.send_parts(item, load_json(STATE_PATH, {})):
+            sys.exit("Telegram gönderimi eksik kaldı")
     elif args.cmd == "test-push":
         feed = load_json(FEED_PATH, [])
         if args.id:
