@@ -15,10 +15,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "once | test-push | burst | refresh-extras | resummarize"
+        description: "once | test-push | telegram | burst | refresh-extras | resummarize"
         default: once
       press_id:
-        description: "test-push için bülten no (boşsa feed'deki son bülten)"
+        description: "test-push (boşsa feed'deki son bülten) ve telegram için bülten no"
         default: ""
 
 permissions:
@@ -74,6 +74,7 @@ jobs:
                        else
                          python watcher/tuik_watcher.py test-push
                        fi ;;
+            telegram)  python watcher/tuik_watcher.py telegram --id "$PRESS_ID" ;;
             refresh-extras) python watcher/tuik_watcher.py refresh-extras ;;
             resummarize) python watcher/tuik_watcher.py resummarize --id "$PRESS_ID" ;;
             *)         python watcher/tuik_watcher.py once ;;
