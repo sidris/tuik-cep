@@ -78,8 +78,9 @@ def test_first_run_seeds_without_push_then_detects_new(env):
     assert w.check_once() == 1
     assert len(pushes) == 1
     title, body, data = pushes[0]
-    assert title.startswith("TÜİK • Tüketici Güven Endeksi")
-    assert body == "Tüketici güven endeksi 91,9 oldu"  # AI yokken TÜİK manşeti
+    assert title == "Tüketici güven endeksi 91,9 oldu"  # AI yokken TÜİK manşeti
+    assert body.endswith("TÜİK · Tüketici Güven Endeksi, Eylül 2026")
+    assert data["sessiz"] is True
     assert data["id"] == 59999
     # tekrar çalışınca yeniden bildirim yok
     assert w.check_once() == 0
@@ -295,3 +296,20 @@ def test_telegram_retries_and_queues(env, monkeypatch):
     kayit.clear()
     plan[:] = ["red"]  # kalıcı hata kuyruğa girmez, diğer parçalar yine gider
     assert tp.send_item(item, st) and kayit == ["sendDocument"] and st["telegram_kuyruk"] == []
+
+
+def test_notification_text():
+    item = {"id": 1, "url": "u", "title": "İşgücü İstatistikleri", "period": "Kasım 2026", "ai": {"kisa": "İşsizlik %9,3'e yükseldi", "baslik": "x"},
+            "charts": [{"title": "İşsizlik oranı, Kasım 2026", "labels": [f"2025-{i % 12 + 1:02d}" for i in range(24)], "series": [{"data": [8.0] * 23 + [9.3]}]}]}
+    title, body, data = w.bildirim(item)
+    assert title == "İşsizlik %9,3'e yükseldi" and "sessiz" not in data
+    assert body == "İşsizlik oranı: son 2 yılın en yükseği\nTÜİK · İşgücü İstatistikleri, Kasım 2026"
+    item["charts"][0]["series"][0]["data"][-1] = 8.0
+    assert w.uc_notu(item) == ""
+
+
+def test_short_title_is_verified():
+    kaynak = "İşsizlik oranı %9,3 oldu."
+    ai = {"baslik": "İşsizlik %9,3 oldu", "ozet": "", "kisa": "İşsizlik %9,4 oldu."}
+    assert w.verify_ai(dict(ai), kaynak)["kisa"] == ""
+    assert w.verify_ai({**ai, "kisa": "İşsizlik %9,3 oldu."}, kaynak)["kisa"] == "İşsizlik %9,3 oldu"
