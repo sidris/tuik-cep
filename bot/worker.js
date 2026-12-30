@@ -2683,7 +2683,7 @@ export default {
         return Response.json(out);
       }
       if (url.searchParams.get("bolum") === "iddia") {
-        try { out.iddia = await iddiaKontrol(env, { metin: url.searchParams.get("metin") || "Yıllık enflasyon %30,08 oldu." }); } catch (e) { out.iddia = { hata: String(e && e.message) }; }
+        try { out.iddia = await iddiaKontrol(env, { izle: true, metin: url.searchParams.get("metin") || "Yıllık enflasyon %30,08 oldu." }); } catch (e) { out.iddia = { hata: String(e && e.message) }; }
         return Response.json(out);
       }
       try {
