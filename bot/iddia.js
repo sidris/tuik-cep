@@ -78,10 +78,20 @@ const DON = /^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/;
 const buyuk = (s) => s.charAt(0).toLocaleUpperCase("tr") + s.slice(1);
 const yakin = (a, b, tol) => Math.abs(a - b) <= tol + 1e-9 * Math.max(1, Math.abs(b));
 
+// "son iki yılın zirvesi", "son 18 ayın en düşüğü" → karşılaştırmanın başladığı ay
+const SAYI_AD = { bir: 1, iki: 2, üç: 3, dört: 4, beş: 5, altı: 6, yedi: 7, sekiz: 8, dokuz: 9, on: 10 };
+export function sureBasi(alinti, t) {
+  const m = String(alinti || "").toLocaleLowerCase("tr").match(/son\s+(\d{1,2}|bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on)\s+(yıl|ay)/);
+  if (!m) return "";
+  const n = (SAYI_AD[m[1]] || Number(m[1])) * (m[2] === "yıl" ? 12 : 1);
+  const k = Number(t.slice(0, 4)) * 12 + Number(t.slice(5, 7)) - 1 - n;
+  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`;
+}
+
 // c: ayıklanan iddia, def+rows: eşleşen seri, kardes: aynı birimdeki yakın seriler [{ def, rows }]
 export function degerlendir(c, def, rows, kardes = []) {
   if (!rows || rows.length < 2) return { hukum: "belirsiz", not: "Bu seri için veri alınamadı." };
-  const donem = DON.test(c.donem || "") ? c.donem : "", bas = DON.test(c.bas_donem || "") ? c.bas_donem : "";
+  const donem = DON.test(c.donem || "") ? c.donem : "", bas = DON.test(c.bas_donem || "") ? c.bas_donem : "", basUc = bas;
   const son = rows[rows.length - 1], x = gozlemBul(def, rows, donem);
   const R = (p) => `${fmtValue(def, p[1])} (${donemAdi(def, p[0])})`;
   const temel = (p) => ({ resmi: fmtValue(def, p[1]), donem: donemAdi(def, p[0]) });
@@ -146,6 +156,7 @@ export function degerlendir(c, def, rows, kardes = []) {
     const yuksek = c.yon === "en_yuksek";
     if (!yuksek && c.yon !== "en_dusuk") return { hukum: "belirsiz", ...temel(x), not: "İddianın yönü anlaşılamadı." };
     // "Kasım 2021'den bu yana": o ay hariç. Elimizdeki veri o kadar geriye gitmiyorsa hüküm verilmez
+    const bas = basUc || sureBasi(c.alinti, x[0]);
     if (!bas) return { hukum: "belirsiz", ...temel(x), not: "Hangi dönemden beri olduğu yazılmamış." };
     if (rows[0][0].slice(0, 7) > bas.slice(0, 7)) return { hukum: "belirsiz", ...temel(x), not: `Elimizdeki veri ${donemAdi(def, rows[0][0])} ile başlıyor.` };
     const ara = rows.filter(([t]) => t.slice(0, 7) > bas.slice(0, 7) && t < x[0]);
@@ -239,6 +250,15 @@ ${rakamlar.map((r) => `${r.no}: ${r.bulten}, ${r.donem}: ${r.etiket} = ${r.deger
 
 export function bultenRakamlari(feed, n = 40) {
   return (feed || []).slice(0, n).flatMap((b) => ((b.ai && b.ai.rakamlar) || []).slice(0, 8).map((r, i) => ({ no: `${b.id}-${i}`, bulten: b.title, donem: b.period, url: b.url, ...r })));
+}
+
+// Model satır no'su vermediyse konu adından bülten rakamını bulur. Bütün ayırt edici sözcükler iki tarafta da aynı olmalı.
+const NOTR = /^(nüfu|oran|ende|sayı|topl|mevs|etki|arın|veri|kişi|düze|göst|türk|sevi)/;
+const kokler = (t) => new Set(String(t || "").toLocaleLowerCase("tr").replace(/\([^)]*\)/g, " ").split(/[^\p{L}]+/u).filter((w) => w.length > 2).map((w) => w.slice(0, 4)).filter((w) => !NOTR.test(w)));
+export function rakamBul(konu, rakamlar) {
+  const k = kokler(konu);
+  if (k.size < 2) return null;
+  return rakamlar.find((r) => { const e = kokler(r.etiket); return e.size === k.size && [...k].every((w) => e.has(w)); }) || null;
 }
 
 async function ayikla(env, { metin, gorsel, mime }, bugun, rakamlar) {
@@ -343,8 +363,8 @@ export async function iddiaKontrol(env, girdi, now = new Date()) {
       const kaynak = g.def.kaynak === "fred" ? "FRED" : g.def.kaynak === "yahoo" ? "Yahoo Finance" : g.def.uretici && g.def.uretici !== "TCMB" ? `${g.def.uretici}, TCMB EVDS` : g.def.kaynak === "tcmb" ? "TCMB" : "TCMB EVDS";
       return { ...o, ...degerlendir(c, g.def, g.rows, kardes), gosterge: g.def.ad, kaynak, ...(g.def.id === POLITIKA.id ? {} : { id: g.def.id }) };
     }
-    if (c.rakam) {
-      const r = rakamlar.find((x) => x.no === c.rakam);
+    {
+      const r = (c.rakam && rakamlar.find((x) => x.no === c.rakam)) || rakamBul(c.konu, rakamlar);
       if (r) return { ...o, ...bultenDegerlendir(c, r), gosterge: r.etiket, kaynak: `TÜİK, ${r.bulten}, ${r.donem}`, bulten: Number(r.no.split("-")[0]) };
     }
     return { ...o, hukum: "belirsiz", not: "Bu konuda karşılaştırılacak resmî seri bulunamadı." };
