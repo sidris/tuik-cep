@@ -103,7 +103,7 @@ jobs:
             -d "{\"menu_button\":{\"type\":\"web_app\",\"text\":\"Göstergeler\",\"web_app\":{\"url\":\"$URL/mini\"}}}" || true
           echo
           curl -sS "https://api.telegram.org/bot$TG/setMyCommands" -H "content-type: application/json" \
-            -d '{"commands":[{"command":"gostergeler","description":"Etkileşimli göstergeler"},{"command":"toplanti","description":"Toplantıya hazırlan: konu yaz"},{"command":"brifing","description":"Sabah brifingi ayarı"},{"command":"yeni","description":"Sohbeti sıfırla"},{"command":"yardim","description":"Örnek sorular"}]}' || true
+            -d "$(node --input-type=module -e 'import("./komutlar.js").then(m=>console.log(JSON.stringify({commands:m.KOMUTLAR})))')" || true
       - name: Veri deposunu doldur
         if: env.D1 != ''
         continue-on-error: true
