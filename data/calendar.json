@@ -1,15 +1,5 @@
 [
  {
-  "title": "Hizmet Üretici Fiyat Endeksi",
-  "date": "2026-12-30",
-  "source_id": 58099
- },
- {
-  "title": "İşgücü İstatistikleri",
-  "date": "2026-12-30",
-  "source_id": 57989
- },
- {
   "title": "Tüketici Fiyat Endeksi",
   "date": "2027-01-04",
   "source_id": 58299
@@ -93,6 +83,16 @@
   "title": "Ekonomik Güven Endeksi",
   "date": "2027-01-28",
   "source_id": 58127
+ },
+ {
+  "title": "İşgücü İstatistikleri",
+  "date": "2027-01-28",
+  "source_id": 57990
+ },
+ {
+  "title": "Hizmet Üretici Fiyat Endeksi",
+  "date": "2027-01-29",
+  "source_id": 58097
  },
  {
   "title": "İl Bazında Gayrisafi Yurt İçi Hasıla",
