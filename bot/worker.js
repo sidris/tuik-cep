@@ -1354,13 +1354,16 @@ export async function kaynakGocu(env) {
 // ------------------------------------------------------------ revizyon takibi
 // Aylık, çeyreklik ve haftalık serilerde son 3 yıla ait gözlemlerin anlamlı düzeltmeleri bildirilir.
 export function onemliRevizyonlar(def, degisen, now = new Date()) {
-  if (!def || (def.frekansK || def.frekans) === "g") return [];
+  // yenidenTahmin: her yayında bütün geçmişi yeniden hesaplanan endeksler (ör. NFCI); düzeltme haber değildir
+  if (!def || (def.frekansK || def.frekans) === "g" || def.yenidenTahmin) return [];
   const sinir = new Date(now.getTime() - 3 * 366 * 86400000).toISOString().slice(0, 10);
   const oranli = def.birim === "%" || def.degisim === "puan" || def.degisim === "bp";
   return degisen
     .filter(({ t, eski, yeni }) => t >= sinir && Number.isFinite(eski) && Number.isFinite(yeni)
       && (oranli ? Math.abs(yeni - eski) >= 0.05 : Math.abs(yeni - eski) / Math.max(1e-9, Math.abs(eski)) >= 0.001))
-    .map(({ t, eski, yeni }) => ({ id: def.id, ad: def.kisa || def.ad, donem: def.frekansK === "c" ? `${t.slice(0, 4)}-Ç${Math.floor((Number(t.slice(5, 7)) - 1) / 3) + 1}` : isoLabel(t, def.frekans), eski: fmtValue(def, eski), yeni: fmtValue(def, yeni) }));
+    .map(({ t, eski, yeni }) => ({ id: def.id, ad: def.kisa || def.ad, donem: def.frekansK === "c" ? `${t.slice(0, 4)}-Ç${Math.floor((Number(t.slice(5, 7)) - 1) / 3) + 1}` : isoLabel(t, def.frekans), eski: fmtValue(def, eski), yeni: fmtValue(def, yeni) }))
+    // Gösterilen basamakta aynı kalan düzeltme bildirilmez ("-0,46 → -0,46")
+    .filter((r) => r.eski !== r.yeni);
 }
 
 export function revizyonMetni(list) {
