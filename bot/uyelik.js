@@ -171,8 +171,9 @@ export async function pushKuyrugu(env, now = new Date(), { fetchFn = fetch } = {
   return { denenen: results.length, giden };
 }
 
-export async function pushAll(env, title, body, data = {}) {
-  const iletiler = pushTokens(env).map((to) => ({ to, title, body, sound: "default", priority: "high", channelId: "tuik", data }));
+// sessiz: telefonda ses çıkarmadan listeye düşen bildirim (ikincil bültenler)
+export async function pushAll(env, title, body, data = {}, { sessiz = false } = {}) {
+  const iletiler = pushTokens(env).map((to) => (sessiz ? { to, title, body, priority: "normal", channelId: "sessiz", data } : { to, title, body, sound: "default", priority: "high", channelId: "tuik", data }));
   return iletiler.length ? pushGonder(env, iletiler) : [];
 }
 

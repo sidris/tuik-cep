@@ -17,6 +17,7 @@ import { gundemOlustur } from "./gundem.js";
 import { ortam, kimlikCoz, deviceAllowed, pushAll, pushAdresi, pushGonder, pushKuyrugu, tgIds, yonetici, cihazKaydi, tgErisimIstegi, uyelikDugmesi, kullaniciListesi } from "./uyelik.js";
 import { handleZaman, handleBenzer, uzunTazele, uzunVeri, zamanMakinesi, benzerDonemler } from "./zaman.js";
 import { brifingGonder, brifingKomutu, handleTercih, handlePpk, handleYokken, handleSenaryo, ppkOncesi } from "./gunluk.js";
+import { handleIddia, iddiaKontrol, iddiaMetni } from "./iddia.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
@@ -729,13 +730,47 @@ export async function webhookSecret(token) {
 
 const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+// İddia kontrolü: /iddia <metin> ya da ekran görüntüsü
+async function iddiaTelegram(env, msg) {
+  const yanit = (text) => tg(env, "sendMessage", { chat_id: msg.chat.id, text: text.slice(0, 4000), reply_to_message_id: msg.message_id, link_preview_options: { is_disabled: true } });
+  await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
+  try {
+    let girdi;
+    if (msg.photo) {
+      // 1600 pikseli aşmayan en büyük boy yeterli
+      const f = [...msg.photo].reverse().find((p) => (p.file_size || 0) < 3500000) || msg.photo[0];
+      const d = await tg(env, "getFile", { file_id: f.file_id });
+      const yol = d && d.result && d.result.file_path;
+      if (!yol) throw new Error("dosya yolu yok");
+      const r = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${yol}`);
+      if (!r.ok) throw new Error(`dosya HTTP ${r.status}`);
+      const b = new Uint8Array(await r.arrayBuffer());
+      let s = "";
+      for (let i = 0; i < b.length; i += 32766) s += btoa(String.fromCharCode(...b.subarray(i, i + 32766)));
+      girdi = { gorsel: s, mime: "image/jpeg" };
+    } else {
+      const metin = msg.text.replace(/^\/iddia/i, "").trim() || (msg.reply_to_message && msg.reply_to_message.text) || "";
+      if (!metin) { await yanit("Kontrol edilecek metni komuttan sonra yaz, ör.\n/iddia Yıllık enflasyon Kasım’da %30,08 oldu\n\nYa da ekran görüntüsünü doğrudan gönder."); return; }
+      girdi = { metin };
+    }
+    await yanit(iddiaMetni(await iddiaKontrol(env, girdi)));
+  } catch (e) {
+    console.log("iddia hatası", e && e.message);
+    await yanit("Şu an kontrol edemedim. Birazdan tekrar dener misin?");
+  }
+}
+
 async function handleTelegram(env, update) {
   if (update.callback_query) { await uyelikDugmesi(env, update.callback_query, tg); return; }
   const msg = update.message;
-  if (!msg || !msg.text || msg.chat.type !== "private") return; // kanal gönderileri vb. yok sayılır
+  if (!msg || (!msg.text && !msg.photo) || msg.chat.type !== "private") return; // kanal gönderileri vb. yok sayılır
   const uid = String(msg.from.id);
   if (!tgIds(env).includes(uid)) {
     await tg(env, "sendMessage", { chat_id: msg.chat.id, text: await tgErisimIstegi(env, msg.from, tg) });
+    return;
+  }
+  if (msg.photo || /^\/iddia(\s|$)/i.test(msg.text)) {
+    await iddiaTelegram(env, msg);
     return;
   }
   const text = msg.text.trim();
@@ -743,7 +778,7 @@ async function handleTelegram(env, update) {
   if (text === "/start" || text === "/yardim") {
     await tg(env, "sendMessage", {
       chat_id: msg.chat.id,
-      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n• ABD enflasyonu ile Fed faizi nasıl seyretti?\n\n/toplanti <konu> ile bir toplantı için ilgili göstergeleri özetletebilir, /gostergeler ile etkileşimli göstergeleri açabilir, /brifing ile sabah brifingini ayarlayabilir, /yeni ile sohbeti sıfırlayabilirsin.",
+      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n• ABD enflasyonu ile Fed faizi nasıl seyretti?\n\nBir haberin metnini /iddia ile ya da ekran görüntüsünü doğrudan gönderirsen içindeki rakamları resmî veriyle karşılaştırırım.\n\n/toplanti <konu> ile bir toplantı için ilgili göstergeleri özetletebilir, /gostergeler ile etkileşimli göstergeleri açabilir, /brifing ile sabah brifingini ayarlayabilir, /yeni ile sohbeti sıfırlayabilirsin.",
     });
     return;
   }
@@ -1361,7 +1396,7 @@ export function onemliRevizyonlar(def, degisen, now = new Date()) {
   return degisen
     .filter(({ t, eski, yeni }) => t >= sinir && Number.isFinite(eski) && Number.isFinite(yeni)
       && (oranli ? Math.abs(yeni - eski) >= 0.05 : Math.abs(yeni - eski) / Math.max(1e-9, Math.abs(eski)) >= 0.001))
-    .map(({ t, eski, yeni }) => ({ id: def.id, ad: def.kisa || def.ad, donem: def.frekansK === "c" ? `${t.slice(0, 4)}-Ç${Math.floor((Number(t.slice(5, 7)) - 1) / 3) + 1}` : isoLabel(t, def.frekans), eski: fmtValue(def, eski), yeni: fmtValue(def, yeni) }))
+    .map(({ t, eski, yeni }) => ({ id: def.id, ad: def.kisa || def.ad, donem: def.frekansK === "c" ? `${t.slice(0, 4)}-Ç${Math.floor((Number(t.slice(5, 7)) - 1) / 3) + 1}` : isoLabel(t, def.frekans), eski: fmtValue(def, eski * (def.olcek || 1)), yeni: fmtValue(def, yeni * (def.olcek || 1)), fark: Math.abs(yeni - eski) * (def.olcek || 1) }))
     // Gösterilen basamakta aynı kalan düzeltme bildirilmez ("-0,46 → -0,46")
     .filter((r) => r.eski !== r.yeni);
 }
@@ -1370,12 +1405,33 @@ export function revizyonMetni(list) {
   return list.slice(0, 6).map((r) => `${r.ad} · ${r.donem}: ${r.eski} → ${r.yeni}`).join("\n") + (list.length > 6 ? `\n+${list.length - 6} düzeltme daha` : "");
 }
 
+// Düzeltmenin anlamı: kaç dönem, en çok ne kadar değişti ve son üç dönemin yönü aynı mı?
+// rows: kaynaktan yeni çekilen gözlemler; eski değerler degisen listesinden geri konur.
+export function revizyonOzeti(def, list, degisen, rows) {
+  const donem = { a: "ayın", c: "çeyreğin", h: "haftanın" }[def.frekansK || def.frekans] || "dönemin";
+  const enCok = Math.max(...list.map((r) => r.fark));
+  const fark = def.birim === "%" ? `${trNum(enCok, enCok < 0.1 ? 2 : 1)} puan` : fmtValue(def, enCok);
+  const cumle = [`${list.length} ${donem} değeri ${list.length > 1 ? "en çok " : ""}${fark} değişti.`];
+  const eskiV = new Map(degisen.map((d) => [d.t, d.eski])), yeniler = new Map(degisen.map((d) => [d.t, d.yeni]));
+  const seri = (rows || []).filter((r) => typeof r[1] === "number").map(([t, v]) => [isoDate(t), v]);
+  // Yalnızca düzeltmeden önce de bilinen gözlemler karşılaştırılır; son düzeltilen dönemden sonrası yeni veridir
+  const sonT = degisen.reduce((a, d) => (d.t > a ? d.t : a), "");
+  const k = seri.filter(([t]) => t <= sonT).slice(-4);
+  if (k.length === 4) {
+    const yon = (f) => Math.sign(Math.round((f(k[3]) - f(k[0])) * 1e4));
+    const once = yon(([t, v]) => (eskiV.has(t) ? eskiV.get(t) : v)), simdi = yon(([t, v]) => (yeniler.has(t) ? yeniler.get(t) : v));
+    const ad = { 1: "yükseliş", 0: "yatay", "-1": "düşüş" };
+    cumle.push(once === simdi ? "Son üç dönemin yönü aynı kaldı." : `Son üç dönemin yönü değişti: önce ${ad[once]}, şimdi ${ad[simdi]}.`);
+  }
+  return cumle.join(" ");
+}
+
+// Revizyonlar telefona bildirim olarak gitmez; bildirim listesine düşer
 async function revizyonBildir(env, list) {
-  const adlar = [...new Set(list.map((r) => r.ad))];
-  const baslik = `Veri revizyonu: ${adlar.slice(0, 2).join(", ")}${adlar.length > 2 ? ` +${adlar.length - 2}` : ""}`;
-  const metin = revizyonMetni(list);
-  await logInbox(env, { tur: "revizyon", baslik, metin, tab: "ind", veri: { id: list[0].id } });
-  await pushAll(env, baslik, metin.split("\n").slice(0, 3).join("\n"), { tab: "ind", tur: "revizyon" });
+  for (const id of [...new Set(list.map((r) => r.id))]) {
+    const l = list.filter((r) => r.id === id);
+    await logInbox(env, { tur: "revizyon", baslik: `${l[0].ad}: geçmiş veriler güncellendi`, metin: l[0].ozet || revizyonMetni(l), tab: "ind", veri: { id, liste: revizyonMetni(l) } });
+  }
   if (env.CHAT) await env.CHAT.delete(IND_CACHE).catch(() => {});
 }
 
@@ -1405,6 +1461,7 @@ export async function refreshSeries(env, now = new Date(), parti = Number(env.YE
         await upsertMeta.bind(d.id, zaman, last, say, null).run();
         sonuc.islenen++; sonuc.yeni += r.yeni; sonuc.revize += r.revize;
         const onemli = onemliRevizyonlar(d, r.degisen || [], now);
+        if (onemli.length) onemli[0].ozet = revizyonOzeti(d, onemli, r.degisen, rows);
         if (onemli.length && m && m.son_gozlem) sonuc.revizyonlar = [...(sonuc.revizyonlar || []), ...onemli];
         if (r.yeni && d.frekansK !== "g") sonuc.yeni_seri = [...(sonuc.yeni_seri || []), d.id];
       } catch (e) {
@@ -2118,7 +2175,7 @@ export async function sayac(env, anahtar, now = new Date()) {
 }
 
 // Gemini çağrısı sayılır; günlük eşik aşılınca yöneticiye bir kez Telegram uyarısı
-async function geminiSay(env, now = new Date()) {
+export async function geminiSay(env, now = new Date()) {
   const n = await sayac(env, "gemini", now);
   const esik = Number(env.GEMINI_GUNLUK_UYARI || 400);
   if (n === esik && tgIds(env)[0] && env.TELEGRAM_BOT_TOKEN) {
@@ -2625,6 +2682,10 @@ export default {
         try { out.benzer = benzerDonemler(await uzunVeri(env)); delete out.benzer.seyir; } catch (e) { out.benzer = { hata: String(e && e.message) }; }
         return Response.json(out);
       }
+      if (url.searchParams.get("bolum") === "iddia") {
+        try { out.iddia = await iddiaKontrol(env, { metin: url.searchParams.get("metin") || "Yıllık enflasyon %30,08 oldu." }); } catch (e) { out.iddia = { hata: String(e && e.message) }; }
+        return Response.json(out);
+      }
       try {
         const end = todayTR();
         const start = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10);
@@ -2686,7 +2747,7 @@ export default {
     if (url.pathname === "/seri") return handleSeri(env, request, url);
     if (url.pathname === "/karsilastir") return handleKarsilastir(env, request, url);
     if (url.pathname === "/veri-yenile" && request.method === "POST") return handleVeriYenile(env, request);
-    if (["/zaman", "/benzer", "/ppk", "/yokken", "/senaryo", "/tercih"].includes(url.pathname)) {
+    if (["/zaman", "/benzer", "/ppk", "/yokken", "/senaryo", "/tercih", "/iddia"].includes(url.pathname)) {
       const device = String(request.headers.get("x-device") || "").trim();
       if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
       try {
@@ -2695,6 +2756,7 @@ export default {
         if (url.pathname === "/ppk") return await handlePpk(env);
         if (url.pathname === "/yokken") return await handleYokken(env, url, device);
         if (url.pathname === "/senaryo") return await handleSenaryo(env, url);
+        if (url.pathname === "/iddia") return request.method === "POST" ? await handleIddia(env, request) : Response.json({ hata: "Geçersiz istek" }, { status: 405 });
         return await handleTercih(env, request, device);
       } catch (e) {
         console.log(url.pathname, e && e.stack);
@@ -2705,7 +2767,7 @@ export default {
     if (url.pathname === "/push-yayin" && request.method === "POST") {
       if (request.headers.get("x-kart") !== secret) return Response.json({ hata: "Yetkisiz" }, { status: 403 });
       const b = await request.json();
-      const s = await pushAll(env, String(b.title || "").slice(0, 200), String(b.body || "").slice(0, 230), b.data || {});
+      const s = await pushAll(env, String(b.title || "").slice(0, 200), String(b.body || "").slice(0, 230), b.data || {}, { sessiz: b.sessiz === true });
       return Response.json({ alici: s.length, kabul: s.filter((x) => x === "ok" || x === "kuyruk").length, sonuc: s });
     }
     if (url.pathname === "/bildirimler") return handleInbox(env, request);
