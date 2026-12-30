@@ -18,6 +18,7 @@ import { ortam, kimlikCoz, deviceAllowed, pushAll, pushAdresi, pushGonder, pushK
 import { handleZaman, handleBenzer, uzunTazele, uzunVeri, zamanMakinesi, benzerDonemler } from "./zaman.js";
 import { brifingGonder, brifingKomutu, handleTercih, handlePpk, handleYokken, handleSenaryo, ppkOncesi } from "./gunluk.js";
 import { handleIddia, iddiaKontrol, iddiaMetni } from "./iddia.js";
+import { handleYarisma, soruHavuzu } from "./yarisma.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
 export const shortTitle = (t) => SHORT.reduce((a, [x, y]) => a.replace(x, y), String(t || ""));
@@ -2684,6 +2685,7 @@ export default {
       }
       if (url.searchParams.get("bolum") === "iddia") {
         try { out.iddia = await iddiaKontrol(env, { izle: true, metin: url.searchParams.get("metin") || "Yıllık enflasyon %30,08 oldu." }); } catch (e) { out.iddia = { hata: String(e && e.message) }; }
+        try { out.yarisma = (await soruHavuzu(env)).sorular.map((q) => `${q.yeni ? "[yeni] " : ""}${q.soru} → ${q.secenekler.map((x, i) => (i === q.dogru ? `*${x}*` : x)).join(" / ")}`); } catch (e) { out.yarisma = [String(e && e.message)]; }
         return Response.json(out);
       }
       try {
@@ -2747,7 +2749,7 @@ export default {
     if (url.pathname === "/seri") return handleSeri(env, request, url);
     if (url.pathname === "/karsilastir") return handleKarsilastir(env, request, url);
     if (url.pathname === "/veri-yenile" && request.method === "POST") return handleVeriYenile(env, request);
-    if (["/zaman", "/benzer", "/ppk", "/yokken", "/senaryo", "/tercih", "/iddia"].includes(url.pathname)) {
+    if (["/zaman", "/benzer", "/ppk", "/yokken", "/senaryo", "/tercih", "/iddia", "/yarisma"].includes(url.pathname)) {
       const device = String(request.headers.get("x-device") || "").trim();
       if (!deviceAllowed(env, device)) return Response.json({ hata: "Bu cihaz yetkili değil." }, { status: 403 });
       try {
@@ -2756,6 +2758,7 @@ export default {
         if (url.pathname === "/ppk") return await handlePpk(env);
         if (url.pathname === "/yokken") return await handleYokken(env, url, device);
         if (url.pathname === "/senaryo") return await handleSenaryo(env, url);
+        if (url.pathname === "/yarisma") return await handleYarisma(env);
         if (url.pathname === "/iddia") return request.method === "POST" ? await handleIddia(env, request) : Response.json({ hata: "Geçersiz istek" }, { status: 405 });
         return await handleTercih(env, request, device);
       } catch (e) {
