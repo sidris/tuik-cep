@@ -9,24 +9,25 @@ const AYDA = ["Ocak’ta", "Şubat’ta", "Mart’ta", "Nisan’da", "Mayıs’t
 const yuzde = (d) => (v) => `${v < 0 ? "−" : ""}%${trNum(Math.abs(v), d)}`;
 const endeks = (v) => trNum(v, 1);
 
-// soru: değer sorusu, yon: yön sorusu (yoksa sorulmaz). {d} dönem ("Kasım’da", "3. çeyrekte"). onem: seçilme ağırlığı
+// soru: değer sorusu, yon: yön sorusu (yoksa sorulmaz). {d} dönem ("Kasım’da", "3. çeyrekte"). onem: seçilme ağırlığı.
+// ara: şıklar arasındaki en küçük fark; ondalık ezberletmemek için
 const SORULAR = [
-  { id: "tufe", ad: "Yıllık TÜFE", onem: 5, f: yuzde(2), soru: "{d} yıllık enflasyon kaç oldu?", yon: "{d} yıllık enflasyon önceki aya göre ne yaptı?" },
-  { id: "aylik_tufe", ad: "Aylık TÜFE", onem: 5, f: yuzde(2), soru: "{d} aylık TÜFE kaç oldu?" },
-  { id: "cekirdek_c", ad: "Yıllık C endeksi", onem: 3, f: yuzde(2), soru: "{d} C endeksinin yıllık artışı kaçtı?", yon: "{d} yıllık çekirdek enflasyon (C) önceki aya göre ne yaptı?" },
-  { id: "ufe", ad: "Yıllık Yİ-ÜFE", onem: 3, f: yuzde(2), soru: "{d} yıllık üretici enflasyonu (Yİ-ÜFE) kaç oldu?" },
-  { id: "issizlik", ad: "İşsizlik oranı", onem: 5, f: yuzde(1), soru: "{d} işsizlik oranı kaç oldu?", yon: "{d} işsizlik oranı önceki aya göre ne yaptı?" },
-  { id: "gsyh_yillik", ad: "Yıllık büyüme", onem: 4, f: yuzde(1), soru: "{d} ekonomi yıllık yüzde kaç büyüdü?" },
+  { id: "tufe", ad: "Yıllık TÜFE", onem: 5, ara: 0.5, f: yuzde(2), soru: "{d} yıllık enflasyon kaç oldu?", yon: "{d} yıllık enflasyon önceki aya göre ne yaptı?" },
+  { id: "aylik_tufe", ad: "Aylık TÜFE", onem: 5, ara: 0.3, f: yuzde(2), soru: "{d} aylık TÜFE kaç oldu?" },
+  { id: "cekirdek_c", ad: "Yıllık C endeksi", onem: 3, ara: 0.5, f: yuzde(2), soru: "{d} C endeksinin yıllık artışı kaçtı?", yon: "{d} yıllık çekirdek enflasyon (C) önceki aya göre ne yaptı?" },
+  { id: "ufe", ad: "Yıllık Yİ-ÜFE", onem: 3, ara: 0.5, f: yuzde(2), soru: "{d} yıllık üretici enflasyonu (Yİ-ÜFE) kaç oldu?" },
+  { id: "issizlik", ad: "İşsizlik oranı", onem: 5, ara: 0.3, f: yuzde(1), soru: "{d} işsizlik oranı kaç oldu?", yon: "{d} işsizlik oranı önceki aya göre ne yaptı?" },
+  { id: "gsyh_yillik", ad: "Yıllık büyüme", onem: 4, ara: 0.5, f: yuzde(1), soru: "{d} ekonomi yıllık yüzde kaç büyüdü?" },
   { id: "sanayi", ad: "Aylık sanayi üretimi", onem: 2, f: yuzde(1), yon: "{d} sanayi üretimi önceki aya göre ne yaptı?", isaret: true },
-  { id: "rezerv", ad: "TCMB brüt rezervi", onem: 4, f: (v) => `${trNum(v, 1)} milyar $`, adim: 4, soru: "TCMB’nin brüt rezervi son açıklanan haftada kaç milyar dolardı?", yon: "TCMB’nin brüt rezervi son haftada ne yaptı?" },
-  { id: "usd", ad: "Dolar/TL", onem: 3, f: (v) => `${trNum(v, 1)} TL`, adim: 21, soru: "TCMB dolar kuru şu an yaklaşık kaç TL?" },
-  { id: "eur", ad: "Euro/TL", onem: 2, f: (v) => `${trNum(v, 1)} TL`, adim: 21, soru: "TCMB euro kuru şu an yaklaşık kaç TL?" },
-  { id: "bek_12ay", ad: "12 ay sonrası enflasyon beklentisi", onem: 3, f: yuzde(2), soru: "{a} anketinde 12 ay sonrası için enflasyon beklentisi kaçtı?", yon: "{a} anketinde 12 ay sonrasının enflasyon beklentisi ne yaptı?" },
-  { id: "ekonomik_guven", ad: "Ekonomik güven endeksi", onem: 2, f: endeks, soru: "{d} ekonomik güven endeksi kaç oldu?", yon: "{d} ekonomik güven endeksi ne yaptı?" },
-  { id: "tuketici_guven", ad: "Tüketici güven endeksi", onem: 2, f: endeks, soru: "{d} tüketici güven endeksi kaç oldu?", yon: "{d} tüketici güveni ne yaptı?" },
-  { id: "konut_satis", ad: "Konut satışı", onem: 2, f: (v) => `${trNum(v / 1000, 0)} bin`, soru: "{d} yaklaşık kaç konut satıldı?" },
-  { id: "kko", ad: "Kapasite kullanım oranı", onem: 1, f: yuzde(1), soru: "{d} imalat sanayinde kapasite kullanım oranı kaçtı?" },
-  { id: "cari_12ay", ad: "12 aylık cari denge", onem: 2, f: (v) => `${v < 0 ? "−" : ""}${trNum(Math.abs(v), 1)} milyar $`, soru: "{a} itibarıyla son 12 ayın cari dengesi kaç milyar dolar?" },
+  { id: "rezerv", ad: "TCMB brüt rezervi", onem: 4, ara: 4, f: (v) => `${trNum(v, 1)} milyar $`, adim: 4, soru: "TCMB’nin brüt rezervi son açıklanan haftada kaç milyar dolardı?", yon: "TCMB’nin brüt rezervi son haftada ne yaptı?" },
+  { id: "usd", ad: "Dolar/TL", onem: 3, ara: 1, f: (v) => `${trNum(v, 1)} TL`, adim: 21, soru: "TCMB dolar kuru şu an yaklaşık kaç TL?" },
+  { id: "eur", ad: "Euro/TL", onem: 2, ara: 1, f: (v) => `${trNum(v, 1)} TL`, adim: 21, soru: "TCMB euro kuru şu an yaklaşık kaç TL?" },
+  { id: "bek_12ay", ad: "12 ay sonrası enflasyon beklentisi", onem: 3, ara: 0.3, f: yuzde(2), soru: "{a} anketinde 12 ay sonrası için enflasyon beklentisi kaçtı?", yon: "{a} anketinde 12 ay sonrasının enflasyon beklentisi ne yaptı?" },
+  { id: "ekonomik_guven", ad: "Ekonomik güven endeksi", onem: 2, ara: 1, f: endeks, soru: "{d} ekonomik güven endeksi kaç oldu?", yon: "{d} ekonomik güven endeksi ne yaptı?" },
+  { id: "tuketici_guven", ad: "Tüketici güven endeksi", onem: 2, ara: 1, f: endeks, soru: "{d} tüketici güven endeksi kaç oldu?", yon: "{d} tüketici güveni ne yaptı?" },
+  { id: "konut_satis", ad: "Konut satışı", onem: 2, ara: 8000, f: (v) => `${trNum(v / 1000, 0)} bin`, soru: "{d} yaklaşık kaç konut satıldı?" },
+  { id: "kko", ad: "Kapasite kullanım oranı", onem: 1, ara: 0.4, f: yuzde(1), soru: "{d} imalat sanayinde kapasite kullanım oranı kaçtı?" },
+  { id: "cari_12ay", ad: "12 aylık cari denge", onem: 2, ara: 2, f: (v) => `${v < 0 ? "−" : ""}${trNum(Math.abs(v), 1)} milyar $`, soru: "{a} itibarıyla son 12 ayın cari dengesi kaç milyar dolar?" },
 ];
 
 // Aynı gün herkese aynı şıklar: tarih ve soru adından üretilen sabit sayı
@@ -45,9 +46,16 @@ export function seriSorulari(q, def, rows, gun, yeni = false) {
     seri: rows.slice(-24 * (def.frekansK === "g" ? 3 : 1)).map((r) => r[1]), kaynak: /TÜİK/.test(def.uretici || "") ? "TÜİK" : /TCMB/.test(def.uretici || "") ? "TCMB" : def.uretici || "TCMB EVDS" };
   const out = [];
   if (q.soru) {
-    // Şıklar: önceki dönem ve son bir yıldan bir değer daha; ekranda aynı görünenler elenir
-    const aday = [];
-    for (let i = rows.length - 1 - adim, k = 0; i >= 0 && k < 12; i -= adim, k++) { const v = q.f(rows[i][1]); if (v !== dogru && !aday.some((a) => a.m === v)) aday.push({ m: v, v: rows[i][1] }); }
+    // Şıklar: son bir yılın gerçek değerlerinden, birbirine ve doğruya en az "ara" kadar uzak olanlar. Seri çok durağansa aralık daraltılır.
+    let aday = [];
+    for (const ara of [q.ara || 0, (q.ara || 0) / 2, (q.ara || 0) / 4, 0]) {
+      aday = [];
+      for (let i = rows.length - 1 - adim, k = 0; i >= 0 && k < 12; i -= adim, k++) {
+        const v = rows[i][1], m = q.f(v);
+        if ([{ m: dogru, v: son[1] }, ...aday].every((a) => a.m !== m && Math.abs(a.v - v) >= ara - 1e-9)) aday.push({ m, v });
+      }
+      if (aday.length >= 2) break;
+    }
     if (aday.length >= 2) {
       const ikinci = 1 + Math.floor(tohum(`${gun}${q.id}`) * (aday.length - 1));
       const sik = [{ m: dogru, v: son[1] }, aday[0], aday[ikinci]].sort((a, b) => a.v - b.v);
@@ -79,7 +87,7 @@ export function ppkSorulari(kararlar, toplantilar, now) {
   return out;
 }
 
-const KV = "yarisma-v1";
+const KV = "yarisma-v2";
 export async function soruHavuzu(env, now = new Date()) {
   const gun = todayTR(now);
   const c = env.CHAT ? JSON.parse((await env.CHAT.get(KV)) || "null") : null;
