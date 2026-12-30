@@ -34,8 +34,9 @@ import { MiniChart, type ChartData } from './src/Chart';
 import { AskScreen, type AracId } from './src/Ask';
 import { anahtarYukle, basliklar, kaydol, type Erisim } from './src/kimlik';
 import { Logo } from './src/Logo';
+import { Yarisma, YarismaAyar, useYarisma } from './src/Yarisma';
 import { Zemin } from './src/Gecis';
-import { AltMenu, Bas, Giris, Secici } from './src/Hareket';
+import { AltMenu, Bas, Giris, Secici, Sekme } from './src/Hareket';
 import { ZamanMakinesi } from './src/Zaman';
 import { BenzerDonemler } from './src/Benzer';
 import { BrifingAyar, PpkGunu, Senaryolar, YokkenEkran, YokkenKart, geriSayim, useYokken } from './src/Gunluk';
@@ -187,6 +188,7 @@ export default function App() {
   const [arac, setArac] = useState<AracId | 'yokken' | null>(null);
   const [acikGosterge, setAcikGosterge] = useState<string | null>(null);
   const [zamanBas, setZamanBas] = useState<string | null>(null);
+  const yarisma = useYarisma();
   const [iddiaGirdi, setIddiaGirdi] = useState<IddiaGirdi | null>(null);
   // Başka uygulamadan paylaşılan metin ya da görsel doğrudan iddia kontrolünde açılır
   const paylasildi = useCallback((g: IddiaGirdi) => { setSelected(null); setSettingsOpen(false); setInboxOpen(false); setIddiaGirdi(g); setArac('iddia'); }, []);
@@ -194,10 +196,9 @@ export default function App() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfErr, setPdfErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('ask');
-  // Sekme değişince içerik gidilen yönden gelir
-  const oncekiSekme = useRef<Tab>('ask');
-  const sekmeYon = Math.sign(SIRA.indexOf(tab) - SIRA.indexOf(oncekiSekme.current));
-  useEffect(() => { oncekiSekme.current = tab; }, [tab]);
+  // Bir kez açılan sekme bellekte kalır
+  const acilan = useRef(new Set<Tab>()).current;
+  acilan.add(tab);
   const [onlyFav, setOnlyFav] = useState(false);
   const [feedMode, setFeedMode] = useState<'tuik' | 'kb'>('tuik');
   const [openKarar, setOpenKarar] = useState<string | null>(null);
@@ -399,6 +400,7 @@ export default function App() {
     const data = lastResponse.notification.request.content.data as { id?: number; url?: string; tab?: Tab; karar?: string };
     if (data?.karar) { setSelected(null); setTab('feed'); setFeedMode('kb'); setOpenKarar(String(data.karar)); }
     else if (data?.id) openById(Number(data.id), data.url);
+    else if ((data?.tab as string) === 'yarisma') { setSelected(null); setSettingsOpen(false); setInboxOpen(false); setArac('yarisma'); }
     else if ((data?.tab as string) === 'inbox') { setSelected(null); openInbox(); }
     else if (data?.tab) { setSelected(null); setTab(data.tab); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -430,16 +432,14 @@ export default function App() {
 
   // ------------------------------------------------------------ bülten detayı
 
-  if (selected) {
-    const it = selected;
+  // Ayrıntı, sekmelerin üstüne açılır; kapanınca liste kaldığı yerde durur
+  const ayrinti = (it: Item) => {
     const ai = it.ai;
     const fav = favs.includes(it.id);
     const head = it.headline || ai?.baslik || '';
     return (
       <View style={s.root}>
         <Zemin c={c} />
-        <StatusBar style={dark ? 'light' : 'dark'} />
-        <PaylasimDinle onGirdi={paylasildi} />
         <View style={s.detailBar}>
           <Pressable style={s.circleBtn} onPress={() => setSelected(null)} hitSlop={8}>
             <IconChevronLeft size={22} color={c.text} />
@@ -448,7 +448,6 @@ export default function App() {
             <IconStar size={20} color={fav ? c.accent : c.text} filled={fav} />
           </Pressable>
         </View>
-        <Giris dy={22}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 + BOTTOM_INSET }}>
           <Text style={s.kicker}>{it.period}{it.date ? `  ·  ${fmtDate(it.date)}` : ''}</Text>
           <Text style={s.h1}>{it.title}</Text>
@@ -549,10 +548,9 @@ export default function App() {
             <Text style={s.secondaryBtnText}>TÜİK'te aç</Text>
           </Pressable>
         </ScrollView>
-        </Giris>
       </View>
     );
-  }
+  };
 
   // ------------------------------------------------------------ sekmeler
 
@@ -571,7 +569,6 @@ export default function App() {
     <Secici c={c} liste={[['tuik', 'TÜİK'], ['kb', 'Merkez bankaları']] as const} secili={feedMode} onSec={setFeedMode} />
   );
 
-  let body: ReactNode = null;
 
   const yeniBulten = yokken.v ? feed.filter((x) => (x.detected_at || '') > yokken.v!.baslangic) : [];
   const bugunTR = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
@@ -597,11 +594,13 @@ export default function App() {
     </>
   );
 
-  if (tab === 'ask') {
-    body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} pendingQ={pendingQ} onPendingDone={() => setPendingQ(null)} onArac={setArac} ust={anaUst} ppkBugun={!!ppkBugun} />;
-  } else if (tab === 'ind') {
-    body = <IndicatorsScreen c={c} token={token} onAsk={askAbout} favs={indFavs} onToggleFav={toggleIndFav} onNames={setIndNames} openId={acikGosterge} onOpened={() => setAcikGosterge(null)} />;
-  } else if (tab === 'feed' && feedMode === 'kb') {
+  const sayfa = (t: Tab): ReactNode => {
+  let body: ReactNode = null;
+  if (t === 'ask') {
+    body = <AskScreen c={c} token={token} tokenErr={tokenErr} name={name} pendingQ={pendingQ} onPendingDone={() => setPendingQ(null)} onArac={setArac} ust={anaUst} ppkBugun={!!ppkBugun} yarisma={yarisma.k.acik ? { bekliyor: yarisma.bekliyor } : null} />;
+  } else if (t === 'ind') {
+    body = <IndicatorsScreen aktif={tab === 'ind'} c={c} token={token} onAsk={askAbout} favs={indFavs} onToggleFav={toggleIndFav} onNames={setIndNames} openId={acikGosterge} onOpened={() => setAcikGosterge(null)} />;
+  } else if (t === 'feed' && feedMode === 'kb') {
     body = (
       <KararList
         c={c}
@@ -611,7 +610,7 @@ export default function App() {
         header={<>{pageHeader('Bültenler', 'TCMB, Fed ve ECB faiz kararı metinleri')}{feedModeSeg}</>}
       />
     );
-  } else if (tab === 'feed') {
+  } else if (t === 'feed') {
     body = (
       <FlatList
         data={shown}
@@ -678,7 +677,7 @@ export default function App() {
         }}
       />
     );
-  } else if (tab === 'calendar') {
+  } else if (t === 'calendar') {
     body = (
       <CalendarScreen
         c={c}
@@ -690,6 +689,8 @@ export default function App() {
       />
     );
   }
+  return body;
+  };
 
   const settingsBody = (
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 + BOTTOM_INSET }} keyboardShouldPersistTaps="handled">
@@ -725,6 +726,7 @@ export default function App() {
         </View>
 
         <BrifingAyar c={c} token={token} favs={indFavs} />
+        <YarismaAyar c={c} d={yarisma} />
 
         <View style={[s.panel, { marginTop: 14 }]}>
           <Text style={s.label}>Erişim ve bildirimler</Text>
@@ -785,7 +787,7 @@ export default function App() {
           </Pressable>
         </View>
       </View>
-      <View style={{ flex: 1 }}><Giris key={tab} dx={sekmeYon * 22} dy={sekmeYon ? 0 : 10}>{body}</Giris></View>
+      <View style={{ flex: 1 }}>{SIRA.filter((t) => acilan.has(t)).map((t) => <Sekme key={t} acik={t === tab}>{sayfa(t)}</Sekme>)}</View>
       <Modal visible={settingsOpen} animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
         <View style={[s.root, { paddingTop: Constants.statusBarHeight }]}>
           <Zemin c={c} />
@@ -800,6 +802,7 @@ export default function App() {
       <ZamanMakinesi c={c} visible={arac === 'zaman'} onClose={() => { setArac(null); setZamanBas(null); }} token={token} onAsk={askAbout} baslangic={zamanBas} />
       <BenzerDonemler c={c} visible={arac === 'benzer'} onClose={() => setArac(null)} token={token} onZaman={(iso) => { setZamanBas(iso); setArac(null); setTimeout(() => setArac('zaman'), 350); }} />
       <IddiaKontrol c={c} visible={arac === 'iddia'} onClose={() => { setArac(null); setIddiaGirdi(null); }} token={token} girdi={iddiaGirdi} onGosterge={gostergeAc} onBulten={(id) => openById(id)} />
+      <Yarisma c={c} visible={arac === 'yarisma'} onClose={() => setArac(null)} token={token} d={yarisma} onGosterge={gostergeAc} />
       <Senaryolar c={c} visible={arac === 'senaryo'} onClose={() => setArac(null)} token={token} />
       <PpkGunu c={c} visible={arac === 'ppk'} onClose={() => setArac(null)} token={token} onAsk={askAbout} onKarar={(id) => { setTab('feed'); setFeedMode('kb'); setOpenKarar(id); }} />
       <YokkenEkran c={c} v={yokken.v} visible={arac === 'yokken'} onClose={() => setArac(null)} onBulten={(id) => openById(id)} onKarar={(id) => { setTab('feed'); setFeedMode('kb'); setOpenKarar(id); }}
@@ -807,6 +810,7 @@ export default function App() {
       <InboxModal visible={inboxOpen} onClose={closeInbox} c={c} items={inboxItems} seen={seen} loading={inboxLoading}
         onRefresh={() => { loadInbox(); load(); }} onOpen={openInboxEntry} />
       <AltMenu c={c} liste={TABS} secili={tab} onSec={setTab} alt={8 + BOTTOM_INSET} />
+      {selected && <Giris key={selected.id} dy={22} style={StyleSheet.absoluteFill}>{ayrinti(selected)}</Giris>}
     </View>
   );
 }
