@@ -34,12 +34,14 @@ import { MiniChart, type ChartData } from './src/Chart';
 import { AskScreen, type AracId } from './src/Ask';
 import { anahtarYukle, basliklar, kaydol, type Erisim } from './src/kimlik';
 import { Logo } from './src/Logo';
+import { Zemin } from './src/Gecis';
 import { ZamanMakinesi } from './src/Zaman';
 import { BenzerDonemler } from './src/Benzer';
 import { BrifingAyar, PpkGunu, Senaryolar, YokkenEkran, YokkenKart, geriSayim, useYokken } from './src/Gunluk';
 import { IndicatorsScreen, refreshWidget } from './src/Indicators';
-import { InboxModal, type InboxEntry } from './src/Inbox';
+import { InboxModal, revizyonBirlestir, ucNotu, type InboxEntry } from './src/Inbox';
 import { KararList } from './src/Kararlar';
+import { IddiaKontrol, PaylasimDinle, type IddiaGirdi } from './src/Iddia';
 import { SvgCard } from './src/SvgCard';
 import { cardSvg, forRN } from './src/cards';
 import { Modal } from 'react-native';
@@ -52,6 +54,7 @@ import { IconArrowDown, IconArrowUp, IconBell, IconCalendar, IconChevronLeft, Ic
 
 type Figure = { etiket: string; deger: string; degisim: string };
 type AI = {
+  kisa?: string;
   baslik: string;
   ozet: string;
   one_cikanlar: string[];
@@ -130,11 +133,13 @@ const trLower = (t: string) => t.replace(/I/g, 'ı').replace(/İ/g, 'i').toLower
 async function registerForPush(): Promise<string> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('tuik', {
-      name: 'TÜİK bültenleri',
+      name: 'Önemli veriler ve alarmlar',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 200, 120, 200],
       lightColor: ACCENT,
     });
+    // İkincil bültenler ses çıkarmadan listeye düşer
+    await Notifications.setNotificationChannelAsync('sessiz', { name: 'Diğer bültenler (sessiz)', importance: Notifications.AndroidImportance.LOW });
   }
   if (!Device.isDevice) throw new Error('Push bildirimleri yalnızca gerçek cihazda çalışır.');
   let { status } = await Notifications.getPermissionsAsync();
@@ -180,6 +185,10 @@ export default function App() {
   const [arac, setArac] = useState<AracId | 'yokken' | null>(null);
   const [acikGosterge, setAcikGosterge] = useState<string | null>(null);
   const [zamanBas, setZamanBas] = useState<string | null>(null);
+  const [iddiaGirdi, setIddiaGirdi] = useState<IddiaGirdi | null>(null);
+  // Başka uygulamadan paylaşılan metin ya da görsel doğrudan iddia kontrolünde açılır
+  const paylasildi = useCallback((g: IddiaGirdi) => { setSelected(null); setSettingsOpen(false); setInboxOpen(false); setIddiaGirdi(g); setArac('iddia'); }, []);
+  const gostergeAc = useCallback((id: string) => { setSelected(null); setAcikGosterge(id); setTab('ind'); }, []);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfErr, setPdfErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('ask');
@@ -320,10 +329,10 @@ export default function App() {
   // Bildirim kutusu: sunucu kayıtları + TÜİK bültenleri
   const inboxItems = useMemo<InboxEntry[]>(() => {
     const bul: InboxEntry[] = feed.slice(0, 40).map((x) => ({
-      no: `b${x.id}`, tur: 'bulten', id: x.id, baslik: `${shortTitle(x.title)}${x.period ? ` · ${x.period}` : ''}`,
-      metin: x.ai?.baslik || x.headline, zaman: x.detected_at || (x.date ? new Date(x.date).toISOString() : ''),
+      no: `b${x.id}`, tur: 'bulten', id: x.id, baslik: x.ai?.kisa || x.ai?.baslik || x.headline || shortTitle(x.title),
+      metin: [ucNotu(x), `${shortTitle(x.title)}${x.period ? `, ${x.period}` : ''}`].filter(Boolean).join('\n'), konu: x.title, zaman: x.detected_at || (x.date ? new Date(x.date).toISOString() : ''),
     }));
-    return [...serverInbox, ...bul].filter((e) => e.zaman).sort((a, b) => b.zaman.localeCompare(a.zaman)).slice(0, 80);
+    return revizyonBirlestir([...serverInbox, ...bul]).filter((e) => e.zaman).sort((a, b) => b.zaman.localeCompare(a.zaman)).slice(0, 80);
   }, [feed, serverInbox]);
   const unread = inboxItems.some((e) => e.zaman > seen);
   const openInbox = useCallback(() => {
@@ -339,6 +348,7 @@ export default function App() {
   const openInboxEntry = (e: InboxEntry) => {
     closeInbox();
     if (e.tur === 'bulten' && e.id) openById(e.id);
+    else if (e.tur === 'revizyon' && e.veri?.id) gostergeAc(String(e.veri.id));
     else if (e.tur === 'karar') { setTab('feed'); setFeedMode('kb'); setOpenKarar(e.veri?.id ?? null); }
     else if (e.tab === 'calendar' || e.tab === 'ind' || e.tab === 'feed' || e.tab === 'ask') setTab(e.tab);
   };
@@ -421,7 +431,9 @@ export default function App() {
     const head = it.headline || ai?.baslik || '';
     return (
       <View style={s.root}>
+        <Zemin c={c} />
         <StatusBar style={dark ? 'light' : 'dark'} />
+        <PaylasimDinle onGirdi={paylasildi} />
         <View style={s.detailBar}>
           <Pressable style={s.circleBtn} onPress={() => setSelected(null)} hitSlop={8}>
             <IconChevronLeft size={22} color={c.text} />
@@ -485,7 +497,7 @@ export default function App() {
               {!!ai.yorum && (
                 <>
                   <Text style={s.section}>YZ Değerlendirmesi</Text>
-                  <View style={[s.panel, { backgroundColor: c.accentSoft }]}>
+                  <View style={[s.panel, { backgroundColor: c.navySoft }]}>
                     <Text style={s.body}>{ai.yorum}</Text>
                   </View>
                   <Text style={s.meta}>Yalnızca bültendeki verilere dayanır; tahmin veya kurum görüşü içermez.</Text>
@@ -688,7 +700,7 @@ export default function App() {
             <Text style={[s.help, { marginTop: 4 }]}>Henüz favori yok. Widget şimdilik Dolar/TL, Euro/TL, yıllık TÜFE, aylık TÜFE ve aylık Yİ-ÜFE’yi gösteriyor. Widget’ı büyütmek için ana ekranda basılı tutup boyutlandır.</Text>
           ) : indFavs.map((id, i) => (
             <View key={id} style={s.favRow}>
-              <Text style={[s.favNo, i < WIDGET_MAX && { backgroundColor: c.accent, color: c.onAccent }]}>{i + 1}</Text>
+              <Text style={[s.favNo, i < WIDGET_MAX && { backgroundColor: c.navyFill, color: c.onAccent }]}>{i + 1}</Text>
               <Text style={s.favName} numberOfLines={1}>{indNames[id] ?? id}</Text>
               <Pressable onPress={() => moveIndFav(id, -1)} hitSlop={8} disabled={i === 0} style={{ opacity: i === 0 ? 0.3 : 1 }}><IconArrowUp size={18} color={c.text} /></Pressable>
               <Pressable onPress={() => moveIndFav(id, 1)} hitSlop={8} disabled={i === indFavs.length - 1} style={{ opacity: i === indFavs.length - 1 ? 0.3 : 1 }}><IconArrowDown size={18} color={c.text} /></Pressable>
@@ -754,10 +766,12 @@ export default function App() {
 
   return (
     <View style={s.root}>
+      <Zemin c={c} />
       <StatusBar style={dark ? 'light' : 'dark'} />
+      <PaylasimDinle onGirdi={paylasildi} />
       <View style={s.topBar}>
         <View style={s.brand}>
-          <Logo h={38} />
+          <Logo h={18} renk={c.accent} />
         </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           <Pressable style={s.topBtn} onPress={openInbox} hitSlop={6} accessibilityLabel="Bildirimler">
@@ -772,6 +786,7 @@ export default function App() {
       <View style={{ flex: 1 }}>{body}</View>
       <Modal visible={settingsOpen} animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
         <View style={[s.root, { paddingTop: Constants.statusBarHeight }]}>
+          <Zemin c={c} />
           <View style={s.detailBar}>
             <Pressable style={s.circleBtn} onPress={() => setSettingsOpen(false)} hitSlop={8}>
               <IconChevronLeft size={22} color={c.text} />
@@ -782,6 +797,7 @@ export default function App() {
       </Modal>
       <ZamanMakinesi c={c} visible={arac === 'zaman'} onClose={() => { setArac(null); setZamanBas(null); }} token={token} onAsk={askAbout} baslangic={zamanBas} />
       <BenzerDonemler c={c} visible={arac === 'benzer'} onClose={() => setArac(null)} token={token} onZaman={(iso) => { setZamanBas(iso); setArac(null); setTimeout(() => setArac('zaman'), 350); }} />
+      <IddiaKontrol c={c} visible={arac === 'iddia'} onClose={() => { setArac(null); setIddiaGirdi(null); }} token={token} girdi={iddiaGirdi} onGosterge={gostergeAc} onBulten={(id) => openById(id)} />
       <Senaryolar c={c} visible={arac === 'senaryo'} onClose={() => setArac(null)} token={token} />
       <PpkGunu c={c} visible={arac === 'ppk'} onClose={() => setArac(null)} token={token} onAsk={askAbout} onKarar={(id) => { setTab('feed'); setFeedMode('kb'); setOpenKarar(id); }} />
       <YokkenEkran c={c} v={yokken.v} visible={arac === 'yokken'} onClose={() => setArac(null)} onBulten={(id) => openById(id)} onKarar={(id) => { setTab('feed'); setFeedMode('kb'); setOpenKarar(id); }}
@@ -793,8 +809,8 @@ export default function App() {
           const active = tab === key;
           return (
             <Pressable key={key} style={s.tabItem} onPress={() => setTab(key)} hitSlop={4}>
-              <Icon size={24} color={active ? c.accent : c.faint} stroke={active ? 2.1 : 1.8} />
-              <Text style={[s.tabLabel, { color: active ? c.accent : c.faint }, active && { fontFamily: F.b }]}>{label}</Text>
+              <View style={[s.tabHap, active && { backgroundColor: c.navyFill }]}><Icon size={21} color={active ? c.onAccent : c.faint} stroke={active ? 2.1 : 1.8} /></View>
+              <Text style={[s.tabLabel, { color: active ? c.text : c.faint }, active && { fontFamily: F.b }]}>{label}</Text>
             </Pressable>
           );
         })}
@@ -811,26 +827,27 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   pageTitle: { color: c.text, fontFamily: F.xb, fontSize: 32, letterSpacing: -0.8 },
   pageSub: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 4 },
 
-  tabBar: { flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, paddingTop: 10 },
+  tabBar: { flexDirection: 'row', backgroundColor: c.tab, borderTopLeftRadius: 26, borderTopRightRadius: 26, boxShadow: '0px -6px 22px rgba(28,49,68,0.07)', paddingTop: 10 },
   tabItem: { flex: 1, alignItems: 'center', gap: 4 },
+  tabHap: { width: 54, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   tabLabel: { fontFamily: F.sb, fontSize: 11 },
 
-  modeSeg: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 14, padding: 4, marginBottom: 14 },
+  modeSeg: { flexDirection: 'row', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 14, padding: 4, marginBottom: 14 },
   modeItem: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: 'center' },
-  modeItemOn: { backgroundColor: c.raised },
+  modeItemOn: { backgroundColor: c.navyFill },
   modeText: { color: c.muted, fontFamily: F.sb, fontSize: 14 },
-  modeTextOn: { color: c.text, fontFamily: F.b },
-  searchPill: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 18, paddingHorizontal: 16 },
+  modeTextOn: { color: c.onAccent, fontFamily: F.b },
+  searchPill: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 18, paddingHorizontal: 16 },
   searchInput: { flex: 1, color: c.text, fontFamily: F.m, fontSize: 15, paddingVertical: 13 },
   chips: { flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 16 },
-  chip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: c.surface },
-  chipActive: { backgroundColor: c.text },
+  chip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: c.surface, boxShadow: c.golge },
+  chipActive: { backgroundColor: c.navyFill },
   chipText: { color: c.text, fontFamily: F.sb, fontSize: 14 },
-  chipTextActive: { color: c.bg },
+  chipTextActive: { color: c.onAccent },
 
-  feedCard: { backgroundColor: c.surface, borderRadius: 24, padding: 18, marginBottom: 12 },
+  feedCard: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 24, padding: 18, marginBottom: 12 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between' },
-  kicker: { color: c.accent, fontFamily: F.b, fontSize: 12, letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1, marginRight: 12 },
+  kicker: { color: c.navy, fontFamily: F.b, fontSize: 12, letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1, marginRight: 12 },
   cardTitle: { color: c.text, fontFamily: F.xb, fontSize: 19, marginTop: 8, letterSpacing: -0.3 },
   cardBody: { color: c.muted, fontFamily: F.m, fontSize: 15, lineHeight: 21, marginTop: 6 },
   cardDate: { color: c.faint, fontFamily: F.m, fontSize: 12 },
@@ -839,13 +856,13 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   emptyText: { color: c.muted, fontFamily: F.m, fontSize: 15, textAlign: 'center', marginTop: 40 },
 
   calDay: { color: c.text, fontFamily: F.b, fontSize: 16 },
-  relPill: { backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  relPill: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
   relText: { color: c.muted, fontFamily: F.b, fontSize: 12 },
-  calCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderRadius: 20, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 8 },
+  calCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 20, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 8 },
   calDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent },
   calTitle: { color: c.text, fontFamily: F.sb, fontSize: 16, flex: 1 },
 
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 2 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   topBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   topDot: { position: 'absolute', top: 8, right: 9, width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent, borderWidth: 1.5, borderColor: c.bg },
@@ -853,16 +870,16 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   favNo: { width: 24, height: 24, borderRadius: 12, textAlign: 'center', lineHeight: 24, backgroundColor: c.raised, color: c.text, fontFamily: F.b, fontSize: 12, overflow: 'hidden' },
   favName: { flex: 1, color: c.text, fontFamily: F.sb, fontSize: 15 },
   detailBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 },
-  circleBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+  circleBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.surface, boxShadow: c.golge, alignItems: 'center', justifyContent: 'center' },
   h1: { color: c.text, fontFamily: F.xb, fontSize: 28, lineHeight: 34, marginTop: 8, letterSpacing: -0.6 },
-  heroCard: { marginTop: 18, backgroundColor: c.surface, borderRadius: 24, padding: 18 },
-  heroLabel: { color: c.accent, fontFamily: F.b, fontSize: 12, letterSpacing: 0.3, marginBottom: 6 },
+  heroCard: { marginTop: 18, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 24, padding: 18 },
+  heroLabel: { color: c.navy, fontFamily: F.b, fontSize: 12, letterSpacing: 0.3, marginBottom: 6 },
   heroText: { color: c.text, fontFamily: F.b, fontSize: 18, lineHeight: 25 },
   section: { color: c.faint, fontFamily: F.b, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 28, marginBottom: 10 },
-  panel: { backgroundColor: c.surface, borderRadius: 22, padding: 16 },
+  panel: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 22, padding: 16 },
   body: { color: c.text, fontFamily: F.m, fontSize: 16, lineHeight: 25 },
   bulletRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  bulletDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.accent, marginTop: 9 },
+  bulletDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.navy, marginTop: 9 },
   figRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, gap: 12 },
   figDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
   figLabel: { color: c.text, fontFamily: F.m, fontSize: 14, flex: 1 },
@@ -877,8 +894,8 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   help: { color: c.muted, fontFamily: F.m, fontSize: 13, marginTop: 4, marginBottom: 12, lineHeight: 18 },
   err: { color: c.accent, fontFamily: F.m, fontSize: 14 },
   input: { backgroundColor: c.raised, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: c.text, fontFamily: F.m, fontSize: 15 },
-  primaryBtn: { backgroundColor: c.accent, borderRadius: 999, paddingVertical: 16, alignItems: 'center', marginTop: 28 },
+  primaryBtn: { backgroundColor: c.navyFill, borderRadius: 999, paddingVertical: 16, alignItems: 'center', marginTop: 28 },
   primaryBtnText: { color: c.onAccent, fontFamily: F.b, fontSize: 16 },
-  secondaryBtn: { borderRadius: 999, paddingVertical: 14, alignItems: 'center', marginTop: 12, backgroundColor: c.surface },
+  secondaryBtn: { borderRadius: 999, paddingVertical: 14, alignItems: 'center', marginTop: 12, backgroundColor: c.surface, boxShadow: c.golge },
   secondaryBtnText: { color: c.text, fontFamily: F.b, fontSize: 15 },
 });
