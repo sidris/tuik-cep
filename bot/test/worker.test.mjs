@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 import worker, { answerQuestion, verifyNumbers, parseSeriesItems, toEvdsDate, webhookSecret } from "../worker.js";
+import { INDICATORS as _IND, onemliRevizyonlar } from "../worker.js";
+{ // Revizyon bildirimi: ekranda aynı görünen ve model kaynaklı düzeltmeler bildirilmez
+  const now = new Date("2026-12-30T12:00:00Z"), d = [{ t: "2026-10-23", eski: -0.4602, yeni: -0.4611 }];
+  assert.deepEqual(onemliRevizyonlar(_IND.find((x) => x.id === "nfci"), [{ ...d[0], yeni: -0.52 }], now), []);
+  assert.deepEqual(onemliRevizyonlar({ id: "x", ad: "X", birim: "endeks", degisim: "mutlak", frekans: "h", frekansK: "h" }, d, now), []);
+  assert.equal(onemliRevizyonlar({ id: "y", ad: "Y", birim: "%", degisim: "puan", frekans: "a", frekansK: "a" }, [{ t: "2026-08-01", eski: 48.4, yeni: 48.5 }], now).length, 1);
+}
 
 assert.equal(toEvdsDate("2026-11-05"), "05-11-2026");
 assert.equal(toEvdsDate("2026-11"), "01-11-2026");
