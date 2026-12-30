@@ -279,7 +279,7 @@ export async function uyelikDugmesi(env, cq, tg) {
     const t = await env.DB.prepare("SELECT * FROM tguye WHERE id = ?1").bind(no).first();
     ad = (t && t.ad) || `Kimlik ${no}`;
     await env.DB.prepare("INSERT INTO tguye (id, ad, durum, olusturma) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET durum = excluded.durum").bind(no, ad, durum, new Date().toISOString()).run();
-    if (durum === "onayli" && t && t.durum !== "onayli") await tg(env, "sendMessage", { chat_id: no, text: "Erişimin açıldı. /yardim yazarak neler sorabileceğini görebilirsin." });
+    if (durum === "onayli" && t && t.durum !== "onayli") await tg(env, "sendMessage", { chat_id: no, text: "Erişimin açıldı. /menu yazarak neler yapabileceğini görebilirsin." });
   }
   uyeleriUnut(env);
   await yanit(`${ad}: ${DURUM_AD[durum]}`);

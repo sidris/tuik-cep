@@ -18,6 +18,7 @@ import { ortam, kimlikCoz, deviceAllowed, pushAll, pushAdresi, pushGonder, pushK
 import { handleZaman, handleBenzer, uzunTazele, uzunVeri, zamanMakinesi, benzerDonemler } from "./zaman.js";
 import { brifingGonder, brifingKomutu, handleTercih, handlePpk, handleYokken, handleSenaryo, ppkOncesi } from "./gunluk.js";
 import { handleIddia, iddiaKontrol, iddiaMetni } from "./iddia.js";
+import { menuMu, menuMesaji, ORNEKLER } from "./komutlar.js";
 import { handleYarisma, soruHavuzu } from "./yarisma.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
@@ -762,7 +763,15 @@ async function iddiaTelegram(env, msg) {
 }
 
 async function handleTelegram(env, update) {
-  if (update.callback_query) { await uyelikDugmesi(env, update.callback_query, tg); return; }
+  if (update.callback_query) {
+    const cq = update.callback_query, m = String(cq.data || "").match(/^s:(\d{1,2})$/), ornek = m && ORNEKLER[Number(m[1])];
+    if (!ornek) { await uyelikDugmesi(env, cq, tg); return; }
+    // /menu düğmesi: soruyu sohbete yazıp kişi sormuş gibi yanıtla (erişim denetimi aşağıda, aynı yoldan)
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    if (!cq.message || !tgIds(env).includes(String(cq.from.id))) return;
+    const g = await tg(env, "sendMessage", { chat_id: cq.message.chat.id, text: `❓ ${ornek[1]}` });
+    update = { message: { message_id: (g && g.result && g.result.message_id) || cq.message.message_id, text: ornek[1], from: cq.from, chat: cq.message.chat } };
+  }
   const msg = update.message;
   if (!msg || (!msg.text && !msg.photo) || msg.chat.type !== "private") return; // kanal gönderileri vb. yok sayılır
   const uid = String(msg.from.id);
@@ -776,11 +785,8 @@ async function handleTelegram(env, update) {
   }
   const text = msg.text.trim();
   const key = `tg:${uid}`;
-  if (text === "/start" || text === "/yardim") {
-    await tg(env, "sendMessage", {
-      chat_id: msg.chat.id,
-      text: "Merhaba! Türkiye ekonomisi verilerini sorabilirsin. Örnekler:\n• Son 6 ayda yıllık TÜFE nasıl seyretti?\n• Dolar kuru bu ay ne kadar değişti?\n• Bugünkü TÜİK bülteninde ne var?\n• TCMB rezervleri son 4 haftada nasıl değişti?\n• ABD enflasyonu ile Fed faizi nasıl seyretti?\n\nBir haberin metnini /iddia ile ya da ekran görüntüsünü doğrudan gönderirsen içindeki rakamları resmî veriyle karşılaştırırım.\n\n/toplanti <konu> ile bir toplantı için ilgili göstergeleri özetletebilir, /gostergeler ile etkileşimli göstergeleri açabilir, /brifing ile sabah brifingini ayarlayabilir, /yeni ile sohbeti sıfırlayabilirsin.",
-    });
+  if (menuMu(text)) {
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, ...menuMesaji(env._origin, uid === yonetici(env)) });
     return;
   }
   if (text === "/gostergeler" || text === "/göstergeler") {
