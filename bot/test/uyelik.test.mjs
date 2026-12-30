@@ -1,5 +1,6 @@
 // Üyelik, push güvenilirliği, zaman makinesi, PPK günü ve senaryo testleri
 import assert from "node:assert/strict";
+import { KOMUTLAR, ORNEKLER, menuMu } from "../komutlar.js";
 import { DatabaseSync } from "node:sqlite";
 import worker, { checkAlarms, storeRows, webhookSecret } from "../worker.js";
 import { ortam, uyeleriUnut, pushKuyrugu, pushTokens } from "../uyelik.js";
@@ -76,6 +77,14 @@ const A1 = "a".repeat(48), A2 = "b".repeat(48);
   assert.equal(tg.filter((x) => x.chat_id === "1").length, 1);
   await dugme(1, "u:onay:t:99"); tg.length = 0;
   await yaz(99, "/yardim"); assert.match(tg[0].text, /Merhaba!/);
+  // /menu: bütün komutlar listede, düğmeler geçerli; yönetici komutu yalnızca yöneticiye
+  assert.ok(KOMUTLAR.every((k) => tg[0].text.includes(`/${k.command}`) && /^[a-z]+$/.test(k.command)));
+  assert.doesNotMatch(tg[0].text, /kullanicilar/); assert.ok(tg[0].text.length < 4000);
+  assert.equal(tg[0].reply_markup.inline_keyboard.flat().filter((d) => d.callback_data).length, ORNEKLER.length);
+  assert.ok(["/start", "/menu", "Menü", "YARDIM", "neler yapabilirsin?"].every(menuMu) && !["menüde ne var", "/yeni"].some(menuMu));
+  tg.length = 0; await yaz(1, "/menu"); assert.match(tg[0].text, /kullanicilar/);
+  tg.length = 0; await dugme(99, "s:1"); assert.ok(tg.some((x) => x.text === `❓ ${ORNEKLER[1][1]}`));
+  tg.length = 0; await dugme(12345, "s:1"); assert.ok(!tg.some((x) => /❓/.test(x.text || "")), "erişimi olmayan düğmeyi kullanamaz");
   await dugme(1, "u:iptal:t:7"); tg.length = 0;
   await yaz(7, "/yardim"); assert.doesNotMatch(tg[0].text, /Merhaba!/);
   await dugme(1, "u:iptal:t:1"); tg.length = 0;
