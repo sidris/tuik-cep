@@ -23,6 +23,11 @@ assert.equal(seriSorulari({ ...q, soru: null, isaret: true }, D("sanayi"), ay([1
 const c = seriSorulari({ ...q, yon: null }, D("gsyh_yillik"), [["2025-10-01", 3], ["2026-01-01", 2], ["2026-04-01", 4], ["2026-07-01", 3.5]], "x")[0];
 assert.equal(c.soru, "3. çeyrekte işsizlik oranı kaç oldu?");
 
+// yakın değerler şık olmaz; durağan seride aralık daralır ama soru yine çıkar
+const g = { ...q, yon: null, ara: 1 };
+assert.deepEqual(seriSorulari(g, D("issizlik"), ay([88, 87, 85.5, 85.7, 85.6]), "x")[0].secenekler, ["%85,6", "%87,0", "%88,0"]);
+assert.equal(seriSorulari(g, D("issizlik"), ay([85.3, 85.5, 85.7, 85.6]), "x")[0].secenekler.length, 3);
+
 const p = ppkSorulari(PPK_DECISIONS, CB_MEETINGS, Date.parse("2026-12-31T10:00:00Z"));
 assert.deepEqual([p[0].secenekler, p[0].dogru], [["%35", "%36", "%37"], 1]);
 assert.deepEqual([p[1].secenekler, p[1].dogru], [["21 Ocak", "18 Mart", "22 Nisan"], 0]);
