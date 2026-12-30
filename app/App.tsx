@@ -35,6 +35,7 @@ import { AskScreen, type AracId } from './src/Ask';
 import { anahtarYukle, basliklar, kaydol, type Erisim } from './src/kimlik';
 import { Logo } from './src/Logo';
 import { Zemin } from './src/Gecis';
+import { AltMenu, Bas, Giris, Secici } from './src/Hareket';
 import { ZamanMakinesi } from './src/Zaman';
 import { BenzerDonemler } from './src/Benzer';
 import { BrifingAyar, PpkGunu, Senaryolar, YokkenEkran, YokkenKart, geriSayim, useYokken } from './src/Gunluk';
@@ -78,6 +79,7 @@ type Item = {
 };
 type CalEntry = { title: string; date: string; source_id?: number | null };
 type Tab = 'ask' | 'ind' | 'feed' | 'calendar';
+const SIRA: Tab[] = ['ask', 'ind', 'feed', 'calendar'];
 const BASE_URL: string = (Constants.expoConfig?.extra?.chatUrl ?? '').replace(/\/chat$/, '');
 
 const DEFAULT_REPO: string = Constants.expoConfig?.extra?.githubRepo ?? '';
@@ -192,6 +194,10 @@ export default function App() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfErr, setPdfErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('ask');
+  // Sekme değişince içerik gidilen yönden gelir
+  const oncekiSekme = useRef<Tab>('ask');
+  const sekmeYon = Math.sign(SIRA.indexOf(tab) - SIRA.indexOf(oncekiSekme.current));
+  useEffect(() => { oncekiSekme.current = tab; }, [tab]);
   const [onlyFav, setOnlyFav] = useState(false);
   const [feedMode, setFeedMode] = useState<'tuik' | 'kb'>('tuik');
   const [openKarar, setOpenKarar] = useState<string | null>(null);
@@ -442,6 +448,7 @@ export default function App() {
             <IconStar size={20} color={fav ? c.accent : c.text} filled={fav} />
           </Pressable>
         </View>
+        <Giris dy={22}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 + BOTTOM_INSET }}>
           <Text style={s.kicker}>{it.period}{it.date ? `  ·  ${fmtDate(it.date)}` : ''}</Text>
           <Text style={s.h1}>{it.title}</Text>
@@ -542,6 +549,7 @@ export default function App() {
             <Text style={s.secondaryBtnText}>TÜİK'te aç</Text>
           </Pressable>
         </ScrollView>
+        </Giris>
       </View>
     );
   }
@@ -560,13 +568,7 @@ export default function App() {
   );
 
   const feedModeSeg = (
-    <View style={s.modeSeg}>
-      {([['tuik', 'TÜİK'], ['kb', 'Merkez bankaları']] as const).map(([k, l]) => (
-        <Pressable key={k} onPress={() => setFeedMode(k)} style={[s.modeItem, feedMode === k && s.modeItemOn]}>
-          <Text style={[s.modeText, feedMode === k && s.modeTextOn]}>{l}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <Secici c={c} liste={[['tuik', 'TÜİK'], ['kb', 'Merkez bankaları']] as const} secili={feedMode} onSec={setFeedMode} />
   );
 
   let body: ReactNode = null;
@@ -653,7 +655,7 @@ export default function App() {
         renderItem={({ item }) => {
           const fav = favs.includes(item.id);
           return (
-            <Pressable style={({ pressed }) => [s.feedCard, pressed && { opacity: 0.8 }]} onPress={() => setSelected(item)}>
+            <Bas style={s.feedCard} onPress={() => setSelected(item)}>
               <View style={s.rowBetween}>
                 <Text style={s.kicker} numberOfLines={1}>{item.period}</Text>
                 <Pressable onPress={() => toggleFav(item.id)} hitSlop={12}>
@@ -671,7 +673,7 @@ export default function App() {
                   </View>
                 )}
               </View>
-            </Pressable>
+            </Bas>
           );
         }}
       />
@@ -783,7 +785,7 @@ export default function App() {
           </Pressable>
         </View>
       </View>
-      <View style={{ flex: 1 }}>{body}</View>
+      <View style={{ flex: 1 }}><Giris key={tab} dx={sekmeYon * 22} dy={sekmeYon ? 0 : 10}>{body}</Giris></View>
       <Modal visible={settingsOpen} animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
         <View style={[s.root, { paddingTop: Constants.statusBarHeight }]}>
           <Zemin c={c} />
@@ -804,17 +806,7 @@ export default function App() {
         bultenler={yeniBulten.map((x) => ({ id: x.id, baslik: `${shortTitle(x.title)}${x.period ? ` · ${x.period}` : ''}`, metin: x.ai?.baslik || x.headline }))} />
       <InboxModal visible={inboxOpen} onClose={closeInbox} c={c} items={inboxItems} seen={seen} loading={inboxLoading}
         onRefresh={() => { loadInbox(); load(); }} onOpen={openInboxEntry} />
-      <View style={[s.tabBar, { paddingBottom: 8 + BOTTOM_INSET }]}>
-        {TABS.map(({ key, label, Icon }) => {
-          const active = tab === key;
-          return (
-            <Pressable key={key} style={s.tabItem} onPress={() => setTab(key)} hitSlop={4}>
-              <View style={[s.tabHap, active && { backgroundColor: c.navyFill }]}><Icon size={21} color={active ? c.onAccent : c.faint} stroke={active ? 2.1 : 1.8} /></View>
-              <Text style={[s.tabLabel, { color: active ? c.text : c.faint }, active && { fontFamily: F.b }]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <AltMenu c={c} liste={TABS} secili={tab} onSec={setTab} alt={8 + BOTTOM_INSET} />
     </View>
   );
 }
@@ -827,16 +819,7 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   pageTitle: { color: c.text, fontFamily: F.xb, fontSize: 32, letterSpacing: -0.8 },
   pageSub: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 4 },
 
-  tabBar: { flexDirection: 'row', backgroundColor: c.tab, borderTopLeftRadius: 26, borderTopRightRadius: 26, boxShadow: '0px -6px 22px rgba(28,49,68,0.07)', paddingTop: 10 },
-  tabItem: { flex: 1, alignItems: 'center', gap: 4 },
-  tabHap: { width: 54, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  tabLabel: { fontFamily: F.sb, fontSize: 11 },
 
-  modeSeg: { flexDirection: 'row', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 14, padding: 4, marginBottom: 14 },
-  modeItem: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: 'center' },
-  modeItemOn: { backgroundColor: c.navyFill },
-  modeText: { color: c.muted, fontFamily: F.sb, fontSize: 14 },
-  modeTextOn: { color: c.onAccent, fontFamily: F.b },
   searchPill: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 18, paddingHorizontal: 16 },
   searchInput: { flex: 1, color: c.text, fontFamily: F.m, fontSize: 15, paddingVertical: 13 },
   chips: { flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 16 },
