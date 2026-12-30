@@ -201,6 +201,7 @@ Kurallar:
 
 Şu JSON nesnesini döndür:
 {{
+  "kisa": "telefon bildiriminin başlığı: sonucu söyleyen tek cümle, en fazla 55 karakter, dönem ve kurum adı yok (ör. \"İşsizlik %9,3'e yükseldi\")",
   "baslik": "bildirim satırı, en fazla 110 karakter, en önemli rakamı içersin",
   "ozet": "2-4 cümlelik özet",
   "one_cikanlar": ["en fazla 4 kısa madde"],
@@ -260,6 +261,9 @@ def verify_ai(ai: dict, source_text: str) -> dict:
     ai["one_cikanlar"] = [str(x) for x in (ai.get("one_cikanlar") or [])][:4]
     for k in ("baslik", "ozet"):
         ai[k] = str(ai.get(k) or "").strip()
+    # Kısa başlık telefonda tek başına görünür: rakamı metinde yoksa ya da uzunsa hiç kullanılmaz
+    kisa = " ".join(str(ai.get("kisa") or "").split()).rstrip(".")
+    ai["kisa"] = kisa if kisa and len(kisa) <= 70 and numbers_in(kisa) <= src else ""
     free_text = " ".join([ai["baslik"], ai["ozet"], *ai["one_cikanlar"]])
     unverified = sorted(numbers_in(free_text) - src)
     ai["dogrulanamayan"] = unverified
@@ -303,7 +307,7 @@ def _yayinla(title: str, body: str, data: dict) -> bool | None:
         return None
     anahtar = hashlib.sha256(f"tuik-cep-webhook:{tg}".encode()).hexdigest()[:48]
     try:
-        r = requests.post(f"{BOT_URL}/push-yayin", json={"title": title, "body": body[:230], "data": data}, timeout=30, headers={"x-kart": anahtar})
+        r = requests.post(f"{BOT_URL}/push-yayin", json={"title": title, "body": body[:230], "data": data, "sessiz": bool(data.get("sessiz"))}, timeout=30, headers={"x-kart": anahtar})
         if r.status_code != 200:
             log("push yayını:", r.status_code)
             return None
@@ -330,7 +334,7 @@ def send_push(title: str, body: str, data: dict) -> bool:
         return True
     msgs = [{
         "to": t, "title": title, "body": body[:230], "data": data,
-        "sound": "default", "priority": "high", "channelId": "tuik",
+        **({"priority": "normal", "channelId": "sessiz"} if data.get("sessiz") else {"sound": "default", "priority": "high", "channelId": "tuik"}),
     } for t in tokens]
     try:
         r = requests.post(EXPO_PUSH_URL, json=msgs, timeout=20,
@@ -564,15 +568,43 @@ def tufe_expectation(release_date: str | None, text: str) -> dict | None:
     return out
 
 
-def notify(item: dict, state: dict) -> None:
-    short = item["title"]
-    title = f"TÜİK • {short} — {item['period']}"
+# Sesli bildirim gelen bültenler; diğerleri telefona sessiz düşer
+ONEMLI = ("Tüketici Fiyat Endeksi", "Dönemsel Gayrisafi Yurt İçi Hasıla", "İşgücü İstatistikleri", "Yurt İçi Üretici Fiyat Endeksi", "Sanayi Üretim Endeksi")
+
+
+def uc_notu(item: dict) -> str:
+    """Bültenin ilk grafiğindeki son değer dönemin ucundaysa kısa not: 'İşsizlik oranı: son 2 yılın en yükseği'."""
+    ch = (item.get("charts") or [None])[0]
+    if not ch or not ch.get("series"):
+        return ""
+    v = [x for x in ch["series"][0].get("data") or [] if isinstance(x, (int, float))]
+    aylik = all(re.fullmatch(r"\d{4}-\d{2}", str(x)) for x in ch.get("labels") or ["-"])
+    if len(v) < 18 or not aylik:
+        return ""
+    ad = re.sub(r"\s*\(%\)", "", str(ch.get("title") or "")).split(",")[0].strip()
+    sure = f"{len(v) // 12} yılın" if len(v) % 12 == 0 else f"{len(v)} ayın"
+    if v[-1] > max(v[:-1]):
+        return f"{ad}: son {sure} en yükseği"
+    if v[-1] < min(v[:-1]):
+        return f"{ad}: son {sure} en düşüğü"
+    return ""
+
+
+def bildirim(item: dict) -> tuple[str, str, dict]:
+    """Telefon bildirimi: başlıkta sonuç, altında bağlam ve kaynak."""
     ai = item.get("ai") or {}
-    body = ai.get("baslik") or item.get("headline") or "Yeni bülten yayımlandı"
+    title = ai.get("kisa") or ai.get("baslik") or item.get("headline") or f"{item['title']} yayımlandı"
     bk = item.get("beklenti") or {}
-    if bk.get("beklenen"):
-        body += f" · Beklenti: aylık {bk['beklenen']}"
+    satir = [uc_notu(item), f"Beklenti: aylık {bk['beklenen']}" if bk.get("beklenen") else "",
+             f"TÜİK · {item['title']}, {item['period']}"]
     data = {"id": item["id"], "url": item["url"]}
+    if not item["title"].startswith(ONEMLI):
+        data["sessiz"] = True
+    return title, "\n".join(x for x in satir if x), data
+
+
+def notify(item: dict, state: dict) -> None:
+    title, body, data = bildirim(item)
     if not send_push(title, body, data):
         state.setdefault("push_kuyruk", []).append({
             "title": title, "body": body, "data": data, "zaman": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
