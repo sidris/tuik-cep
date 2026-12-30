@@ -6,6 +6,9 @@ on:
       soru:
         description: "Kurulum sonrası test sorusu"
         default: "Son 6 ayda yıllık TÜFE nasıl seyretti?"
+      iddia:
+        description: "Kurulum sonrası sınanacak iddia metni"
+        default: "Yıllık enflasyon Kasım 2026da yüzde 30,08 oldu, politika faizi yüzde 38. İşsizlik yüzde 9,3 ile son iki yılın zirvesinde."
 
 concurrency:
   group: deploy-bot
@@ -41,7 +44,7 @@ jobs:
           echo "::add-mask::$T"
           echo "TG=$T" >> $GITHUB_ENV
       - name: Testler
-        run: node test/worker.test.mjs && node test/hesap.test.mjs && node test/karar.test.mjs && node test/uyelik.test.mjs
+        run: node test/worker.test.mjs && node test/hesap.test.mjs && node test/karar.test.mjs && node test/uyelik.test.mjs && node test/iddia.test.mjs
       - run: npm i -g wrangler@4 --no-audit --no-fund
       - name: KV alanı (sohbet geçmişi)
         run: |
@@ -134,12 +137,15 @@ jobs:
       - name: Kurulum testi
         env:
           SORU: ${{ github.event.inputs.soru }}
+          IDDIA: ${{ github.event.inputs.iddia }}
         run: |
           sleep 5
           SECRET=$(printf '%s' "tuik-cep-webhook:$TG" | sha256sum | cut -c1-48)
           Q="${SORU:-Son 6 ayda yıllık TÜFE nasıl seyretti?}"
           curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "q=$Q" --data-urlencode "gosterge=1" --max-time 150 > selftest.json
           curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "bolum=zaman" --max-time 120 > zaman.json || echo '{}' > zaman.json
+          curl -sS -G "$URL/selftest" -H "x-selftest: $SECRET" --data-urlencode "bolum=iddia" --data-urlencode "metin=${IDDIA:-Yıllık enflasyon Kasım 2026da yüzde 30,08 oldu.}" --max-time 90 > iddia.json || echo '{}' > iddia.json
+          node -e "let j={};try{j=require('./iddia.json').iddia||{}}catch{};console.log('İddia kontrolü: '+(j.hata||(j.iddialar||[]).map(x=>x.hukum+' | '+x.alinti+' | '+x.not).join(' ## ')||'iddia bulunamadı'))"
           echo
           node -e "const j=require('./selftest.json'); if(j.evds_hata){console.log('::error::EVDS: '+j.evds_hata);process.exit(1)} if(j.soru_hata){console.log('::error::Soru: '+j.soru_hata);process.exit(1)}"
           {
