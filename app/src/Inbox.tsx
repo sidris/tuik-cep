@@ -92,7 +92,7 @@ export function InboxModal({
             refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} colors={[c.accent]} tintColor={c.accent} />}>
             <Text style={s.title}>Bildirimler</Text>
             <View style={s.chips}>
-              {([['all', 'Tümü'], ['onemli', 'Önemli'], ['bulten', 'Bültenler'], ['diger', 'Alarm ve özetler']] as const).map(([k, l]) => (
+              {([['all', 'Tümü'], ['onemli', 'Önemli'], ['bulten', 'Bültenler'], ['diger', 'Diğer']] as const).map(([k, l]) => (
                 <Pressable key={k} onPress={() => setFilter(k)} style={[s.chip, filter === k && s.chipOn]}>
                   <Text style={[s.chipText, filter === k && s.chipTextOn]}>{l}</Text>
                 </Pressable>

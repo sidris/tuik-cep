@@ -157,7 +157,7 @@ export function CalendarScreen({
       )}
 
       <View style={s.chips}>
-        {([{ k: 'all', l: 'Tümü' }, { k: 'major', l: 'Ana göstergeler' }, { k: 'cb', l: 'Merkez bankaları' }] as const).map((o) => (
+        {([{ k: 'all', l: 'Tümü' }, { k: 'major', l: 'Önemli' }, { k: 'cb', l: 'Merkez bankaları' }] as const).map((o) => (
           <Pressable key={o.k} onPress={() => setFilter(o.k)} style={[s.chip, filter === o.k && s.chipActive]}>
             <Text style={[s.chipText, filter === o.k && s.chipTextActive]}>{o.l}</Text>
           </Pressable>
@@ -278,7 +278,7 @@ const makeStyles = (c: Colors) =>
     weekDay: { width: `${100 / 7}%`, textAlign: 'center', color: c.faint, fontFamily: F.sb, fontSize: 11 },
     gridWrap: { flexDirection: 'row', flexWrap: 'wrap' },
     cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4, height: 50 },
-    dayCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+    dayCircle: { width: 34, height: 34, borderRadius: 17, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
     dayNum: { color: c.text, fontFamily: F.sb, fontSize: 14 },
     dots: { flexDirection: 'row', gap: 3, marginTop: 3, height: 5 },
     dot: { width: 5, height: 5, borderRadius: 3 },

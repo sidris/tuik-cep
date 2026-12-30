@@ -11,6 +11,7 @@ import Constants from 'expo-constants';
 import { F, type Colors } from './theme';
 import { basliklar } from './kimlik';
 import { IconArrowUp, IconBank, IconExchange, IconGauge, IconGlobe } from './Icons';
+import { Bas } from './Hareket';
 import { Gecis } from './Gecis';
 
 export type Oneri = { soru: string; kisa?: string; oncelik?: number; neden?: string };
@@ -23,7 +24,7 @@ const TAZE_MS = 15 * 60 * 1000;
 
 const KARTLAR: { key: KatKey; title: string; Icon: typeof IconGauge; period: number; delay: number }[] = [
   // Okumaya yetecek süre: her kart 9-12 sn'de bir değişir, başlangıçları kaydırılmıştır
-  { key: 'enflasyon', title: 'Enflasyon ve Fiyatlar', Icon: IconGauge, period: 9500, delay: 2500 },
+  { key: 'enflasyon', title: 'Enflasyon', Icon: IconGauge, period: 9500, delay: 2500 },
   { key: 'para', title: 'Para Politikası', Icon: IconBank, period: 11500, delay: 6000 },
   { key: 'piyasa', title: 'Finansal Piyasalar', Icon: IconExchange, period: 10500, delay: 8500 },
   { key: 'makro', title: 'Makro Görünüm', Icon: IconGlobe, period: 12000, delay: 4000 },
@@ -122,8 +123,8 @@ const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, d
 
   const o = sorular[Math.min(i, sorular.length - 1)];
   return (
-    <Pressable
-      style={({ pressed }) => [s.card, sira === 3 && { backgroundColor: c.navySoft }, { height: h }, pressed && { opacity: 0.8 }]}
+    <Bas
+      style={[s.card, sira === 3 && { backgroundColor: c.navySoft }, { height: h }]}
       onPress={() => { const q = listRef.current[iRef.current]?.soru; if (q) onSend(q); }}
       accessibilityRole="button"
       accessibilityLabel={`${title}: ${o?.soru ?? ''}`}
@@ -137,14 +138,14 @@ const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, d
           <IconArrowUp size={16} color={c.navy} />
         </View>
       </View>
-      <Text style={[s.title, dolu && { color: c.onAccent }]} numberOfLines={1}>{title}</Text>
+      <Text style={[s.title, dolu && { color: c.onAccent }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{title}</Text>
       <View style={[s.qBox, { height: h - 108 }]}>
         <Animated.View style={{ opacity: op, transform: [{ translateY: ty }] }}>
           {!!o?.neden && <Text style={[s.neden, dolu && { color: c.onAccent }]} numberOfLines={1}>● {o.neden}</Text>}
           <Text style={[s.q, dolu && { color: c.onAccent }]} numberOfLines={Math.floor((h - 108 - (o?.neden ? 15 : 0)) / 18.5)} maxFontSizeMultiplier={1.15} adjustsFontSizeToFit minimumFontScale={0.8}>{o?.kisa || o?.soru}</Text>
         </Animated.View>
       </View>
-    </Pressable>
+    </Bas>
   );
 });
 

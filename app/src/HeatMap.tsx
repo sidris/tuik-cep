@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Card } from './Indicators';
 import { F, type Colors } from './theme';
+import { Secici } from './Hareket';
 
 const IYI = [30, 142, 90]; // yeşil
 const KOTU = [213, 0, 50]; // kurumsal kırmızı
@@ -77,13 +78,7 @@ export function HeatMap({ c, cards, onOpen }: { c: Colors; cards: Card[]; onOpen
 
   return (
     <View>
-      <View style={s.seg}>
-        {([['yon', 'Yön'], ['etki', 'Etki']] as const).map(([k, l]) => (
-          <Pressable key={k} onPress={() => setGor(k)} style={[s.segItem, gor === k && s.segOn]}>
-            <Text style={[s.segText, gor === k && s.segTextOn]}>{l}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Secici c={c} liste={[['yon', 'Yön'], ['etki', 'Etki']] as const} secili={gor} onSec={(k) => setGor(k)} />
       <Text style={s.lead}>
         {gor === 'yon'
           ? 'Renk son değişimin yönünü, koyuluk bu değişimin göstergenin kendi geçmişine göre ne kadar olağan dışı olduğunu gösterir. En hareketli göstergeler en üstte.'
@@ -126,11 +121,6 @@ export function HeatMap({ c, cards, onOpen }: { c: Colors; cards: Card[]; onOpen
 
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
-    seg: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 999, padding: 4, marginBottom: 12 },
-    segItem: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
-    segOn: { backgroundColor: c.navyFill },
-    segText: { color: c.muted, fontFamily: F.sb, fontSize: 14 },
-    segTextOn: { color: c.onAccent },
     lead: { color: c.muted, fontFamily: F.m, fontSize: 13, lineHeight: 19 },
     legend: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 12 },
     legBox: { width: 22, height: 12, borderRadius: 3 },

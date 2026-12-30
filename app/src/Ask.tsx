@@ -18,6 +18,7 @@ import { ChartTable } from './ChartTable';
 import { F, type Colors } from './theme';
 import { basliklar } from './kimlik';
 import { IconArrowUp, IconBank, IconClock, IconClose, IconCompare, IconDoc, IconKontrol, IconMic, IconPlus, IconPulse, IconSpark } from './Icons';
+import { Bas } from './Hareket';
 import Svg, { Polyline } from 'react-native-svg';
 import { PromptCards } from './PromptCards';
 import { shareBrifingPdf } from './pdf';
@@ -366,7 +367,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
 
   const empty = msgs.length === 0;
   // Kart yüksekliği ekrana göre: araç satırı yazı kutusunun altında kalmasın (karşılama 92 + iki sıra araç 108 + boşluklar 38)
-  const cardH = homeH ? Math.max(172, Math.min(202, Math.floor((homeH - 270) / 2))) : 188;
+  const cardH = homeH ? Math.max(168, Math.min(210, Math.floor((homeH - 180) / 2))) : 188;
   const toplantiAc = () => { setMode('toplanti'); setTimeout(() => textRef.current?.focus(), 80); };
 
   const histRow = (cv: Conv) => (
@@ -422,14 +423,14 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
           </View>
           {ust}
           <PromptCards c={c} token={token} onSend={(q) => send(q, 'sor')} cardH={cardH} />
-          <View style={s.araclar}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.araclar} contentContainerStyle={s.araclarIc}>
             {ARACLAR.filter((a) => a.id !== 'ppk' || !ppkBugun).map(({ id, ad, Icon }) => (
-              <Pressable key={id} onPress={() => (id === 'toplanti' ? toplantiAc() : onArac?.(id))} style={({ pressed }) => [s.arac, pressed && { opacity: 0.75 }]}>
+              <Bas key={id} onPress={() => (id === 'toplanti' ? toplantiAc() : onArac?.(id))} style={s.arac}>
                 <Icon size={17} color={c.accent} />
                 <Text style={s.aracAd} maxFontSizeMultiplier={1.15}>{ad}</Text>
-              </Pressable>
+              </Bas>
             ))}
-          </View>
+          </ScrollView>
           {hist.length > 0 && (
             <View style={{ marginTop: 22 }}>
               <View style={s.recentHead}>
@@ -540,8 +541,9 @@ const makeStyles = (c: Colors) =>
     hello: { color: c.navy, fontFamily: F.xb, fontSize: 38, letterSpacing: -0.8, lineHeight: 46 },
     helloSub: { color: c.muted, fontFamily: F.m, fontSize: 18 },
     helloRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-    araclar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-    arac: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingHorizontal: 12, height: 40 },
+    araclar: { marginHorizontal: -20, marginTop: 4, flexGrow: 0 },
+    araclarIc: { paddingHorizontal: 20, paddingVertical: 10, gap: 8 },
+    arac: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingHorizontal: 15, height: 42 },
     aracAd: { color: c.navy, fontFamily: F.b, fontSize: 13 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
     card: { width: '48.5%', height: 150, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 26, padding: 18, justifyContent: 'space-between' },

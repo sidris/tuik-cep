@@ -10,6 +10,7 @@ import { HeatMap } from './HeatMap';
 import { api as apiCagir } from './kimlik';
 import type { ChartEvents } from './Chart';
 import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconPlus, IconSpark, IconStar } from './Icons';
+import { Bas, Secici } from './Hareket';
 import { Gecis, Zemin } from './Gecis';
 import { K_IND, K_IND_HIDDEN, trParts } from './cb';
 import { F, type Colors } from './theme';
@@ -424,13 +425,7 @@ export function IndicatorsScreen({
           </Pressable>
         </View>
 
-        <View style={s.seg}>
-          {([['fav', 'Favoriler'], ['tr', 'Türkiye'], ['dunya', 'Dünya']] as const).map(([k, l]) => (
-            <Pressable key={k} onPress={() => { picked.current = true; setGrup(k); setKat(null); setShowHidden(false); }} style={[s.segItem, grup === k && s.segOn]}>
-              <Text style={[s.segText, grup === k && s.segTextOn]}>{l}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Secici c={c} liste={[['fav', 'Favoriler'], ['tr', 'Türkiye'], ['dunya', 'Dünya']] as const} secili={grup} onSec={(k) => { picked.current = true; setGrup(k); setKat(null); setShowHidden(false); }} />
         {cats.length > 1 && !cmpMode && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
             {[null, ...cats].map((ct) => (
@@ -560,7 +555,7 @@ export function IndicatorsScreen({
             const sel = cmpSel.some((x) => x.id === k.id);
             const hasAlarm = alarms.some((a) => a.id === k.id);
             return (
-              <Pressable key={k.id} style={({ pressed }) => [s.card, sel && { borderColor: c.accent }, hidden.includes(k.id) && grup !== 'fav' && { opacity: 0.5 }, pressed && { opacity: 0.8 }]} onPress={() => pressCard(k)}>
+              <Bas key={k.id} style={[s.card, sel && { borderColor: c.accent }, hidden.includes(k.id) && grup !== 'fav' && { opacity: 0.5 }]} onPress={() => pressCard(k)}>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
                   <Text style={[s.cardName, { flex: 1 }]} numberOfLines={2}>{k.ad}</Text>
                   {hasAlarm && <IconBell size={13} color={c.accent} />}
@@ -583,7 +578,7 @@ export function IndicatorsScreen({
                 {k.anlik?.mod === 'ana'
                   ? <Text style={s.cardLive} numberOfLines={1}>● Anlık · {anlikSaat(k.anlik.zaman)}</Text>
                   : <Text style={[s.cardDate, k.eski && { color: c.accent }]} numberOfLines={1}>{k.eski ? '⚠ ' : ''}{k.tarih} · {k.kaynak ?? 'TCMB EVDS'}</Text>}
-              </Pressable>
+              </Bas>
             );
           })}
           {!!data && !cmpMode && (
@@ -652,13 +647,7 @@ export function IndicatorsScreen({
               <Text style={s.hint}>Grafiğin üzerinde parmağını kaydırarak tarih tarih gezebilirsin.</Text>
 
               <Text style={s.section}>Alarm</Text>
-              <View style={s.atSeg}>
-                {([['seviye', 'Seviye'], ['hareket', 'Sert hareket'], ['uc', 'Uç değer']] as const).map(([k, l]) => (
-                  <Pressable key={k} onPress={() => { setAlarmTur(k); setAlarmErr(null); setAlarmInput(''); }} style={[s.atItem, alarmTur === k && s.atItemOn]}>
-                    <Text style={[s.atText, alarmTur === k && s.atTextOn]}>{l}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <Secici c={c} liste={[['seviye', 'Seviye'], ['hareket', 'Sert hareket'], ['uc', 'Uç değer']] as const} secili={alarmTur} onSec={(k) => { setAlarmTur(k); setAlarmErr(null); setAlarmInput(''); }} />
               {alarmTur !== 'seviye' && (
                 <View style={s.atYon}>
                   {([['ikisi', 'Her iki yön'], ['yukari', alarmTur === 'uc' ? 'Zirve' : 'Yükseliş'], ['asagi', alarmTur === 'uc' ? 'Dip' : 'Düşüş']] as const).map(([k, l]) => (
@@ -744,13 +733,7 @@ export function IndicatorsScreen({
           </View>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
             <Text style={s.mName}>Gösterge ekle</Text>
-            <View style={[s.seg, { marginTop: 14 }]}>
-              {([['katalog', 'Katalog'], ['kod', 'Kod ile']] as const).map(([k, l]) => (
-                <Pressable key={k} onPress={() => setAddTab(k)} style={[s.segItem, addTab === k && s.segOn]}>
-                  <Text style={[s.segText, addTab === k && s.segTextOn]}>{l}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Secici c={c} liste={[['katalog', 'Katalog'], ['kod', 'Kod ile']] as const} secili={addTab} onSec={(k) => setAddTab(k)} style={{ marginTop: 14 }} />
             {addTab === 'katalog' ? (
               <>
                 <TextInput value={katQuery} onChangeText={setKatQuery} placeholder="Ara: kira, PCE, rezerv…" placeholderTextColor={c.faint} style={s.alarmInput} autoCorrect={false} />
@@ -792,13 +775,7 @@ export function IndicatorsScreen({
             <Text style={s.mTitle}>{grup === 'dunya' ? 'Dünya' : grup === 'tr' ? 'Türkiye' : fKaynak === 'fred' ? 'Dünya' : 'Türkiye'} listesine eklenir. Yalnızca bu telefonda görünür.</Text>
 
             <Text style={s.section}>Kaynak</Text>
-            <View style={s.seg}>
-              {([['evds', 'TCMB EVDS'], ['fred', 'FRED']] as const).map(([k, l]) => (
-                <Pressable key={k} onPress={() => { setFKaynak(k); setPreview(null); }} style={[s.segItem, fKaynak === k && s.segOn]}>
-                  <Text style={[s.segText, fKaynak === k && s.segTextOn]}>{l}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Secici c={c} liste={[['evds', 'TCMB EVDS'], ['fred', 'FRED']] as const} secili={fKaynak} onSec={(k) => { setFKaynak(k); setPreview(null); }} />
 
             <Text style={s.section}>Seri kodu</Text>
             <TextInput
@@ -818,13 +795,7 @@ export function IndicatorsScreen({
             </Text>
 
             <Text style={s.section}>Gösterim</Text>
-            <View style={s.seg}>
-              {([['duzey', 'Düzey'], ['aylik', 'Dönemlik %'], ['yillik', 'Yıllık %']] as const).map(([k, l]) => (
-                <Pressable key={k} onPress={() => { setFDon(k); setPreview(null); }} style={[s.segItem, fDon === k && s.segOn]}>
-                  <Text style={[s.segText, fDon === k && s.segTextOn]}>{l}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Secici c={c} liste={[['duzey', 'Düzey'], ['aylik', 'Dönemlik %'], ['yillik', 'Yıllık %']] as const} secili={fDon} onSec={(k) => { setFDon(k); setPreview(null); }} />
             <Text style={s.note}>Dönemlik %: bir önceki aya/çeyreğe göre değişim (ör. aylık enflasyon). Yıllık %: geçen yılın aynı dönemine göre.</Text>
 
             <Text style={s.section}>Ad ve birim (isteğe bağlı)</Text>
@@ -909,13 +880,7 @@ export function IndicatorsScreen({
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
             <Text style={s.mName}>Karşılaştırma</Text>
             <Text style={s.mTitle}>{cmpSel.map((x) => x.ad).join(' · ')}</Text>
-            <View style={[s.seg, { marginTop: 14 }]}>
-              {([['oto', 'Otomatik'], ['endeks', "100'e endeks"], ['cift', 'Çift eksen']] as const).map(([k, l]) => (
-                <Pressable key={k} onPress={() => setCmpKip(k)} style={[s.segItem, cmpKip === k && s.segOn]}>
-                  <Text style={[s.segText, cmpKip === k && s.segTextOn]}>{l}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Secici c={c} liste={[['oto', 'Otomatik'], ['endeks', "100'e endeks"], ['cift', 'Çift eksen']] as const} secili={cmpKip} onSec={(k) => setCmpKip(k)} style={{ marginTop: 14 }} />
             {cmp ? (
               <>
                 <View style={[s.panel, { marginTop: 14 }]}>
@@ -970,11 +935,6 @@ const makeStyles = (c: Colors) =>
     sub: { color: c.muted, fontFamily: F.m, fontSize: 13, marginTop: 4 },
     pillBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 4 },
     pillText: { color: c.text, fontFamily: F.sb, fontSize: 13 },
-    seg: { flexDirection: 'row', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, padding: 4, marginBottom: 14 },
-    segItem: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999 },
-    segOn: { backgroundColor: c.navyFill },
-    segText: { color: c.muted, fontFamily: F.sb, fontSize: 14 },
-    segTextOn: { color: c.onAccent, fontFamily: F.b },
     cmpBanner: { backgroundColor: c.navySoft, borderRadius: 16, padding: 12, marginBottom: 12 },
     cmpBannerText: { color: c.text, fontFamily: F.m, fontSize: 13, lineHeight: 18 },
     err: { color: c.accent, fontFamily: F.m, fontSize: 14, marginBottom: 12 },
@@ -1009,11 +969,6 @@ const makeStyles = (c: Colors) =>
     alarmText: { flex: 1, color: c.text, fontFamily: F.sb, fontSize: 14 },
     alarmNow: { color: c.muted, fontFamily: F.m, fontSize: 12 },
     alarmBox: { flexDirection: 'row', gap: 8 },
-    atSeg: { flexDirection: 'row', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 14, padding: 4, marginBottom: 10 },
-    atItem: { flex: 1, paddingVertical: 8, borderRadius: 11, alignItems: 'center' },
-    atItemOn: { backgroundColor: c.raised },
-    atText: { color: c.muted, fontFamily: F.sb, fontSize: 13 },
-    atTextOn: { color: c.text, fontFamily: F.b },
     atYon: { flexDirection: 'row', gap: 8, marginBottom: 10 },
     atChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: c.line },
     atChipOn: { backgroundColor: c.text, borderColor: c.text },
