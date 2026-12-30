@@ -196,3 +196,10 @@ export const IconBank = ({ size, color, stroke = 1.8 }: P) => (
     <Line x1="17.5" y1="11.5" x2="17.5" y2="17" />
   </Svg>
 );
+
+export const IconKontrol = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6L12 3z" stroke={color} strokeWidth={stroke} strokeLinejoin="round" />
+    <Path d="M8.8 12l2.3 2.3 4.3-4.5" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);

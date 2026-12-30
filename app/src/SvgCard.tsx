@@ -29,7 +29,7 @@ export function SvgCard({ xml, ratio, c, title, label = 'Kartı paylaş' }: { xm
         style={{ borderRadius: 18, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: '#fff' }}>
         {w > 0 && <SvgXml xml={xml} width={w} height={w * ratio} />}
       </View>
-      <Pressable onPress={share} disabled={busy} hitSlop={8} style={({ pressed }) => [st.btn, { backgroundColor: c.surface }, pressed && { opacity: 0.7 }]}>
+      <Pressable onPress={share} disabled={busy} hitSlop={8} style={({ pressed }) => [st.btn, { backgroundColor: c.surface, boxShadow: c.golge }, pressed && { opacity: 0.7 }]}>
         {busy ? <ActivityIndicator size="small" color={c.accent} /> : <IconShare size={16} color={c.text} />}
         <Text style={[st.btnText, { color: c.text }]}>{label}</Text>
       </Pressable>

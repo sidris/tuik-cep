@@ -60,15 +60,15 @@ export function BenzerDonemler({ c, visible, onClose, token, onZaman }: { c: Col
       <Durum c={c} busy={busy} err={err} onRetry={yukle} metin="2006’dan bu yana her ay karşılaştırılıyor…" />
       {v && !busy && (
         <>
-          <View style={[s.panel, { backgroundColor: c.accentSoft }]}><Text style={[s.govde, { fontSize: 13.5 }]}>{v.not}</Text></View>
+          <View style={[s.panel, { backgroundColor: c.navySoft }]}><Text style={[s.govde, { fontSize: 13.5 }]}>{v.not}</Text></View>
           {v.donemler.map((d, i) => {
             const on = acik === d.ay;
             return (
               <View key={d.ay}>
                 <Pressable style={({ pressed }) => [s.panel, { flexDirection: 'row', alignItems: 'center', gap: 12 }, pressed && { opacity: 0.8 }]} onPress={() => setAcik(on ? null : d.ay)}>
-                  <Text style={[s.buyuk, { fontSize: i ? 24 : 34, color: c.accent, minWidth: 70 }]}>%{d.yuzde}</Text>
+                  <Text style={[s.buyuk, { fontSize: i ? 24 : 34, color: c.navy, minWidth: 70 }]}>%{d.yuzde}</Text>
                   <View style={{ flex: 1 }}><Text style={[s.deger, { fontSize: i ? 16 : 19 }]}>{d.ad}</Text><Text style={s.kucuk}>{d.duzey}</Text></View>
-                  <Text style={{ color: c.accent, fontFamily: F.b, fontSize: 24, transform: [{ rotate: on ? '90deg' : '0deg' }] }}>›</Text>
+                  <Text style={{ color: c.navy, fontFamily: F.b, fontSize: 24, transform: [{ rotate: on ? '90deg' : '0deg' }] }}>›</Text>
                 </Pressable>
                 {on && (
                   <View style={{ marginBottom: 12 }}>

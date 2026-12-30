@@ -121,12 +121,12 @@ export function SinceView({ c, api, extraIds = [] }: { c: Colors; api: (p: strin
 }
 
 const makeStyles = (c: Colors) => StyleSheet.create({
-  chip: { backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
-  chipOn: { backgroundColor: c.text },
+  chip: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
+  chipOn: { backgroundColor: c.navyFill },
   chipText: { color: c.muted, fontFamily: F.sb, fontSize: 13 },
-  chipTextOn: { color: c.bg },
-  input: { flex: 1, backgroundColor: c.surface, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, color: c.text, fontFamily: F.sb, fontSize: 15 },
-  go: { backgroundColor: c.accent, borderRadius: 14, paddingHorizontal: 18, justifyContent: 'center' },
+  chipTextOn: { color: c.onAccent },
+  input: { flex: 1, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, color: c.text, fontFamily: F.sb, fontSize: 15 },
+  go: { backgroundColor: c.navyFill, borderRadius: 14, paddingHorizontal: 18, justifyContent: 'center' },
   goText: { color: c.onAccent, fontFamily: F.b, fontSize: 14 },
   err: { color: c.accent, fontFamily: F.m, fontSize: 13, marginBottom: 10 },
   sheet: { backgroundColor: c.raised, borderRadius: 18, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
@@ -140,6 +140,6 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   val: { color: c.text, fontFamily: F.m, fontSize: 12, fontVariant: ['tabular-nums'], textAlign: 'right' },
   chg: { fontFamily: F.b, fontSize: 12, fontVariant: ['tabular-nums'] },
   foot: { color: c.faint, fontFamily: F.m, fontSize: 10, marginTop: 8, lineHeight: 14 },
-  btn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 13 },
+  btn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 13 },
   btnText: { color: c.text, fontFamily: F.sb, fontSize: 12.5 },
 });

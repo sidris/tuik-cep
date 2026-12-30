@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconChevronLeft } from './Icons';
+import { Zemin } from './Gecis';
 import { F, type Colors } from './theme';
 
 export const MAVI = '#2F6FD0';
@@ -13,6 +14,7 @@ export function Ekran({ c, visible, onClose, baslik, alt, children }: { c: Color
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: Constants.statusBarHeight }}>
+        <Zemin c={c} />
         <View style={{ paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row' }}>
           <Pressable style={s.daire} onPress={onClose} hitSlop={8} accessibilityLabel="Geri"><IconChevronLeft size={22} color={c.text} /></Pressable>
         </View>
@@ -39,24 +41,24 @@ export function Durum({ c, busy, err, onRetry, metin }: { c: Colors; busy: boole
 }
 
 export const ortak = (c: Colors) => StyleSheet.create({
-  daire: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+  daire: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.surface, boxShadow: c.golge, alignItems: 'center', justifyContent: 'center' },
   baslik: { color: c.text, fontFamily: F.xb, fontSize: 28, letterSpacing: -0.6, marginTop: 8 },
   alt: { color: c.muted, fontFamily: F.m, fontSize: 14, lineHeight: 20, marginTop: 4, marginBottom: 14 },
   bolum: { color: c.text, fontFamily: F.b, fontSize: 17, marginTop: 24, marginBottom: 10 },
-  panel: { backgroundColor: c.surface, borderRadius: 22, padding: 16, marginBottom: 10 },
-  kirmizi: { backgroundColor: '#D50032', borderRadius: 22, padding: 18, marginBottom: 10 },
+  panel: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 22, padding: 16, marginBottom: 10 },
+  kirmizi: { backgroundColor: c.gecis1, borderRadius: 22, padding: 18, marginBottom: 10 },
   ad: { color: c.text, fontFamily: F.sb, fontSize: 14 },
   govde: { color: c.text, fontFamily: F.m, fontSize: 14.5, lineHeight: 21 },
   kucuk: { color: c.muted, fontFamily: F.m, fontSize: 12, lineHeight: 17 },
   deger: { color: c.text, fontFamily: F.xb, fontSize: 17, fontVariant: ['tabular-nums'] },
   buyuk: { color: c.text, fontFamily: F.xb, fontSize: 34, letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
   satir: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
-  cip: { backgroundColor: c.surface, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14 },
-  cipAcik: { backgroundColor: c.text },
+  cip: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14 },
+  cipAcik: { backgroundColor: c.navyFill },
   cipYazi: { color: c.text, fontFamily: F.sb, fontSize: 13 },
-  cipYaziAcik: { color: c.bg },
-  giris: { flex: 1, backgroundColor: c.surface, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, color: c.text, fontFamily: F.sb, fontSize: 16 },
-  dugme: { backgroundColor: '#D50032', borderRadius: 14, paddingHorizontal: 18, justifyContent: 'center', minHeight: 44 },
+  cipYaziAcik: { color: c.onAccent },
+  giris: { flex: 1, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, color: c.text, fontFamily: F.sb, fontSize: 16 },
+  dugme: { backgroundColor: c.navyFill, borderRadius: 14, paddingHorizontal: 18, justifyContent: 'center', minHeight: 44 },
   dugmeYazi: { color: '#FFFFFF', fontFamily: F.b, fontSize: 14, textAlign: 'center' },
   hata: { color: c.accent, fontFamily: F.m, fontSize: 14, lineHeight: 20 },
   not: { color: c.muted, fontFamily: F.m, fontSize: 12, lineHeight: 18, marginTop: 14 },

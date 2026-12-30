@@ -28,7 +28,7 @@ export function spanLabel(days: number) {
   return 'Tümü';
 }
 
-type Colors = { text: string; muted: string; line: string; accent: string; card: string; faint?: string; raised?: string; surface?: string };
+type Colors = { text: string; muted: string; line: string; accent: string; navyFill?: string; card: string; faint?: string; raised?: string; surface?: string };
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -515,8 +515,8 @@ export function MiniChart({
             const on = p.key === period;
             return (
               <Pressable key={p.key} onPress={() => { tick(); setPeriod(p.key); }} hitSlop={4}
-                style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? c.text : (c.surface ?? c.card) }}>
-                <Text style={{ color: on ? (c.raised ?? '#fff') : c.muted, fontSize: 12, fontFamily: on ? F.b : F.sb }}>{p.label}</Text>
+                style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? (c.navyFill ?? c.text) : (c.raised ?? c.card) }}>
+                <Text style={{ color: on ? '#fff' : c.muted, fontSize: 12, fontFamily: on ? F.b : F.sb }}>{p.label}</Text>
               </Pressable>
             );
           })}
@@ -532,7 +532,7 @@ export function MiniChart({
             ['idx', "100'e endeksle", idx100, setIdx100],
           ] as [string, string, boolean, (v: boolean) => void][]).map(([k, l, on, set]) => (
             <Pressable key={k} onPress={() => { tick(); set(!on); }} hitSlop={4}
-              style={{ paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1.2, borderColor: on ? c.accent : c.line, backgroundColor: on ? c.accent : 'transparent' }}>
+              style={{ paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1.2, borderColor: on ? (c.navyFill ?? c.accent) : c.line, backgroundColor: on ? (c.navyFill ?? c.accent) : 'transparent' }}>
               <Text style={{ color: on ? '#fff' : c.text, fontSize: 12, fontFamily: F.sb }}>{l}</Text>
             </Pressable>
           ))}
@@ -540,13 +540,13 @@ export function MiniChart({
       )}
       {tools && evOn && <Text style={{ color: c.muted, fontSize: 11, fontFamily: F.m, marginTop: 6 }}>Kırmızı kesikli: PPK kararları · Mavi kesikli: Enflasyon Raporu</Text>}
       {!tools && periods.length > 1 && (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, backgroundColor: c.surface ?? c.card, borderRadius: 999, padding: 3 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, backgroundColor: c.raised ?? c.card, borderRadius: 999, padding: 3 }}>
           {periods.map((p) => {
             const on = p.key === period;
             return (
               <Pressable key={p.key} onPress={() => { tick(); setPeriod(p.key); }} hitSlop={4}
-                style={{ flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 999, backgroundColor: on ? (c.raised ?? '#fff') : 'transparent' }}>
-                <Text style={{ color: on ? c.text : c.muted, fontSize: 12, fontFamily: on ? F.b : F.sb }}>{p.label}</Text>
+                style={{ flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 999, backgroundColor: on ? (c.navyFill ?? c.text) : 'transparent' }}>
+                <Text style={{ color: on ? '#fff' : c.muted, fontSize: 12, fontFamily: on ? F.b : F.sb }}>{p.label}</Text>
               </Pressable>
             );
           })}

@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Linking, Modal, Pressable, RefreshControl,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { IconChevronLeft, IconShare, IconSpark } from './Icons';
+import { Zemin } from './Gecis';
 import { F, type Colors } from './theme';
 import { basliklar } from './kimlik';
 
@@ -123,6 +124,7 @@ export function KararList({ c, token, header, openId, onOpened }: {
       <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)}>
         {open && (
           <View style={[s.root, { paddingTop: Constants.statusBarHeight }]}>
+            <Zemin c={c} />
             <View style={s.bar}>
               <Pressable style={s.circle} onPress={() => setOpen(null)} hitSlop={8}><IconChevronLeft size={22} color={c.text} /></Pressable>
               <Text style={s.barTitle} numberOfLines={1}>{open.ad ?? 'Karar'}</Text>
@@ -132,7 +134,7 @@ export function KararList({ c, token, header, openId, onOpened }: {
               <Text style={s.kicker}>{tarihYaz(open.tarih)}</Text>
               <Text style={s.bigTitle}>{open.baslik ?? ''}</Text>
               {!!open.ozet && <Text style={s.lead}>{open.ozet}</Text>}
-              <View style={s.aiNote}><IconSpark size={12} color={c.accent} stroke={2} /><Text style={s.aiNoteText}>Özet ve çeviri YZ ile üretildi; esas metin aşağıda.</Text></View>
+              <View style={s.aiNote}><IconSpark size={12} color={c.navy} stroke={2} /><Text style={s.aiNoteText}>Özet ve çeviri YZ ile üretildi; esas metin aşağıda.</Text></View>
 
               {!!open.one_cikanlar?.length && (
                 <>
@@ -179,10 +181,10 @@ export function KararList({ c, token, header, openId, onOpened }: {
 function makeStyles(c: Colors) {
   return StyleSheet.create({
     chips: { flexDirection: 'row', gap: 8, marginBottom: 14, flexWrap: 'wrap' },
-    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: c.surface },
-    chipOn: { backgroundColor: c.text },
+    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: c.surface, boxShadow: c.golge },
+    chipOn: { backgroundColor: c.navyFill },
     chipText: { color: c.text, fontFamily: F.sb, fontSize: 13 },
-    chipTextOn: { color: c.bg },
+    chipTextOn: { color: c.onAccent },
     err: { color: c.accent, fontFamily: F.m, fontSize: 13, marginBottom: 12 },
     empty: { color: c.muted, fontFamily: F.m, fontSize: 14, textAlign: 'center', marginTop: 40, lineHeight: 20 },
     card: { backgroundColor: c.card, borderRadius: 20, padding: 18, marginBottom: 12 },
@@ -193,10 +195,10 @@ function makeStyles(c: Colors) {
     yon: { fontFamily: F.b, fontSize: 11, borderWidth: 1, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
     title: { color: c.text, fontFamily: F.xb, fontSize: 17, lineHeight: 23, marginTop: 10 },
     body: { color: c.muted, fontFamily: F.m, fontSize: 14, lineHeight: 20, marginTop: 6 },
-    diffBadge: { color: c.accent, fontFamily: F.b, fontSize: 12, marginTop: 10 },
+    diffBadge: { color: c.navy, fontFamily: F.b, fontSize: 12, marginTop: 10 },
     root: { flex: 1, backgroundColor: c.bg },
     bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, gap: 10 },
-    circle: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    circle: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface, boxShadow: c.golge, alignItems: 'center', justifyContent: 'center' },
     barTitle: { flex: 1, color: c.text, fontFamily: F.b, fontSize: 16, textAlign: 'center' },
     bigTitle: { color: c.text, fontFamily: F.xb, fontSize: 23, lineHeight: 30, marginTop: 6 },
     lead: { color: c.text, fontFamily: F.m, fontSize: 15.5, lineHeight: 23, marginTop: 12 },
@@ -204,15 +206,15 @@ function makeStyles(c: Colors) {
     aiNoteText: { color: c.faint, fontFamily: F.m, fontSize: 12 },
     section: { color: c.text, fontFamily: F.xb, fontSize: 15, marginTop: 24, marginBottom: 10 },
     bullet: { flexDirection: 'row', gap: 10, marginBottom: 8 },
-    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.accent, marginTop: 8 },
+    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.navy, marginTop: 8 },
     bulletText: { flex: 1, color: c.text, fontFamily: F.m, fontSize: 14.5, lineHeight: 21 },
-    diff: { backgroundColor: c.surface, borderRadius: 14, padding: 14, marginBottom: 10 },
+    diff: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 14, padding: 14, marginBottom: 10 },
     diffLabel: { color: c.faint, fontFamily: F.b, fontSize: 11, letterSpacing: 0.5 },
     diffText: { color: c.text, fontFamily: F.m, fontSize: 14, lineHeight: 20, marginTop: 2 },
     small: { color: c.faint, fontFamily: F.m, fontSize: 12, marginTop: 2 },
     fullText: { color: c.text, fontFamily: F.r, fontSize: 14, lineHeight: 21 },
-    link: { color: c.accent, fontFamily: F.b, fontSize: 13.5, marginTop: 8 },
-    btn: { marginTop: 22, backgroundColor: c.accent, borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
+    link: { color: c.navy, fontFamily: F.b, fontSize: 13.5, marginTop: 8 },
+    btn: { marginTop: 22, backgroundColor: c.navyFill, borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
     btnText: { color: c.onAccent, fontFamily: F.b, fontSize: 15 },
   });
 }

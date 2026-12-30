@@ -76,21 +76,21 @@ export function ShareableChart({
 
   return (
     <View>
-      <View ref={ref} collapsable={false} style={{ backgroundColor: bg ?? c.raised, padding: 4 }}>
+      <View ref={ref} collapsable={false} style={{ backgroundColor: bg ?? c.surface, padding: 4 }}>
         <MiniChart chart={chart} c={c} defaultPeriod={defaultPeriod} tools={tools} events={events} height={tools ? 200 : 170} />
         <Text style={[styles.src, { color: c.faint }]}>Veri Merkezi · {source ?? 'Kaynak: TCMB EVDS'}</Text>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Pressable onPress={share} disabled={busy} hitSlop={8} style={({ pressed }) => [styles.btn, { backgroundColor: c.surface }, pressed && { opacity: 0.7 }]}>
+        <Pressable onPress={share} disabled={busy} hitSlop={8} style={({ pressed }) => [styles.btn, { backgroundColor: c.raised }, pressed && { opacity: 0.7 }]}>
           {busy ? <ActivityIndicator size="small" color={c.accent} /> : <IconShare size={16} color={c.text} />}
           <Text style={[styles.btnText, { color: c.text }]}>Paylaş</Text>
         </Pressable>
         {tools && (
           <>
-            <Pressable onPress={openFull} hitSlop={8} style={({ pressed }) => [styles.btn, { backgroundColor: c.surface }, pressed && { opacity: 0.7 }]}>
+            <Pressable onPress={openFull} hitSlop={8} style={({ pressed }) => [styles.btn, { backgroundColor: c.raised }, pressed && { opacity: 0.7 }]}>
               <Text style={[styles.btnText, { color: c.text }]}>⤢ Tam ekran</Text>
             </Pressable>
-            <Pressable onPress={csv} hitSlop={8} style={({ pressed }) => [styles.btn, { backgroundColor: c.surface }, pressed && { opacity: 0.7 }]}>
+            <Pressable onPress={csv} hitSlop={8} style={({ pressed }) => [styles.btn, { backgroundColor: c.raised }, pressed && { opacity: 0.7 }]}>
               <Text style={[styles.btnText, { color: c.text }]}>Excel / CSV</Text>
             </Pressable>
           </>
@@ -99,10 +99,10 @@ export function ShareableChart({
       {err && <Text style={[styles.src, { color: c.accent }]}>{err}</Text>}
 
       <Modal visible={full} animationType="fade" onRequestClose={closeFull} supportedOrientations={['landscape', 'portrait']}>
-        <View style={{ flex: 1, backgroundColor: c.raised, paddingHorizontal: 24, paddingTop: 12 }}>
+        <View style={{ flex: 1, backgroundColor: c.surface, paddingHorizontal: 24, paddingTop: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
             <Text style={{ flex: 1, color: c.text, fontFamily: F.b, fontSize: 15 }} numberOfLines={1}>{name}</Text>
-            <Pressable onPress={closeFull} hitSlop={10} style={[styles.close, { backgroundColor: c.surface }]}>
+            <Pressable onPress={closeFull} hitSlop={10} style={[styles.close, { backgroundColor: c.surface, boxShadow: c.golge }]}>
               <IconClose size={18} color={c.text} />
             </Pressable>
           </View>

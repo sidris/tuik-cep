@@ -10,6 +10,7 @@ import { HeatMap } from './HeatMap';
 import { api as apiCagir } from './kimlik';
 import type { ChartEvents } from './Chart';
 import { IconBell, IconCalendarPlus, IconChevronLeft, IconClock, IconClose, IconCompare, IconPlus, IconSpark, IconStar } from './Icons';
+import { Gecis, Zemin } from './Gecis';
 import { K_IND, K_IND_HIDDEN, trParts } from './cb';
 import { F, type Colors } from './theme';
 
@@ -455,6 +456,7 @@ export function IndicatorsScreen({
 
         {grup === 'tr' && !kat && ppk && !cmpMode && (
           <View style={s.ppk}>
+            <Gecis c={c} r={26} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <View>
                 <Text style={s.ppkLabel}>Politika faizi</Text>
@@ -586,7 +588,7 @@ export function IndicatorsScreen({
           })}
           {!!data && !cmpMode && (
             <Pressable style={({ pressed }) => [s.card, s.addCard, pressed && { opacity: 0.7 }]} onPress={openAdd}>
-              <View style={s.addCircle}><IconPlus size={22} color={c.accent} /></View>
+              <View style={s.addCircle}><IconPlus size={22} color={c.navy} /></View>
               <Text style={s.addTitle}>Gösterge ekle</Text>
               <Text style={s.addSub}>Katalogdan veya seri koduyla</Text>
             </Pressable>
@@ -628,6 +630,7 @@ export function IndicatorsScreen({
       <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)}>
         {open && (
           <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+            <Zemin c={c} />
             <View style={[s.modalBar, { justifyContent: 'space-between' }]}>
               <Pressable style={s.circleBtn} onPress={() => setOpen(null)} hitSlop={8}>
                 <IconChevronLeft size={22} color={c.text} />
@@ -733,6 +736,7 @@ export function IndicatorsScreen({
       {/* Gösterge ekle */}
       <Modal visible={addOpen} animationType="slide" onRequestClose={closeAdd}>
         <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+          <Zemin c={c} />
           <View style={s.modalBar}>
             <Pressable style={s.circleBtn} onPress={closeAdd} hitSlop={8}>
               <IconChevronLeft size={22} color={c.text} />
@@ -772,8 +776,8 @@ export function IndicatorsScreen({
                             {katBusy === it.id ? <ActivityIndicator size="small" color={c.accent} /> : it.varsayilan && on ? (
                               <Text style={s.katDefault}>varsayılan</Text>
                             ) : (
-                              <View style={[s.katBtn, on && { backgroundColor: c.accent, borderColor: c.accent }]}>
-                                {on ? <Text style={[s.katBtnText, { color: c.onAccent }]}>✓</Text> : <IconPlus size={16} color={c.accent} />}
+                              <View style={[s.katBtn, on && { backgroundColor: c.navyFill, borderColor: c.navyFill }]}>
+                                {on ? <Text style={[s.katBtnText, { color: c.onAccent }]}>✓</Text> : <IconPlus size={16} color={c.navy} />}
                               </View>
                             )}
                           </Pressable>
@@ -864,6 +868,7 @@ export function IndicatorsScreen({
       {/* Isı haritası */}
       <Modal visible={heatOpen} animationType="slide" onRequestClose={() => setHeatOpen(false)}>
         <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+          <Zemin c={c} />
           <View style={s.modalBar}>
             <Pressable style={s.circleBtn} onPress={() => setHeatOpen(false)} hitSlop={8}>
               <IconChevronLeft size={22} color={c.text} />
@@ -879,6 +884,7 @@ export function IndicatorsScreen({
       {/* Son PPK'dan bu yana */}
       <Modal visible={sinceOpen} animationType="slide" onRequestClose={() => setSinceOpen(false)}>
         <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+          <Zemin c={c} />
           <View style={s.modalBar}>
             <Pressable style={s.circleBtn} onPress={() => setSinceOpen(false)} hitSlop={8}>
               <IconChevronLeft size={22} color={c.text} />
@@ -894,6 +900,7 @@ export function IndicatorsScreen({
       {/* Karşılaştırma */}
       <Modal visible={cmpOpen} animationType="slide" onRequestClose={() => { setCmpOpen(false); setCmpSel([]); }}>
         <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+          <Zemin c={c} />
           <View style={s.modalBar}>
             <Pressable style={s.circleBtn} onPress={() => { setCmpOpen(false); setCmpSel([]); }} hitSlop={8}>
               <IconChevronLeft size={22} color={c.text} />
@@ -934,6 +941,7 @@ export function IndicatorsScreen({
       {/* Politika faizleri */}
       <Modal visible={peersOpen} animationType="slide" onRequestClose={() => setPeersOpen(false)}>
         <View style={[s.modal, { paddingTop: Constants.statusBarHeight }]}>
+          <Zemin c={c} />
           <View style={s.modalBar}>
             <Pressable style={s.circleBtn} onPress={() => setPeersOpen(false)} hitSlop={8}>
               <IconChevronLeft size={22} color={c.text} />
@@ -960,17 +968,17 @@ const makeStyles = (c: Colors) =>
     head: { flexDirection: 'row', alignItems: 'flex-end', paddingTop: 22, paddingBottom: 14 },
     title: { color: c.text, fontFamily: F.xb, fontSize: 32, letterSpacing: -0.8 },
     sub: { color: c.muted, fontFamily: F.m, fontSize: 13, marginTop: 4 },
-    pillBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 4 },
+    pillBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 4 },
     pillText: { color: c.text, fontFamily: F.sb, fontSize: 13 },
-    seg: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 999, padding: 4, marginBottom: 14 },
+    seg: { flexDirection: 'row', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, padding: 4, marginBottom: 14 },
     segItem: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999 },
-    segOn: { backgroundColor: c.raised, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+    segOn: { backgroundColor: c.navyFill },
     segText: { color: c.muted, fontFamily: F.sb, fontSize: 14 },
-    segTextOn: { color: c.text, fontFamily: F.b },
-    cmpBanner: { backgroundColor: c.accentSoft, borderRadius: 16, padding: 12, marginBottom: 12 },
+    segTextOn: { color: c.onAccent, fontFamily: F.b },
+    cmpBanner: { backgroundColor: c.navySoft, borderRadius: 16, padding: 12, marginBottom: 12 },
     cmpBannerText: { color: c.text, fontFamily: F.m, fontSize: 13, lineHeight: 18 },
     err: { color: c.accent, fontFamily: F.m, fontSize: 14, marginBottom: 12 },
-    ppk: { backgroundColor: c.accent, borderRadius: 26, padding: 18, marginBottom: 12 },
+    ppk: { backgroundColor: c.gecis1, borderRadius: 26, padding: 18, marginBottom: 12 },
     ppkLabel: { color: c.onAccent, opacity: 0.85, fontFamily: F.sb, fontSize: 13 },
     ppkValue: { color: c.onAccent, fontFamily: F.xb, fontSize: 40, letterSpacing: -1, marginTop: 2 },
     ppkMeta: { color: c.onAccent, opacity: 0.85, fontFamily: F.m, fontSize: 13 },
@@ -981,7 +989,7 @@ const makeStyles = (c: Colors) =>
     ppkStrong: { color: c.onAccent, fontFamily: F.b, fontSize: 15, marginTop: 3 },
     ppkAdd: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14 },
     ppkAddText: { color: c.onAccent, fontFamily: F.sb, fontSize: 12 },
-    peers: { backgroundColor: c.surface, borderRadius: 24, padding: 16, marginBottom: 12 },
+    peers: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 24, padding: 16, marginBottom: 12 },
     peersTitle: { color: c.text, fontFamily: F.xb, fontSize: 18 },
     peersSub: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 2, marginBottom: 10 },
     peerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
@@ -991,17 +999,17 @@ const makeStyles = (c: Colors) =>
     peerVal: { width: 58, textAlign: 'right', color: c.text, fontFamily: F.b, fontSize: 13, fontVariant: ['tabular-nums'] },
     peersFoot: { color: c.faint, fontFamily: F.m, fontSize: 11, marginTop: 8 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-    card: { width: '48.5%', backgroundColor: c.surface, borderRadius: 24, padding: 16, borderWidth: 1.5, borderColor: 'transparent' },
+    card: { width: '48.5%', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 24, padding: 16, borderWidth: 1.5, borderColor: 'transparent' },
     cardName: { color: c.muted, fontFamily: F.sb, fontSize: 13 },
     cardValue: { color: c.text, fontFamily: F.xb, fontSize: 23, marginTop: 6, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
     change: { fontFamily: F.b, fontSize: 12, marginTop: 4, fontVariant: ['tabular-nums'] },
     cardDate: { color: c.faint, fontFamily: F.m, fontSize: 10.5, marginTop: 6 },
     section: { color: c.faint, fontFamily: F.b, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 24, marginBottom: 10 },
-    alarmRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 8 },
+    alarmRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 8 },
     alarmText: { flex: 1, color: c.text, fontFamily: F.sb, fontSize: 14 },
     alarmNow: { color: c.muted, fontFamily: F.m, fontSize: 12 },
     alarmBox: { flexDirection: 'row', gap: 8 },
-    atSeg: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 14, padding: 4, marginBottom: 10 },
+    atSeg: { flexDirection: 'row', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 14, padding: 4, marginBottom: 10 },
     atItem: { flex: 1, paddingVertical: 8, borderRadius: 11, alignItems: 'center' },
     atItemOn: { backgroundColor: c.raised },
     atText: { color: c.muted, fontFamily: F.sb, fontSize: 13 },
@@ -1011,30 +1019,30 @@ const makeStyles = (c: Colors) =>
     atChipOn: { backgroundColor: c.text, borderColor: c.text },
     atChipText: { color: c.text, fontFamily: F.sb, fontSize: 12.5 },
     atChipTextOn: { color: c.bg },
-    alarmInput: { flex: 1, backgroundColor: c.surface, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, color: c.text, fontFamily: F.sb, fontSize: 15 },
-    alarmBtn: { backgroundColor: c.accent, borderRadius: 16, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
+    alarmInput: { flex: 1, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, color: c.text, fontFamily: F.sb, fontSize: 15 },
+    alarmBtn: { backgroundColor: c.navyFill, borderRadius: 16, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
     alarmBtnText: { color: c.onAccent, fontFamily: F.b, fontSize: 15 },
     foot: { color: c.faint, fontFamily: F.m, fontSize: 11, lineHeight: 16, marginTop: 16 },
     note: { color: c.faint, fontFamily: F.m, fontSize: 12, lineHeight: 17, marginTop: 8 },
     hint: { color: c.faint, fontFamily: F.m, fontSize: 11, marginTop: 8, textAlign: 'center' },
     modal: { flex: 1, backgroundColor: c.bg },
     modalBar: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 },
-    circleBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    circleBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.surface, boxShadow: c.golge, alignItems: 'center', justifyContent: 'center' },
     mName: { color: c.text, fontFamily: F.xb, fontSize: 26, letterSpacing: -0.5, marginTop: 4 },
     mTitle: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 4 },
     mMeta: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 4, marginBottom: 16 },
-    panel: { backgroundColor: c.raised, borderRadius: 22, padding: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
-    askBtn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent, borderRadius: 999, paddingVertical: 15, marginTop: 24 },
+    panel: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 22, padding: 14 },
+    askBtn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: c.navyFill, borderRadius: 999, paddingVertical: 15, marginTop: 24 },
     askText: { color: c.onAccent, fontFamily: F.b, fontSize: 16 },
     addCard: { borderStyle: 'dashed', borderColor: c.line, backgroundColor: 'transparent', alignItems: 'flex-start', justifyContent: 'center', minHeight: 150 },
-    addCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
+    addCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.navySoft, alignItems: 'center', justifyContent: 'center' },
     addTitle: { color: c.text, fontFamily: F.b, fontSize: 15, marginTop: 12 },
     addSub: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 2 },
     previewCard: { width: '100%', marginTop: 16, borderColor: c.accent },
     removeBtn: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 999, paddingVertical: 12, marginTop: 16, borderWidth: 1.5, borderColor: c.accent },
     removeText: { color: c.accent, fontFamily: F.b, fontSize: 14 },
     peerDate: { color: c.faint, fontFamily: F.m, fontSize: 10 },
-    since: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderRadius: 22, padding: 16, marginBottom: 12 },
+    since: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 22, padding: 16, marginBottom: 12 },
     sinceTitle: { color: c.text, fontFamily: F.xb, fontSize: 16 },
     sinceSub: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 3, lineHeight: 17 },
     sinceArrow: { color: c.accent, fontFamily: F.b, fontSize: 28, marginLeft: 10 },
@@ -1043,16 +1051,16 @@ const makeStyles = (c: Colors) =>
     cardLive: { color: '#1E9E5A', fontFamily: F.sb, fontSize: 10.5, marginTop: 6 },
     liveLine: { color: '#1E9E5A', fontFamily: F.sb, fontSize: 12.5, marginTop: 4 },
     ucLine: { fontFamily: F.sb, fontSize: 13, marginTop: 4 },
-    chip: { backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-    chipOn: { backgroundColor: c.text },
+    chip: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+    chipOn: { backgroundColor: c.navyFill },
     chipText: { color: c.muted, fontFamily: F.sb, fontSize: 12.5 },
-    chipTextOn: { color: c.bg },
-    linkText: { color: c.accent, fontFamily: F.sb, fontSize: 13, textAlign: 'center' },
+    chipTextOn: { color: c.onAccent },
+    linkText: { color: c.navy, fontFamily: F.sb, fontSize: 13, textAlign: 'center' },
     katRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
     katName: { color: c.text, fontFamily: F.sb, fontSize: 14.5 },
     katMeta: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 2 },
     katDefault: { color: c.faint, fontFamily: F.m, fontSize: 11.5 },
-    katBtn: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: c.accent, alignItems: 'center', justifyContent: 'center' },
+    katBtn: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: c.navy, alignItems: 'center', justifyContent: 'center' },
     katBtnText: { fontFamily: F.b, fontSize: 15 },
   });
 

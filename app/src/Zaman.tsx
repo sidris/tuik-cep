@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Keyboard, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { Durum, Ekran, MAVI, ortak } from './Ekran';
+import { Gecis } from './Gecis';
 import { SonraTablo, type Sonra, type Yakin, YakinListe } from './Benzer';
 import { api } from './kimlik';
 import { F, type Colors } from './theme';
@@ -67,7 +68,7 @@ export function ZamanMakinesi({ c, visible, onClose, token, onAsk, baslangic }: 
         <Pressable style={s.dugme} onPress={ara}><Text style={s.dugmeYazi}>Git</Text></Pressable>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10, marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
-        {v && <Pressable onPress={() => { setVeri(null); setGiris(''); setErr(null); }} style={[s.cip, { backgroundColor: c.accentSoft }]}><Text style={[s.cipYazi, { color: c.accent }]}>Bugüne dön</Text></Pressable>}
+        {v && <Pressable onPress={() => { setVeri(null); setGiris(''); setErr(null); }} style={[s.cip, { backgroundColor: c.navySoft }]}><Text style={[s.cipYazi, { color: c.navy }]}>Bugüne dön</Text></Pressable>}
         {HAZIR.map(([iso, ad]) => <Pressable key={iso} onPress={() => { setGiris(''); git(iso); }} style={[s.cip, v?.tarih === iso && s.cipAcik]}><Text style={[s.cipYazi, v?.tarih === iso && s.cipYaziAcik]}>{ad}</Text></Pressable>)}
       </ScrollView>
       <Durum c={c} busy={busy} err={err} onRetry={son && !busy ? () => git(son) : undefined} metin="O günün verileri toplanıyor…" />
@@ -75,6 +76,7 @@ export function ZamanMakinesi({ c, visible, onClose, token, onAsk, baslangic }: 
         <>
           {v.benzerlik && (
             <View style={[s.kirmizi, { marginTop: 16 }]}>
+              <Gecis c={c} r={22} />
               <Text style={{ color: '#FFFFFF', fontFamily: F.sb, fontSize: 13 }}>{v.ay} ekonomisi bugüne ne kadar benziyor?</Text>
               <Text style={{ color: '#FFFFFF', fontFamily: F.xb, fontSize: 44, letterSpacing: -1 }}>%{v.benzerlik.yuzde}</Text>
             </View>
@@ -124,10 +126,10 @@ export function ZamanMakinesi({ c, visible, onClose, token, onAsk, baslangic }: 
           <View style={s.panel}>
             {v.karar ? (
               <>
-                <Text style={[s.ad, { color: c.accent }]}>{gun(v.karar.tarih)} Para Politikası Kurulu kararı</Text>
+                <Text style={[s.ad, { color: c.navy }]}>{gun(v.karar.tarih)} Para Politikası Kurulu kararı</Text>
                 {v.karar.metin
                   ? <><Text style={[s.govde, { marginTop: 8 }]} numberOfLines={uzun ? undefined : 9}>{v.karar.metin}</Text>
-                    <Pressable onPress={() => setUzun(!uzun)} hitSlop={8}><Text style={[s.cipYazi, { color: c.accent, marginTop: 8 }]}>{uzun ? 'Kısalt' : 'Devamını oku'}</Text></Pressable></>
+                    <Pressable onPress={() => setUzun(!uzun)} hitSlop={8}><Text style={[s.cipYazi, { color: c.navy, marginTop: 8 }]}>{uzun ? 'Kısalt' : 'Devamını oku'}</Text></Pressable></>
                   : <Text style={[s.govde, { marginTop: 8 }]}>Bu tarihteki duyuru yalnızca PDF olarak yayımlanmış.</Text>}
                 <Pressable onPress={() => Linking.openURL(v.karar!.url)} hitSlop={8}><Text style={[s.cipYazi, { marginTop: 10 }]}>TCMB sitesinde aç ›</Text></Pressable>
               </>

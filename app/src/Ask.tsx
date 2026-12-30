@@ -17,7 +17,7 @@ import { ShareableChart } from './ShareChart';
 import { ChartTable } from './ChartTable';
 import { F, type Colors } from './theme';
 import { basliklar } from './kimlik';
-import { IconArrowUp, IconBank, IconClock, IconClose, IconCompare, IconDoc, IconMic, IconPlus, IconPulse, IconSpark } from './Icons';
+import { IconArrowUp, IconBank, IconClock, IconClose, IconCompare, IconDoc, IconKontrol, IconMic, IconPlus, IconPulse, IconSpark } from './Icons';
 import Svg, { Polyline } from 'react-native-svg';
 import { PromptCards } from './PromptCards';
 import { shareBrifingPdf } from './pdf';
@@ -64,6 +64,7 @@ function MiniSpark({ data, color }: { data: number[]; color: string }) {
 
 
 const ARACLAR: { id: AracId | 'toplanti'; ad: string; Icon: typeof IconDoc }[] = [
+  { id: 'iddia', ad: 'İddia kontrolü', Icon: IconKontrol },
   { id: 'toplanti', ad: 'Toplantıya hazırlan', Icon: IconDoc },
   { id: 'zaman', ad: 'Zaman makinesi', Icon: IconClock },
   { id: 'benzer', ad: 'Benzer dönemler', Icon: IconCompare },
@@ -73,7 +74,7 @@ const ARACLAR: { id: AracId | 'toplanti'; ad: string; Icon: typeof IconDoc }[] =
 
 const newId = () => Math.random().toString(36).slice(2, 12);
 
-export type AracId = 'zaman' | 'benzer' | 'senaryo' | 'ppk';
+export type AracId = 'iddia' | 'zaman' | 'benzer' | 'senaryo' | 'ppk';
 
 export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, onArac, ust, ppkBugun }: {
   onArac?: (a: AracId) => void; ust?: ReactNode; ppkBugun?: boolean;
@@ -330,7 +331,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
       </View>
     ) : (
       <View style={s.botRow}>
-        <View style={s.botAvatar}>
+        <View style={[s.botAvatar, { backgroundColor: c.accentSoft }]}>
           <IconSpark size={16} color={c.accent} />
         </View>
         <View style={[s.botBubble, item.error && { backgroundColor: c.accentSoft }]}>
@@ -365,13 +366,13 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
 
   const empty = msgs.length === 0;
   // Kart yüksekliği ekrana göre: araç satırı yazı kutusunun altında kalmasın (karşılama 92 + iki sıra araç 108 + boşluklar 38)
-  const cardH = homeH ? Math.max(172, Math.min(202, Math.floor((homeH - 238) / 2))) : 188;
+  const cardH = homeH ? Math.max(172, Math.min(202, Math.floor((homeH - 270) / 2))) : 188;
   const toplantiAc = () => { setMode('toplanti'); setTimeout(() => textRef.current?.focus(), 80); };
 
   const histRow = (cv: Conv) => (
     <Pressable key={cv.id} onPress={() => openConv(cv)} style={({ pressed }) => [s.histRow, pressed && { opacity: 0.7 }]}>
       <View style={s.histIcon}>
-        {cv.baslik.startsWith('Toplantı: ') ? <IconDoc size={16} color={c.accent} /> : <IconSpark size={16} color={c.accent} />}
+        {cv.baslik.startsWith('Toplantı: ') ? <IconDoc size={16} color={c.navy} /> : <IconSpark size={16} color={c.navy} />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.histTitle} numberOfLines={2}>{cv.baslik}</Text>
@@ -410,7 +411,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
         <ScrollView contentContainerStyle={s.homeWrap} keyboardShouldPersistTaps="handled" onLayout={(e) => setHomeH(e.nativeEvent.layout.height)}>
           <View style={s.helloRow}>
             <View style={{ flex: 1 }}>
-              <Text style={s.hello} maxFontSizeMultiplier={1.15}>Merhaba{name ? ` ${name}` : ''}</Text>
+              <Text style={s.hello} maxFontSizeMultiplier={1.15}>Merhaba{name ? <Text style={{ color: c.accent }}> {name}</Text> : ''}</Text>
               <Text style={s.helloSub} maxFontSizeMultiplier={1.15}>Neye bakalım?</Text>
             </View>
             {hist.length > 0 && (
@@ -447,8 +448,8 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
             <Text style={s.chatTitle}>Asistan</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable onPress={toplantiAc} disabled={busy} hitSlop={8} accessibilityLabel="Toplantıya hazırlan" style={({ pressed }) => [s.newBtn, mode === 'toplanti' && { backgroundColor: c.accentSoft }, pressed && { opacity: 0.7 }]}>
-                <IconDoc size={16} color={c.accent} />
-                <Text style={[s.newText, { color: c.accent }]}>Toplantı</Text>
+                <IconDoc size={16} color={c.navy} />
+                <Text style={[s.newText, { color: c.navy }]}>Toplantı</Text>
               </Pressable>
               <Pressable onPress={() => setShowHist(true)} hitSlop={8} accessibilityLabel="Sohbet geçmişi" style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.7 }]}>
                 <IconClock size={17} color={c.text} />
@@ -470,7 +471,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
               busy ? (
                 <View style={s.botRow}>
                   <View style={s.botAvatar}>
-                    <IconSpark size={16} color={c.accent} />
+                    <IconSpark size={16} color={c.navy} />
                   </View>
                   <View style={[s.botBubble, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
                     <ActivityIndicator color={c.accent} />
@@ -535,40 +536,39 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
 
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
-    homeWrap: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
-    hello: { color: c.accent, fontFamily: F.xb, fontSize: 38, letterSpacing: -0.8, lineHeight: 46 },
+    homeWrap: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 },
+    hello: { color: c.navy, fontFamily: F.xb, fontSize: 38, letterSpacing: -0.8, lineHeight: 46 },
     helloSub: { color: c.muted, fontFamily: F.m, fontSize: 18 },
-    helloRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+    helloRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
     araclar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-    arac: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.accentSoft, borderRadius: 999, paddingHorizontal: 12, height: 44 },
-    aracAd: { color: c.accent, fontFamily: F.b, fontSize: 13 },
+    arac: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingHorizontal: 12, height: 40 },
+    aracAd: { color: c.navy, fontFamily: F.b, fontSize: 13 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-    card: { width: '48.5%', height: 150, backgroundColor: c.surface, borderRadius: 26, padding: 18, justifyContent: 'space-between' },
+    card: { width: '48.5%', height: 150, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 26, padding: 18, justifyContent: 'space-between' },
     cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
     cardGo: { width: 34, height: 34, borderRadius: 17, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     cardTitle: { color: c.text, fontFamily: F.b, fontSize: 18, letterSpacing: -0.2 },
     cardSub: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 4 },
     chatTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 },
     chatTitle: { color: c.text, fontFamily: F.xb, fontSize: 22, letterSpacing: -0.4 },
-    newBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
+    newBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
     newText: { color: c.text, fontFamily: F.sb, fontSize: 13 },
-    userBubble: { alignSelf: 'flex-end', maxWidth: '84%', backgroundColor: c.accent, borderRadius: 22, borderBottomRightRadius: 6, paddingVertical: 11, paddingHorizontal: 16, marginBottom: 14 },
+    userBubble: { alignSelf: 'flex-end', maxWidth: '84%', backgroundColor: c.navyFill, borderRadius: 22, borderBottomRightRadius: 6, paddingVertical: 11, paddingHorizontal: 16, marginBottom: 14 },
     userText: { color: c.onAccent, fontFamily: F.sb, fontSize: 15, lineHeight: 21 },
     botRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 16 },
-    botAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-    botBubble: { flex: 1, backgroundColor: c.surface, borderRadius: 22, borderTopLeftRadius: 6, padding: 16 },
+    botAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: c.navySoft, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+    botBubble: { flex: 1, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 22, borderTopLeftRadius: 6, padding: 16 },
     botText: { color: c.text, fontFamily: F.m, fontSize: 15, lineHeight: 23 },
-    chartBox: { marginTop: 14, padding: 14, backgroundColor: c.raised, borderRadius: 18 },
+    chartBox: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: c.line },
     warn: { color: c.warn, fontFamily: F.m, fontSize: 12, marginTop: 10, lineHeight: 17 },
-    inputWrap: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, backgroundColor: c.bg },
+    inputWrap: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14 },
     inputPill: {
-      flexDirection: 'row', alignItems: 'flex-end', gap: 8, backgroundColor: c.raised, borderRadius: 30,
-      borderWidth: 1, borderColor: c.line, paddingLeft: 20, paddingRight: 7, paddingVertical: 7,
-      shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+      flexDirection: 'row', alignItems: 'flex-end', gap: 8, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 30,
+      paddingLeft: 20, paddingRight: 7, paddingVertical: 7,
     },
     input: { flex: 1, maxHeight: 120, color: c.text, fontFamily: F.m, fontSize: 16, paddingTop: 10, paddingBottom: 10 },
     sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
-    iconBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    iconBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface, boxShadow: c.golge, alignItems: 'center', justifyContent: 'center' },
     userTag: { color: c.onAccent, opacity: 0.8, fontFamily: F.b, fontSize: 10.5, letterSpacing: 1, marginBottom: 3 },
     kartlar: { marginBottom: 14, gap: 8 },
     kartBaslik: { color: c.muted, fontFamily: F.b, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },
@@ -578,21 +578,21 @@ const makeStyles = (c: Colors) =>
     kartUc: { fontFamily: F.sb, fontSize: 11.5, marginTop: 3, lineHeight: 15 },
     kartDeger: { color: c.text, fontFamily: F.xb, fontSize: 15 },
     kartDeg: { fontFamily: F.b, fontSize: 12, marginTop: 2 },
-    retryBtn: { alignSelf: 'flex-start', marginTop: 12, backgroundColor: c.accent, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 16 },
+    retryBtn: { alignSelf: 'flex-start', marginTop: 12, backgroundColor: c.navyFill, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 16 },
     retryText: { color: c.onAccent, fontFamily: F.b, fontSize: 13 },
     modeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8, paddingLeft: 4 },
-    modeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, borderWidth: 1, borderColor: c.accentSoft, backgroundColor: c.accentSoft, paddingVertical: 6, paddingHorizontal: 12 },
-    modeChipOn: { backgroundColor: c.accent, borderColor: c.accent },
-    modeText: { color: c.accent, fontFamily: F.b, fontSize: 12.5 },
+    modeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, borderWidth: 1, borderColor: c.navySoft, backgroundColor: c.navySoft, paddingVertical: 6, paddingHorizontal: 12 },
+    modeChipOn: { backgroundColor: c.navyFill, borderColor: c.navyFill },
+    modeText: { color: c.navy, fontFamily: F.b, fontSize: 12.5 },
     modeHint: { flex: 1, color: c.muted, fontFamily: F.m, fontSize: 12 },
     recentHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
     recentTitle: { color: c.muted, fontFamily: F.b, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
-    recentAll: { color: c.accent, fontFamily: F.b, fontSize: 13 },
+    recentAll: { color: c.navy, fontFamily: F.b, fontSize: 13 },
     histRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line },
-    histIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
+    histIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: c.navySoft, alignItems: 'center', justifyContent: 'center' },
     histTitle: { color: c.text, fontFamily: F.sb, fontSize: 14.5, lineHeight: 19 },
     histSub: { color: c.faint, fontFamily: F.m, fontSize: 12, marginTop: 2 },
-    histNew: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.accent, borderRadius: 999, paddingVertical: 12, marginTop: 6, marginBottom: 8 },
+    histNew: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.navyFill, borderRadius: 999, paddingVertical: 12, marginTop: 6, marginBottom: 8 },
     histNewText: { color: c.onAccent, fontFamily: F.b, fontSize: 14 },
     histEmpty: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 20, textAlign: 'center' },
     histNote: { color: c.faint, fontFamily: F.m, fontSize: 12, marginTop: 16, lineHeight: 17 },

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { IconCalendarPlus, IconChevronLeft, IconChevronRight, IconClock } from './Icons';
+import { Gecis } from './Gecis';
 import { F, type Colors } from './theme';
 import { CB_MEETINGS, loadCbMeetings, trParts, type CbMeeting } from './cb';
 
@@ -134,6 +135,7 @@ export function CalendarScreen({
 
       {next && (
         <View style={s.countCard}>
+          <Gecis c={c} r={24} />
           <View style={{ flex: 1 }}>
             <Text style={s.countLabel}>Sıradaki {next.kind === 'cb' ? 'faiz kararı' : next.major ? 'ana gösterge' : 'yayın'}</Text>
             <Text style={s.countTitle} numberOfLines={2}>{short(next.title)}</Text>
@@ -183,7 +185,7 @@ export function CalendarScreen({
             const isToday = iso === todayIso;
             return (
               <Pressable key={iso} style={s.cell} onPress={() => setSelected(iso)}>
-                <View style={[s.dayCircle, isToday && !isSel && { borderWidth: 1.5, borderColor: c.accent }, isSel && { backgroundColor: c.accent }]}>
+                <View style={[s.dayCircle, isToday && !isSel && { borderWidth: 1.5, borderColor: c.navyFill }, isSel && { backgroundColor: c.navyFill }]}>
                   <Text style={[s.dayNum, iso < todayIso && { color: c.faint }, isSel && { color: c.onAccent, fontFamily: F.b }]}>{Number(iso.slice(8))}</Text>
                 </View>
                 <View style={s.dots}>
@@ -217,7 +219,7 @@ export function CalendarScreen({
             </View>
             {!e.past && (
               <Pressable onPress={() => addToCalendar(e)} hitSlop={8} style={s.addBtn}>
-                <IconCalendarPlus size={18} color={c.accent} />
+                <IconCalendarPlus size={18} color={c.navy} />
               </Pressable>
             )}
             {e.past && e.item && <IconChevronRight size={18} color={c.faint} />}
@@ -255,7 +257,7 @@ const makeStyles = (c: Colors) =>
     head: { paddingTop: 22, paddingBottom: 18 },
     title: { color: c.text, fontFamily: F.xb, fontSize: 32, letterSpacing: -0.8 },
     sub: { color: c.muted, fontFamily: F.m, fontSize: 14, marginTop: 4 },
-    countCard: { flexDirection: 'row', backgroundColor: c.accent, borderRadius: 24, padding: 18, gap: 12 },
+    countCard: { flexDirection: 'row', backgroundColor: c.gecis1, borderRadius: 24, padding: 18, gap: 12 },
     countLabel: { color: c.onAccent, opacity: 0.8, fontFamily: F.sb, fontSize: 12 },
     countTitle: { color: c.onAccent, fontFamily: F.xb, fontSize: 20, lineHeight: 25, marginTop: 4, letterSpacing: -0.4 },
     countDate: { color: c.onAccent, opacity: 0.85, fontFamily: F.m, fontSize: 13, marginTop: 4 },
@@ -264,11 +266,11 @@ const makeStyles = (c: Colors) =>
     countAdd: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     countAddText: { color: c.onAccent, fontFamily: F.sb, fontSize: 12 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16, marginBottom: 12 },
-    chip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: c.surface },
-    chipActive: { backgroundColor: c.text },
+    chip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: c.surface, boxShadow: c.golge },
+    chipActive: { backgroundColor: c.navyFill },
     chipText: { color: c.text, fontFamily: F.sb, fontSize: 14 },
-    chipTextActive: { color: c.bg },
-    monthCard: { backgroundColor: c.surface, borderRadius: 24, padding: 14 },
+    chipTextActive: { color: c.onAccent },
+    monthCard: { backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 24, padding: 14 },
     monthHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
     navBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     monthTitle: { color: c.text, fontFamily: F.b, fontSize: 16 },
@@ -282,11 +284,11 @@ const makeStyles = (c: Colors) =>
     dot: { width: 5, height: 5, borderRadius: 3 },
     section: { color: c.faint, fontFamily: F.b, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 24, marginBottom: 10 },
     empty: { color: c.muted, fontFamily: F.m, fontSize: 14 },
-    evCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderRadius: 18, padding: 14, marginBottom: 8 },
+    evCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 18, padding: 14, marginBottom: 8 },
     evBar: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
     evTitle: { color: c.text, fontFamily: F.b, fontSize: 15 },
     evMeta: { color: c.muted, fontFamily: F.m, fontSize: 12, marginTop: 3 },
-    addBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
+    addBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.navySoft, alignItems: 'center', justifyContent: 'center' },
     upRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
     upDate: { width: 44, alignItems: 'center' },
     upDay: { color: c.text, fontFamily: F.xb, fontSize: 18 },

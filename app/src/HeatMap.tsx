@@ -128,9 +128,9 @@ const makeStyles = (c: Colors) =>
   StyleSheet.create({
     seg: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 999, padding: 4, marginBottom: 12 },
     segItem: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
-    segOn: { backgroundColor: c.raised, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
+    segOn: { backgroundColor: c.navyFill },
     segText: { color: c.muted, fontFamily: F.sb, fontSize: 14 },
-    segTextOn: { color: c.text },
+    segTextOn: { color: c.onAccent },
     lead: { color: c.muted, fontFamily: F.m, fontSize: 13, lineHeight: 19 },
     legend: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 12 },
     legBox: { width: 22, height: 12, borderRadius: 3 },

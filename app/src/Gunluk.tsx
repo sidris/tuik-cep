@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MiniChart } from './Chart';
 import { Durum, Ekran, MAVI, ortak } from './Ekran';
 import { IconClose } from './Icons';
+import { Gecis } from './Gecis';
 import { api } from './kimlik';
 import { trParts } from './cb';
 import { F, type Colors } from './theme';
@@ -62,7 +63,7 @@ export function PpkGunu({ c, visible, onClose, token, onKarar, onAsk }: { c: Col
             <Text style={[s.govde, { fontSize: 13.5, marginTop: 4 }]}>{x.simdi}</Text>
           </View>
         ))}
-        <Pressable onPress={() => { onClose(); onKarar(k.id); }} hitSlop={8}><Text style={[s.cipYazi, { color: c.accent, marginTop: 12 }]}>Karar metnini aç ›</Text></Pressable>
+        <Pressable onPress={() => { onClose(); onKarar(k.id); }} hitSlop={8}><Text style={[s.cipYazi, { color: c.navy, marginTop: 12 }]}>Karar metnini aç ›</Text></Pressable>
       </View>
     </>
   );
@@ -72,6 +73,7 @@ export function PpkGunu({ c, visible, onClose, token, onKarar, onAsk }: { c: Col
       {v && !busy && (
         <>
           <View style={s.kirmizi}>
+            <Gecis c={c} r={22} />
             <Text style={{ color: '#FFFFFF', fontFamily: F.sb, fontSize: 13 }}>{v.aciklandi ? 'Karar açıklandı' : t && !t.gecti ? 'Karara kalan süre' : t?.bugun ? 'Karar bekleniyor' : 'Politika faizi'}</Text>
             <Text style={{ color: '#FFFFFF', fontFamily: F.xb, fontSize: 38, letterSpacing: -1 }}>{!v.aciklandi && t && !t.gecti ? geriSayim(t.zaman, now) : v.faiz_metin}</Text>
             <View style={{ flexDirection: 'row', gap: 24, marginTop: 10 }}>
@@ -204,8 +206,8 @@ export function YokkenKart({ c, v, bulten, onAc, onKapat }: { c: Colors; v: Yokk
   const s = ortak(c);
   const p = [bulten && `${bulten} bülten`, v.veriler.length && `${v.veriler.length} yeni veri`, v.kararlar.length && `${v.kararlar.length} faiz kararı`].filter(Boolean).join(', ');
   return (
-    <Pressable onPress={onAc} style={({ pressed }) => [s.panel, { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.accentSoft }, pressed && { opacity: 0.85 }]}>
-      <View style={{ flex: 1 }}><Text style={[s.ad, { color: c.accent, fontFamily: F.xb, fontSize: 15 }]}>Son {v.gun} günde ne değişti?</Text><Text style={[s.kucuk, { color: c.text }]}>{p || 'Piyasalardaki değişime bak'}</Text></View>
+    <Pressable onPress={onAc} style={({ pressed }) => [s.panel, { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.navySoft }, pressed && { opacity: 0.85 }]}>
+      <View style={{ flex: 1 }}><Text style={[s.ad, { color: c.navy, fontFamily: F.xb, fontSize: 15 }]}>Son {v.gun} günde ne değişti?</Text><Text style={[s.kucuk, { color: c.text }]}>{p || 'Piyasalardaki değişime bak'}</Text></View>
       <Pressable onPress={onKapat} hitSlop={12} accessibilityLabel="Kapat"><IconClose size={16} color={c.muted} /></Pressable>
     </Pressable>
   );
@@ -245,7 +247,7 @@ export function BrifingAyar({ c, token, favs }: { c: Colors; token: string | nul
   };
   // Favoriler değişince, brifingde favoriler açıksa liste güncellensin
   useEffect(() => { if (b?.bolumler.includes('favori')) yaz({}); }, [favs.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cip = (on: boolean, l: string, f: () => void) => <Pressable key={l} onPress={f} style={[s.cip, { backgroundColor: c.raised }, on && s.cipAcik]}><Text style={[s.cipYazi, on && s.cipYaziAcik]}>{l}</Text></Pressable>;
+  const cip = (on: boolean, l: string, f: () => void) => <Pressable key={l} onPress={f} style={[s.cip, { backgroundColor: c.raised, boxShadow: 'none' }, on && s.cipAcik]}><Text style={[s.cipYazi, on && s.cipYaziAcik]}>{l}</Text></Pressable>;
   return (
     <View style={[s.panel, { marginTop: 14 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>

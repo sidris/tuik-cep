@@ -1,4 +1,4 @@
-// Marka: beyaz "Veri Merkezi" yazısı, kurumsal kırmızı zemin. Açılış animasyonu da burada.
+// Marka: "Veri Merkezi" yazısı. Açılış animasyonu da burada.
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
@@ -6,10 +6,11 @@ import { useFonts, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, M
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { ACCENT } from './theme';
 
-export function Logo({ h = 40 }: { h?: number }) {
+// Uygulama içi logo: zeminsiz, tek satır kırmızı yazı. Uygulama simgesi ve açılış ekranı kırmızı zeminde beyaz kalır.
+export function Logo({ h = 18, renk = ACCENT }: { h?: number; renk?: string }) {
   return (
-    <View style={{ height: h, paddingHorizontal: h * 0.24, borderRadius: h * 0.28, backgroundColor: ACCENT, justifyContent: 'center' }} accessible accessibilityRole="image" accessibilityLabel="Veri Merkezi">
-      <Image source={require('../assets/logo-beyaz.png')} style={{ height: h * 0.62, width: h * 0.62 * (486 / 248) }} resizeMode="contain" fadeDuration={0} />
+    <View accessible accessibilityRole="image" accessibilityLabel="Veri Merkezi">
+      <Image source={require('../assets/logo-tek.png')} tintColor={renk} style={{ height: h, width: h * (742 / 106) }} resizeMode="contain" fadeDuration={0} />
     </View>
   );
 }

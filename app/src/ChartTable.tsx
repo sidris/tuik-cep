@@ -30,7 +30,7 @@ export function ChartTable({ t, c, first = 12 }: { t: Tablo; c: Colors; first?: 
       ))}
       {t.satirlar.length > first && (
         <Pressable onPress={() => setAll(!all)} hitSlop={6} style={{ paddingVertical: 10 }}>
-          <Text style={{ color: c.accent, fontFamily: F.b, fontSize: 13 }}>{all ? 'Daha az göster' : `Tümünü göster (${t.satirlar.length} satır)`}</Text>
+          <Text style={{ color: c.navy, fontFamily: F.b, fontSize: 13 }}>{all ? 'Daha az göster' : `Tümünü göster (${t.satirlar.length} satır)`}</Text>
         </Pressable>
       )}
       {!!t.not && <Text style={{ color: c.faint, fontFamily: F.m, fontSize: 11, marginTop: 4 }}>{t.not}</Text>}

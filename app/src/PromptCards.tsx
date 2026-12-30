@@ -11,6 +11,7 @@ import Constants from 'expo-constants';
 import { F, type Colors } from './theme';
 import { basliklar } from './kimlik';
 import { IconArrowUp, IconBank, IconExchange, IconGauge, IconGlobe } from './Icons';
+import { Gecis } from './Gecis';
 
 export type Oneri = { soru: string; kisa?: string; oncelik?: number; neden?: string };
 export type KatKey = 'enflasyon' | 'para' | 'piyasa' | 'makro';
@@ -82,10 +83,10 @@ export function useOneriler(token: string | null) {
 const birlestir = (o: Partial<Record<KatKey, Oneri[]>>) =>
   Object.fromEntries((Object.keys(YEDEK) as KatKey[]).map((k) => [k, o[k] && o[k]!.length ? o[k]! : YEDEK[k]])) as Record<KatKey, Oneri[]>;
 
-const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, delay, aktif, azHareket, onSend, h }: {
-  h: number; c: Colors; title: string; Icon: typeof IconGauge; sorular: Oneri[]; period: number; delay: number; aktif: boolean; azHareket: boolean; onSend: (q: string) => void;
+const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, delay, aktif, azHareket, onSend, h, sira }: {
+  h: number; sira: number; c: Colors; title: string; Icon: typeof IconGauge; sorular: Oneri[]; period: number; delay: number; aktif: boolean; azHareket: boolean; onSend: (q: string) => void;
 }) {
-  const s = styles(c);
+  const s = styles(c), dolu = sira === 0;
   const [i, setI] = useState(0);
   const iRef = useRef(0);
   const op = useRef(new Animated.Value(1)).current;
@@ -122,24 +123,25 @@ const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, d
   const o = sorular[Math.min(i, sorular.length - 1)];
   return (
     <Pressable
-      style={({ pressed }) => [s.card, { height: h }, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [s.card, sira === 3 && { backgroundColor: c.navySoft }, { height: h }, pressed && { opacity: 0.8 }]}
       onPress={() => { const q = listRef.current[iRef.current]?.soru; if (q) onSend(q); }}
       accessibilityRole="button"
       accessibilityLabel={`${title}: ${o?.soru ?? ''}`}
     >
+      {dolu && <Gecis c={c} r={26} />}
       <View style={s.top}>
-        <View style={s.iconWrap}>
-          <Icon size={22} color={c.accent} />
+        <View style={[s.iconWrap, { backgroundColor: dolu ? 'rgba(255,255,255,0.2)' : sira === 3 ? c.surface : c.navySoft }]}>
+          <Icon size={22} color={dolu ? c.onAccent : c.navy} />
         </View>
         <View style={s.go}>
-          <IconArrowUp size={16} color={c.accent} />
+          <IconArrowUp size={16} color={c.navy} />
         </View>
       </View>
-      <Text style={s.title} numberOfLines={1}>{title}</Text>
+      <Text style={[s.title, dolu && { color: c.onAccent }]} numberOfLines={1}>{title}</Text>
       <View style={[s.qBox, { height: h - 108 }]}>
         <Animated.View style={{ opacity: op, transform: [{ translateY: ty }] }}>
-          {!!o?.neden && <Text style={s.neden} numberOfLines={1}>● {o.neden}</Text>}
-          <Text style={s.q} numberOfLines={Math.floor((h - 108 - (o?.neden ? 15 : 0)) / 18.5)} maxFontSizeMultiplier={1.15} adjustsFontSizeToFit minimumFontScale={0.8}>{o?.kisa || o?.soru}</Text>
+          {!!o?.neden && <Text style={[s.neden, dolu && { color: c.onAccent }]} numberOfLines={1}>● {o.neden}</Text>}
+          <Text style={[s.q, dolu && { color: c.onAccent }]} numberOfLines={Math.floor((h - 108 - (o?.neden ? 15 : 0)) / 18.5)} maxFontSizeMultiplier={1.15} adjustsFontSizeToFit minimumFontScale={0.8}>{o?.kisa || o?.soru}</Text>
         </Animated.View>
       </View>
     </Pressable>
@@ -159,8 +161,8 @@ export function PromptCards({ c, token, onSend, cardH = 202 }: { cardH?: number;
   const s = styles(c);
   return (
     <View style={s.grid}>
-      {KARTLAR.map((k) => (
-        <PromptCard key={k.key} h={cardH} c={c} title={k.title} Icon={k.Icon} sorular={havuz[k.key]} period={k.period} delay={k.delay} aktif={aktif} azHareket={azHareket} onSend={onSend} />
+      {KARTLAR.map((k, i) => (
+        <PromptCard key={k.key} sira={i} h={cardH} c={c} title={k.title} Icon={k.Icon} sorular={havuz[k.key]} period={k.period} delay={k.delay} aktif={aktif} azHareket={azHareket} onSend={onSend} />
       ))}
     </View>
   );
@@ -169,9 +171,9 @@ export function PromptCards({ c, token, onSend, cardH = 202 }: { cardH?: number;
 const styles = (c: Colors) =>
   StyleSheet.create({
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-    card: { width: '48.5%', height: 202, backgroundColor: c.surface, borderRadius: 26, padding: 16, overflow: 'hidden' },
+    card: { width: '48.5%', height: 202, backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 26, padding: 16, overflow: 'hidden' },
     top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-    iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
+    iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: c.navySoft, alignItems: 'center', justifyContent: 'center' },
     go: { width: 30, height: 30, borderRadius: 15, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     title: { color: c.text, fontFamily: F.b, fontSize: 14.5, letterSpacing: -0.2, marginTop: 12 },
     qBox: { height: 94, marginTop: 6, overflow: 'hidden' },
