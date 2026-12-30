@@ -12,7 +12,6 @@ import { F, type Colors } from './theme';
 import { basliklar } from './kimlik';
 import { IconArrowUp, IconBank, IconExchange, IconGauge, IconGlobe } from './Icons';
 import { Bas } from './Hareket';
-import { Gecis } from './Gecis';
 
 export type Oneri = { soru: string; kisa?: string; oncelik?: number; neden?: string };
 export type KatKey = 'enflasyon' | 'para' | 'piyasa' | 'makro';
@@ -87,7 +86,8 @@ const birlestir = (o: Partial<Record<KatKey, Oneri[]>>) =>
 const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, delay, aktif, azHareket, onSend, h, sira }: {
   h: number; sira: number; c: Colors; title: string; Icon: typeof IconGauge; sorular: Oneri[]; period: number; delay: number; aktif: boolean; azHareket: boolean; onSend: (q: string) => void;
 }) {
-  const s = styles(c), dolu = sira === 0;
+  // Çapraz iki kart yumuşak lacivert tonunda, diğer ikisi beyaz
+  const s = styles(c), dolu = sira === 0 || sira === 3;
   const [i, setI] = useState(0);
   const iRef = useRef(0);
   const op = useRef(new Animated.Value(1)).current;
@@ -124,25 +124,24 @@ const PromptCard = memo(function PromptCard({ c, title, Icon, sorular, period, d
   const o = sorular[Math.min(i, sorular.length - 1)];
   return (
     <Bas
-      style={[s.card, sira === 3 && { backgroundColor: c.navySoft }, { height: h }]}
+      style={[s.card, dolu && { backgroundColor: c.navySoft }, { height: h }]}
       onPress={() => { const q = listRef.current[iRef.current]?.soru; if (q) onSend(q); }}
       accessibilityRole="button"
       accessibilityLabel={`${title}: ${o?.soru ?? ''}`}
     >
-      {dolu && <Gecis c={c} r={26} />}
       <View style={s.top}>
-        <View style={[s.iconWrap, { backgroundColor: dolu ? 'rgba(255,255,255,0.2)' : sira === 3 ? c.surface : c.navySoft }]}>
-          <Icon size={22} color={dolu ? c.onAccent : c.navy} />
+        <View style={[s.iconWrap, { backgroundColor: dolu ? c.surface : c.navySoft }]}>
+          <Icon size={22} color={c.navy} />
         </View>
         <View style={s.go}>
           <IconArrowUp size={16} color={c.navy} />
         </View>
       </View>
-      <Text style={[s.title, dolu && { color: c.onAccent }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{title}</Text>
+      <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{title}</Text>
       <View style={[s.qBox, { height: h - 108 }]}>
         <Animated.View style={{ opacity: op, transform: [{ translateY: ty }] }}>
-          {!!o?.neden && <Text style={[s.neden, dolu && { color: c.onAccent }]} numberOfLines={1}>● {o.neden}</Text>}
-          <Text style={[s.q, dolu && { color: c.onAccent }]} numberOfLines={Math.floor((h - 108 - (o?.neden ? 15 : 0)) / 18.5)} maxFontSizeMultiplier={1.15} adjustsFontSizeToFit minimumFontScale={0.8}>{o?.kisa || o?.soru}</Text>
+          {!!o?.neden && <Text style={s.neden} numberOfLines={1}>● {o.neden}</Text>}
+          <Text style={s.q} numberOfLines={Math.floor((h - 108 - (o?.neden ? 15 : 0)) / 18.5)} maxFontSizeMultiplier={1.15} adjustsFontSizeToFit minimumFontScale={0.8}>{o?.kisa || o?.soru}</Text>
         </Animated.View>
       </View>
     </Bas>

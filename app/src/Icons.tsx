@@ -197,6 +197,14 @@ export const IconBank = ({ size, color, stroke = 1.8 }: P) => (
   </Svg>
 );
 
+export const IconSoru = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx="12" cy="12" r="8.5" stroke={color} strokeWidth={stroke} />
+    <Path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
+    <Circle cx="12" cy="16.4" r="1.1" fill={color} />
+  </Svg>
+);
+
 export const IconKontrol = ({ size, color, stroke = 1.8 }: P) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6L12 3z" stroke={color} strokeWidth={stroke} strokeLinejoin="round" />

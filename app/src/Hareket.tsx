@@ -2,7 +2,6 @@
 // Telefonda "animasyonları azalt" açıksa hepsi anında gerçekleşir.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import type { IconSpark } from './Icons';
 import { F, type Colors } from './theme';
 
@@ -10,7 +9,6 @@ let az = false;
 AccessibilityInfo.isReduceMotionEnabled().then((v) => { az = v; }).catch(() => {});
 AccessibilityInfo.addEventListener('reduceMotionChanged', (v) => { az = v; });
 
-const tik = () => { try { Haptics.selectionAsync().catch(() => {}); } catch {} };
 const kay = (v: Animated.Value, toValue: number) => { if (az) v.setValue(toValue); else Animated.spring(v, { toValue, stiffness: 260, damping: 26, mass: 0.9, useNativeDriver: true }).start(); };
 
 // Ekrana girerken hafifçe kayarak belirir. Yeniden oynaması için key değiştirilir.
@@ -22,6 +20,16 @@ export function Giris({ dx = 0, dy = 0, style, children }: { dx?: number; dy?: n
       {children}
     </Animated.View>
   );
+}
+
+// Alt menü sayfası: bir kez açılınca bellekte kalır, geçişte yeniden kurulmaz; kaydırma yeri korunur ve yumuşakça belirir.
+export function Sekme({ acik, children }: { acik: boolean; children: ReactNode }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!acik) { v.setValue(0); return; }
+    if (az) v.setValue(1); else Animated.timing(v, { toValue: 1, duration: 170, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [acik, v]);
+  return <Animated.View style={[StyleSheet.absoluteFill, { opacity: v, display: acik ? 'flex' : 'none' }]}>{children}</Animated.View>;
 }
 
 const ABasilan = Animated.createAnimatedComponent(Pressable);
@@ -41,7 +49,7 @@ export function Secici<T extends string>({ c, liste, secili, onSec, style }: { c
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[{ flexDirection: 'row', backgroundColor: c.surface, boxShadow: c.golge, borderRadius: 999, padding: 4, marginBottom: 14 }, style]}>
       {en > 0 && <Animated.View style={{ position: 'absolute', left: 4, top: 4, bottom: 4, width: en, borderRadius: 999, overflow: 'hidden', backgroundColor: c.navyFill, transform: [{ translateX: x }] }} />}
       {liste.map(([k, ad]) => (
-        <Pressable key={k} onPress={() => { if (k !== secili) { tik(); onSec(k); } }} accessibilityRole="tab" accessibilityState={{ selected: k === secili }} style={{ flex: 1, alignItems: 'center', paddingVertical: 9 }}>
+        <Pressable key={k} onPress={() => { if (k !== secili) onSec(k); }} accessibilityRole="tab" accessibilityState={{ selected: k === secili }} style={{ flex: 1, alignItems: 'center', paddingVertical: 9 }}>
           <Text numberOfLines={1} style={{ color: k === secili ? c.onAccent : c.muted, fontFamily: k === secili ? F.b : F.sb, fontSize: 14 }}>{ad}</Text>
         </Pressable>
       ))}
@@ -74,7 +82,7 @@ export function AltMenu<T extends string>({ c, liste, secili, onSec, alt }: { c:
       {liste.map(({ key, label, Icon }) => {
         const acik = key === secili;
         return (
-          <Pressable key={key} style={st.oge} onPress={() => { if (!acik) tik(); onSec(key); }} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: acik }} accessibilityLabel={label}>
+          <Pressable key={key} style={st.oge} onPress={() => onSec(key)} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: acik }} accessibilityLabel={label}>
             <Ikon Icon={Icon} acik={acik} c={c} />
             <Text style={{ color: acik ? c.text : c.faint, fontFamily: acik ? F.b : F.sb, fontSize: 11.5 }}>{label}</Text>
           </Pressable>

@@ -32,12 +32,13 @@ type Boyut = { w: number; h: number };
 const SHORT: Record<string, string> = { tufe: 'Yıllık TÜFE', altin: 'Altın (ons)', ufe: 'Yıllık Yİ-ÜFE', rezerv: 'TCMB rezervi', beklenti: 'TÜFE beklentisi', aylik_tufe: 'Aylık TÜFE', aylik_ufe: 'Aylık Yİ-ÜFE', usd: 'USD/TL', eur: 'EUR/TL', brent: 'Brent petrol' };
 
 type Hex = `#${string}`;
-type Pal = { bg: Hex; ink: Hex; muted: Hex; faint: Hex; line: Hex; upBg: Hex; downBg: Hex; flatBg: Hex; panel: Hex };
-const LIGHT: Pal = { bg: '#FFFFFF', ink: '#121417', muted: '#5F646C', faint: '#9AA0A8', line: '#EEF0F2', upBg: '#FCE6EB', downBg: '#E6EFFB', flatBg: '#F0F1F3', panel: '#F6F7F5' };
-const DARK: Pal = { bg: '#15171A', ink: '#F1F2F3', muted: '#A7ACB4', faint: '#6B7078', line: '#24272C', upBg: '#3A1620', downBg: '#16263D', flatBg: '#24272C', panel: '#1D2024' };
+type Pal = { ust: Hex; alt: Hex; kirmizi: Hex; koyu: Hex; bg: Hex; ink: Hex; muted: Hex; faint: Hex; line: Hex; upBg: Hex; downBg: Hex; flatBg: Hex; panel: Hex; vurgu: Hex; mavi: Hex };
+// Uygulamayla aynı: soğuk griden açık pembeye zemin, beyaz panolar, kırmızı geçişli başlık. bg: pano rengi
+const LIGHT: Pal = { ust: '#E3EAF1', alt: '#FCECF0', kirmizi: '#D50032', koyu: '#930023', bg: '#FFFFFF', ink: '#1C3144', muted: '#5E6E7D', faint: '#7F8E9B', line: '#E9EEF2', upBg: '#FCE3E9', downBg: '#E4EDFA', flatBg: '#E9EEF2', panel: '#FFFFFF', vurgu: ACCENT, mavi: BLUE };
+const DARK: Pal = { ust: '#15202B', alt: '#1D1318', kirmizi: '#C4002E', koyu: '#7A001D', bg: '#1C2630', ink: '#F1F4F6', muted: '#A3B0BC', faint: '#7C8A97', line: '#2A3641', upBg: '#3E1824', downBg: '#182A42', flatBg: '#2A3641', panel: '#1C2630', vurgu: '#FF6B8A', mavi: '#86B4F6' };
 
 // Sabit ölçüler: her satırda grafik aynı genişlik/yükseklikte, değer sütunu sabit genişlikte → grafikler aynı dikey hizada
-const SW = 64, SH = 26, VW = 96, ROW_H = 40, GHEAD = 26, GITEM = 42, CHROME = 72;
+const SW = 64, SH = 26, VW = 96, ROW_H = 40, GHEAD = 26, GITEM = 42, CHROME = 96, GBOS = 12;
 
 const AYK = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -74,7 +75,7 @@ const bosSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${
 
 function Row({ k, p, last }: { k: WCard; p: Pal; last: boolean }) {
   const up = k.degisim.yon > 0, down = k.degisim.yon < 0;
-  const col = up ? ACCENT : down ? BLUE : p.muted;
+  const col = up ? p.vurgu : down ? p.mavi : p.muted;
   const data = (k.kisa ?? k.grafik?.series[0].data ?? []).filter((v): v is number => v != null);
   const svg = spark(data, col, SW, SH) ?? bosSvg;
   const canli = k.anlik?.mod === 'ana' ? k.anlik : null;
@@ -131,9 +132,9 @@ function GSatir({ o, p }: { o: GOge; p: Pal }) {
         <TextWidget text={zaman} maxLines={1} truncate="END" style={{ fontSize: 10, color: p.faint, marginTop: 1 }} />
       </FlexWidget>
       <FlexWidget style={{ flexDirection: 'column', alignItems: 'flex-end', marginLeft: 8 }}>
-        {sag1 ? <TextWidget text={sag1} maxLines={1} style={{ fontSize: o.tur === 'karar' ? 11 : 13.5, fontWeight: '800', color: o.tur === 'karar' ? ACCENT : p.ink, textAlign: 'right' }} /> : null}
+        {sag1 ? <TextWidget text={sag1} maxLines={1} style={{ fontSize: o.tur === 'karar' ? 11 : 13.5, fontWeight: '800', color: o.tur === 'karar' ? p.vurgu : p.ink, textAlign: 'right' }} /> : null}
         {sag2 ? <TextWidget text={sag2} maxLines={1} style={{ fontSize: 10, color: p.muted, marginTop: 1, textAlign: 'right' }} /> : null}
-        {!sag1 && !sag2 ? <TextWidget text="Analiz ›" style={{ fontSize: 10.5, fontWeight: '700', color: ACCENT }} /> : null}
+        {!sag1 && !sag2 ? <TextWidget text="Analiz ›" style={{ fontSize: 10.5, fontWeight: '700', color: p.vurgu }} /> : null}
       </FlexWidget>
     </FlexWidget>
   );
@@ -143,9 +144,9 @@ function Gundem({ g, p, adet }: { g: { baslik: string; ogeler: GOge[] }; p: Pal;
   const ogeler = g.ogeler.slice(0, adet);
   if (!ogeler.length) return null;
   return (
-    <FlexWidget style={{ flexDirection: 'column', width: 'match_parent', backgroundColor: p.panel, borderRadius: 16, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 2, marginTop: 6 }}>
+    <FlexWidget style={{ flexDirection: 'column', width: 'match_parent', backgroundColor: p.panel, borderRadius: 18, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 2, marginTop: 8 }}>
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', height: GHEAD - 6 }}>
-        <TextWidget text={g.baslik.toLocaleUpperCase('tr-TR')} maxLines={1} style={{ fontSize: 10, fontWeight: '800', color: ACCENT, letterSpacing: 0.4 }} />
+        <TextWidget text={g.baslik.toLocaleUpperCase('tr-TR')} maxLines={1} style={{ fontSize: 10, fontWeight: '800', color: p.vurgu, letterSpacing: 0.4 }} />
       </FlexWidget>
       {ogeler.map((o, i) => <GSatir key={`${o.ad}${i}`} o={o} p={p} />)}
     </FlexWidget>
@@ -169,9 +170,9 @@ export function yerlesim(h: number, kartSayisi: number, gundemSayisi: number) {
   const alan = Math.max(0, h - CHROME);
   const tam = Math.min(kartSayisi, WIDGET_MAX);
   let gundem = 0, kalan = alan - tam * ROW_H;
-  if (gundemSayisi && kalan >= GHEAD + GITEM + 10) {
-    gundem = Math.min(4, gundemSayisi, Math.floor((kalan - GHEAD - 10) / GITEM));
-    kalan -= GHEAD + 10 + gundem * GITEM;
+  if (gundemSayisi && kalan >= GHEAD + GITEM + GBOS) {
+    gundem = Math.min(4, gundemSayisi, Math.floor((kalan - GHEAD - GBOS) / GITEM));
+    kalan -= GHEAD + GBOS + gundem * GITEM;
   }
   if (kalan < 0) return { satir: Math.max(1, Math.floor(alan / ROW_H)), gundem: 0 };
   return { satir: Math.min(kartSayisi, tam + Math.floor(kalan / ROW_H)), gundem };
@@ -189,27 +190,30 @@ export function VeriWidget({ data, dark = false, note, ids = DEFAULT_WIDGET, bus
   const eski = !!alindi && Date.now() - Date.parse(alindi) > 3 * 3600000;
   const durum = !alindi ? '' : hata || eski ? `Son başarılı güncelleme ${bugun(alindi) ? hhmm(alindi) : new Date(alindi).toLocaleDateString('tr-TR')} · güncel olmayabilir` : `Güncellendi ${hhmm(alindi)}`;
   return (
-    <FlexWidget clickAction="OPEN_APP" style={{ height: 'match_parent', width: 'match_parent', backgroundColor: p.bg, borderRadius: 24, flexDirection: 'column' }}>
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', backgroundColor: ACCENT, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 14, paddingVertical: 10 }}>
-        <TextWidget text="Veri Merkezi" style={{ fontSize: 13, fontWeight: '800', color: '#FFFFFF' }} />
+    <FlexWidget clickAction="OPEN_APP" style={{ height: 'match_parent', width: 'match_parent', backgroundGradient: { from: p.ust, to: p.alt, orientation: 'TOP_BOTTOM' }, borderRadius: 26, flexDirection: 'column', paddingHorizontal: 8, paddingTop: 8 }}>
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', height: 42, backgroundGradient: { from: p.kirmizi, to: p.koyu, orientation: 'TL_BR' }, borderRadius: 18, paddingHorizontal: 14 }}>
+        <TextWidget text="Veri Merkezi" style={{ fontSize: 14.5, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2 }} />
         <FlexWidget style={{ flex: 1 }} />
         {data?.ppk ? (
-          <FlexWidget style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
-            <TextWidget text={`Politika faizi %${String(data.ppk.faiz).replace('.', ',')}`} style={{ fontSize: 10.5, fontWeight: '700', color: '#FFFFFF' }} />
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <TextWidget text="Politika faizi" style={{ fontSize: 10.5, fontWeight: '500', color: '#FFD9E1', marginRight: 6 }} />
+            <TextWidget text={`%${String(data.ppk.faiz).replace('.', ',')}`} style={{ fontSize: 16, fontWeight: '800', color: '#FFFFFF' }} />
           </FlexWidget>
         ) : null}
       </FlexWidget>
-      <FlexWidget style={{ flex: 1, flexDirection: 'column', width: 'match_parent', paddingHorizontal: 14, paddingTop: 2 }}>
-        {cards.length ? cards.map((k, i) => <Row key={k.id} k={k} p={p} last={i === cards.length - 1} />) : (
-          <TextWidget text={note ?? 'Veriler için uygulamayı bir kez aç.'} style={{ fontSize: 13, color: p.muted, marginTop: 10 }} />
-        )}
+      <FlexWidget style={{ flex: 1, flexDirection: 'column', width: 'match_parent', paddingTop: 8 }}>
+        <FlexWidget style={{ flexDirection: 'column', width: 'match_parent', backgroundColor: p.bg, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 3 }}>
+          {cards.length ? cards.map((k, i) => <Row key={k.id} k={k} p={p} last={i === cards.length - 1} />) : (
+            <TextWidget text={note ?? 'Veriler için uygulamayı bir kez aç.'} style={{ fontSize: 13, color: p.muted, marginVertical: 10 }} />
+          )}
+        </FlexWidget>
         {g && yer.gundem > 0 ? <Gundem g={g} p={p} adet={yer.gundem} /> : null}
       </FlexWidget>
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', paddingHorizontal: 14, paddingBottom: 10, paddingTop: 2 }}>
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', paddingHorizontal: 8, paddingBottom: 8, paddingTop: 4 }}>
         <TextWidget text={note && cards.length ? note : durum} maxLines={1} truncate="END" style={{ fontSize: 10, color: hata || eski ? WARN : p.faint }} />
         <FlexWidget style={{ flex: 1 }} />
-        <FlexWidget clickAction="YENILE" style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: p.flatBg }}>
-          <TextWidget text={busy ? 'Yenileniyor…' : '↻ Yenile'} style={{ fontSize: 10.5, fontWeight: '700', color: ACCENT }} />
+        <FlexWidget clickAction="YENILE" style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 11, backgroundColor: p.bg }}>
+          <TextWidget text={busy ? 'Yenileniyor…' : '↻ Yenile'} style={{ fontSize: 10.5, fontWeight: '700', color: p.vurgu }} />
         </FlexWidget>
       </FlexWidget>
     </FlexWidget>

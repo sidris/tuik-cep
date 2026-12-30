@@ -174,8 +174,9 @@ export async function refreshWidget(data?: Data) {
 }
 
 export function IndicatorsScreen({
-  c, token, onAsk, favs = [], onToggleFav, onNames, openId, onOpened,
+  c, token, onAsk, favs = [], onToggleFav, onNames, openId, onOpened, aktif = true,
 }: {
+  aktif?: boolean; // sekme görünüyor mu; dönüşte bayat veri sessizce tazelenir
   openId?: string | null; onOpened?: () => void;
   c: Colors; token: string | null; onAsk: (q: string) => void;
   favs?: string[]; onToggleFav?: (id: string) => void; onNames?: (m: Record<string, string>) => void;
@@ -226,6 +227,8 @@ export function IndicatorsScreen({
 
   const api = useCallback((path: string, init?: RequestInit) => apiCagir(token, path, init), [token]);
 
+  const [elle, setElle] = useState(false); // çekip yenilemede halka görünür, kendiliğinden tazelemede görünmez
+  const sonYukleme = useRef(0);
   const load = useCallback(async (fresh = false) => {
     if (!token) { setErr('Bu cihazın erişimi henüz açılmadı.'); return; }
     setLoading(true);
@@ -233,6 +236,7 @@ export function IndicatorsScreen({
     try {
       const j = await api(`/gostergeler${fresh ? '?yenile=1' : ''}`);
       setData(j);
+      sonYukleme.current = Date.now();
       AsyncStorage.setItem(K_IND, JSON.stringify(j)).catch(() => {});
       refreshWidget(j);
       if (!migrated.current) {
@@ -252,6 +256,7 @@ export function IndicatorsScreen({
       setLoading(false);
     }
   }, [token, api]);
+  useEffect(() => { if (aktif && sonYukleme.current && Date.now() - sonYukleme.current > 120000) load(); }, [aktif]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     AsyncStorage.getItem(K_IND).then((v) => { if (v) setData(JSON.parse(v)); }).catch(() => {});
@@ -412,7 +417,7 @@ export function IndicatorsScreen({
     <>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 28 }}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load(true)} colors={[c.accent]} tintColor={c.accent} />}
+        refreshControl={<RefreshControl refreshing={elle} onRefresh={() => { setElle(true); load(true).finally(() => setElle(false)); }} colors={[c.accent]} tintColor={c.accent} />}
       >
         <View style={s.head}>
           <View style={{ flex: 1 }}>

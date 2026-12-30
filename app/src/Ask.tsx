@@ -17,7 +17,7 @@ import { ShareableChart } from './ShareChart';
 import { ChartTable } from './ChartTable';
 import { F, type Colors } from './theme';
 import { basliklar } from './kimlik';
-import { IconArrowUp, IconBank, IconClock, IconClose, IconCompare, IconDoc, IconKontrol, IconMic, IconPlus, IconPulse, IconSpark } from './Icons';
+import { IconArrowUp, IconBank, IconClock, IconClose, IconCompare, IconDoc, IconKontrol, IconMic, IconPlus, IconPulse, IconSoru, IconSpark } from './Icons';
 import { Bas } from './Hareket';
 import Svg, { Polyline } from 'react-native-svg';
 import { PromptCards } from './PromptCards';
@@ -75,10 +75,11 @@ const ARACLAR: { id: AracId | 'toplanti'; ad: string; Icon: typeof IconDoc }[] =
 
 const newId = () => Math.random().toString(36).slice(2, 12);
 
-export type AracId = 'iddia' | 'zaman' | 'benzer' | 'senaryo' | 'ppk';
+export type AracId = 'yarisma' | 'iddia' | 'zaman' | 'benzer' | 'senaryo' | 'ppk';
 
-export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, onArac, ust, ppkBugun }: {
+export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, onArac, ust, ppkBugun, yarisma }: {
   onArac?: (a: AracId) => void; ust?: ReactNode; ppkBugun?: boolean;
+  yarisma?: { bekliyor: boolean } | null; // açıksa araçların başında durur
   c: Colors; token: string | null; tokenErr: string | null; name: string; pendingQ?: string | null; onPendingDone?: () => void;
 }) {
   const s = makeStyles(c);
@@ -424,6 +425,13 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
           {ust}
           <PromptCards c={c} token={token} onSend={(q) => send(q, 'sor')} cardH={cardH} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.araclar} contentContainerStyle={s.araclarIc}>
+            {yarisma && (
+              <Bas onPress={() => onArac?.('yarisma')} style={s.arac} accessibilityLabel={yarisma.bekliyor ? 'Günün soruları, bekliyor' : 'Günün soruları'}>
+                <IconSoru size={17} color={c.accent} />
+                <Text style={s.aracAd} maxFontSizeMultiplier={1.15}>Günün soruları</Text>
+                {yarisma.bekliyor && <View style={{ width: 8, height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: c.accent }} />}
+              </Bas>
+            )}
             {ARACLAR.filter((a) => a.id !== 'ppk' || !ppkBugun).map(({ id, ad, Icon }) => (
               <Bas key={id} onPress={() => (id === 'toplanti' ? toplantiAc() : onArac?.(id))} style={s.arac}>
                 <Icon size={17} color={c.accent} />
