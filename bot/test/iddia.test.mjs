@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { INDICATORS, onemliRevizyonlar, revizyonOzeti } from "../worker.js";
-import { sayiCoz, degerlendir, bultenDegerlendir, cevapTaslagi, sayfaOzeti, iddiaKontrol, istem, bultenRakamlari, duzelt } from "../iddia.js";
+import { sayiCoz, degerlendir, bultenDegerlendir, cevapTaslagi, sayfaOzeti, iddiaKontrol, istem, bultenRakamlari, duzelt, sureBasi, rakamBul } from "../iddia.js";
 
 const D = (id) => INDICATORS.find((d) => d.id === id);
 const ay = (b, v) => { let [y, m] = b.split("-").map(Number); return v.map((x) => { const t = `${y}-${String(m).padStart(2, "0")}-01`; if (++m > 12) { m = 1; y++; } return [t, x]; }); };
@@ -54,6 +54,15 @@ assert.equal(bultenDegerlendir({ tur: "uc", sayi: "%18,1" }, b).hukum, "belirsiz
 assert.equal(duzelt({ gosterge: "Yıllık TÜFE" }).gosterge, "tufe");
 assert.equal(duzelt({ gosterge: "politika faizi", rakam: "yok", donem: "yok" }).gosterge, "politika_faizi");
 assert.deepEqual([duzelt({ gosterge: "uydurma" }).gosterge, duzelt({ rakam: "b7-0" }).rakam, duzelt({ donem: "yok" }).donem], ["", "7-0", ""]);
+
+assert.equal(sureBasi("son iki yılın zirvesine çıktı", "2026-11-01"), "2024-11");
+assert.equal(sureBasi("son 18 ayın en düşüğü", "2026-11-01"), "2025-05");
+assert.equal(h({ tur: "uc", yon: "en_yuksek", alinti: "son 3 ayın zirvesi" }, D("issizlik"), isz).hukum, "dogru");
+const RL = [{ no: "1-0", etiket: "Genç nüfusta işsizlik oranı" }, { no: "1-1", etiket: "İpotekli konut satışları" }, { no: "1-2", etiket: "Konut satışları (yıllık)" }];
+assert.equal(rakamBul("Genç işsizliği", RL).no, "1-0");
+assert.equal(rakamBul("Konut satışı", RL).no, "1-2");
+assert.equal(rakamBul("Erkek işsizliği", RL), null);
+assert.equal(rakamBul("İşsizlik", RL), null);
 
 // akış: model metinde olmayan cümle ya da sayı uydurursa hüküm yok
 const feed = [{ id: 7, title: "İşgücü İstatistikleri", period: "Kasım 2026", url: "u", ai: { rakamlar: [b] } }];
