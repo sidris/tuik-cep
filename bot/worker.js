@@ -19,6 +19,7 @@ import { handleZaman, handleBenzer, uzunTazele, uzunVeri, zamanMakinesi, benzerD
 import { brifingGonder, brifingKomutu, handleTercih, handlePpk, handleYokken, handleSenaryo, ppkOncesi } from "./gunluk.js";
 import { handleIddia, iddiaKontrol, iddiaMetni } from "./iddia.js";
 import { menuMu, menuMesaji, ORNEKLER } from "./komutlar.js";
+import { akisli, aracAdimi, ADIMSIZ } from "./adimlar.js";
 import { handleYarisma, soruHavuzu } from "./yarisma.js";
 
 const SHORT = [["Tüketici Fiyat Endeksi", "TÜFE"], ["Yurt İçi Üretici Fiyat Endeksi", "Yİ-ÜFE"], ["Dönemsel Gayrisafi Yurt İçi Hasıla", "GSYH"]];
@@ -649,7 +650,7 @@ export function cleanHistory(history) {
   return out;
 }
 
-export async function answerQuestion(env, history, question, now = new Date(), budgetMs = 60000) {
+export async function answerQuestion(env, history, question, now = new Date(), budgetMs = 60000, adim = ADIMSIZ) {
   const t0 = Date.now();
   const today = todayTR(now);
   const contents = [...cleanHistory(history), { role: "user", parts: [{ text: question }] }];
@@ -666,7 +667,9 @@ export async function answerQuestion(env, history, question, now = new Date(), b
     if (last) {
       contents.push({ role: "user", parts: [{ text: "Araç kullanmadan, şimdiye kadar elde ettiğin verilerle soruyu yanıtla. Eksik kalan kısmı açıkça belirt." }] });
     }
-    const res = await gemini(env, contents, today, last);
+    const dusun = adim(round ? "Veriler değerlendiriliyor" : "Soru inceleniyor");
+    const res = await gemini(env, contents, today, last).catch((e) => { dusun(true); throw e; });
+    dusun();
     model = res.model;
     contents.push({ role: "model", parts: res.content.parts });
     const calls = res.content.parts.filter((p) => p.functionCall);
@@ -676,7 +679,10 @@ export async function answerQuestion(env, history, question, now = new Date(), b
     }
     const responses = [];
     // Aynı turdaki araç çağrıları birbirinden bağımsız: paralel çalıştır (toplantı brifinginde 5-8 gösterge)
-    const sonuclar = await Promise.all(calls.map((p) => runTool(env, p.functionCall.name, p.functionCall.args || {}).catch((e) => ({ hata: String((e && e.message) || e) }))));
+    const sonuclar = await Promise.all(calls.map((p) => {
+      const bitir = adim(...aracAdimi(p.functionCall.name, p.functionCall.args || {}));
+      return runTool(env, p.functionCall.name, p.functionCall.args || {}).catch((e) => ({ hata: String((e && e.message) || e) })).then((o) => { bitir(!!(o && o.hata)); return o; });
+    }));
     for (let i = 0; i < calls.length; i++) {
       const p = calls[i];
       const out = sonuclar[i];
@@ -2289,7 +2295,7 @@ export async function analiz(env, args, now = new Date()) {
   throw new Error("islem: korelasyon | gecikmeli_korelasyon | trend | mevsimsellik");
 }
 
-async function handleAppChat(env, request) {
+async function handleAppChat(env, request, adim = ADIMSIZ) {
   const device = request.headers.get("x-device") || "";
   if (!deviceAllowed(env, device)) {
     const n = String(env.EXPO_PUSH_TOKENS || "").split(",").map((s) => s.trim()).filter(Boolean).length;
@@ -2313,7 +2319,7 @@ async function handleAppChat(env, request) {
     if (!history.length && Array.isArray(body.gecmis)) history = tohumGecmis(body.gecmis);
     await sayac(env, toplanti ? "toplanti_app" : "soru_app").catch(() => {});
     await sayac(env, `cihaz:${device.slice(-6)}`).catch(() => {});
-    const res = await answerQuestion(env, history, toplanti ? toplantiSorusu(soru) : soru);
+    const res = await answerQuestion(env, history, toplanti ? toplantiSorusu(soru) : soru, new Date(), 60000, adim);
     await saveHistory(env, key, res.contents);
     return Response.json({
       yanit: res.text, grafikler: toplanti ? [] : res.charts || [], dogrulanamayan: res.unverified, model: res.model,
@@ -2743,7 +2749,7 @@ export default {
       return Response.json(out);
     }
 
-    if (url.pathname === "/chat" && request.method === "POST") return handleAppChat(env, request);
+    if (url.pathname === "/chat" && request.method === "POST") return akisli(request, (r, adim) => handleAppChat(env, r, adim));
     if (url.pathname === "/gostergeler") return handleIndicators(env, request);
     if (url.pathname === "/gundem") return handleGundem(env, request);
     if (url.pathname === "/alarmlar") return handleAlarms(env, request);
@@ -2765,7 +2771,7 @@ export default {
         if (url.pathname === "/yokken") return await handleYokken(env, url, device);
         if (url.pathname === "/senaryo") return await handleSenaryo(env, url);
         if (url.pathname === "/yarisma") return await handleYarisma(env);
-        if (url.pathname === "/iddia") return request.method === "POST" ? await handleIddia(env, request) : Response.json({ hata: "Geçersiz istek" }, { status: 405 });
+        if (url.pathname === "/iddia") return request.method === "POST" ? await akisli(request, (r, adim) => handleIddia(env, r, adim)) : Response.json({ hata: "Geçersiz istek" }, { status: 405 });
         return await handleTercih(env, request, device);
       } catch (e) {
         console.log(url.pathname, e && e.stack);

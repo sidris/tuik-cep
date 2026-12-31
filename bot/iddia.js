@@ -2,6 +2,7 @@
 // Yapay zekâ yalnızca metindeki iddiaları ayıklar ve hangi seriye ait olduğunu işaretler.
 // Hükmü (doğru / eksik bağlam / yanlış / doğrulanamadı) bu dosyadaki kurallar verir; eşleşmeyen hiçbir şeye "doğru" denmez.
 
+import { ADIMSIZ, aracAdimi } from "./adimlar.js";
 import { INDICATORS, rowsFor, seriTazele, fmtValue, trNum, todayTR, ppkDecisions, geminiSay, sayac } from "./worker.js";
 
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -332,22 +333,32 @@ export function cevapTaslagi(l) {
   return kotu.map((x) => `“${x.alinti}” ifadesi ${x.hukum === "yanlis" ? "resmî veriyle uyuşmamaktadır" : "eksik bağlam içermektedir"}. ${x.not}\nKaynak: ${x.kaynak}`).join("\n\n");
 }
 
-export async function iddiaKontrol(env, girdi, now = new Date()) {
+export async function iddiaKontrol(env, girdi, now = new Date(), adim = ADIMSIZ) {
   let metin = String(girdi.metin || "").trim().slice(0, 6000), okunan = null;
   if (!girdi.gorsel) {
     const adres = metin.match(/https?:\/\/\S+/);
     if (adres && metin.replace(adres[0], "").trim().length < 25) {
+      const oku = adim("Bağlantı okunuyor");
       okunan = await baglantiMetni(adres[0]).catch(() => "");
+      oku(okunan.length < 15);
       if (okunan.length < 15) return { hata: "Bu bağlantının içeriği okunamadı. Metni kopyalayıp yapıştır ya da ekran görüntüsünü paylaş." };
       metin = okunan;
     }
     if (metin.length < 8) return { hata: "Kontrol edilecek bir metin yaz ya da ekran görüntüsü ekle." };
   }
   const repo = env.GITHUB_REPO || "sidris/tuik-cep";
+  const bultenAdim = adim("Son TÜİK bültenleri okunuyor", "TÜİK");
   const feed = await fetch(`https://raw.githubusercontent.com/${repo}/main/data/feed.json?t=${now.getTime()}`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   const rakamlar = bultenRakamlari(feed);
-  const ham = (await ayikla(env, { ...girdi, metin }, todayTR(now), rakamlar)).map(duzelt);
-  const bellek = new Map(), seri = (id) => { if (!bellek.has(id)) bellek.set(id, seriGetir(env, id, now).catch(() => null)); return bellek.get(id); };
+  bultenAdim(!rakamlar.length);
+  const ayir = adim(girdi.gorsel ? "Görseldeki rakamlar okunuyor" : "Metindeki rakamlar ayıklanıyor");
+  const ham = (await ayikla(env, { ...girdi, metin }, todayTR(now), rakamlar).catch((e) => { ayir(true); throw e; })).map(duzelt);
+  ayir();
+  const seriAdimli = (id) => {
+    const bitir = adim(...(id === POLITIKA.id ? ["Politika faizi karşılaştırılıyor", "TCMB"] : [aracAdimi("katalog_gostergesi", { id })[0].replace("alınıyor", "karşılaştırılıyor"), aracAdimi("katalog_gostergesi", { id })[1]]));
+    return seriGetir(env, id, now).catch(() => null).then((g) => { bitir(!g); return g; });
+  };
+  const bellek = new Map(), seri = (id) => { if (!bellek.has(id)) bellek.set(id, seriAdimli(id)); return bellek.get(id); };
   const duz = sade(metin);
   const iddialar = await Promise.all(ham.map(async (c) => {
     const alinti = String(c.alinti || "").trim().slice(0, 240);
@@ -378,7 +389,7 @@ const MIME = /^image\/(png|jpe?g|webp)$/;
 export const EN_BUYUK_GORSEL = 6_500_000; // base64 karakter; yaklaşık 4,8 MB
 
 // POST /iddia — metin: JSON { metin }; görsel: gövde base64, x-mime başlığı
-export async function handleIddia(env, request) {
+export async function handleIddia(env, request, adim = ADIMSIZ) {
   const mime = String(request.headers.get("x-mime") || "").toLowerCase();
   let girdi;
   if (mime) {
@@ -391,7 +402,7 @@ export async function handleIddia(env, request) {
     const b = await request.json().catch(() => ({}));
     girdi = { metin: b.metin };
   }
-  const r = await iddiaKontrol(env, girdi);
+  const r = await iddiaKontrol(env, girdi, new Date(), adim);
   return Response.json(r, { status: r.hata ? 422 : 200 });
 }
 
