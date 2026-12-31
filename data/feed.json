@@ -1,5 +1,63 @@
 [
  {
+  "id": 58245,
+  "title": "Dış Ticaret İstatistikleri",
+  "period": "Kasım 2026",
+  "date": "2026-12-31T10:00:00",
+  "url": "https://veriportali.tuik.gov.tr/tr/press/58245",
+  "headline": "",
+  "next_release": "29 Ocak 2027",
+  "charts": [],
+  "ai": {
+   "kisa": "Dış ticaret açığı %30,1 arttı",
+   "baslik": "Dış ticaret açığı Kasım'da %30,1 artışla 10 milyar 421 milyon dolar oldu",
+   "ozet": "Genel ticaret sistemine göre ihracat 2026 yılı Kasım ayında yıllık %9,1 artarak 24 milyar 565 milyon dolar, ithalat ise %14,6 artarak 34 milyar 986 milyon dolar oldu. Dış ticaret açığı aynı ayda yıllık %30,1 artışla 10 milyar 421 milyon dolara yükselirken, ihracatın ithalatı karşılama oranı %70,2'ye geriledi. Enerji ve parasal olmayan altın hariç dış ticaret açığı 1 milyar 980 milyon dolar seviyesinde gerçekleşti.",
+   "one_cikanlar": [
+    "Dış ticaret açığı %30,1 artarak 10 milyar 421 milyon dolara çıktı",
+    "İhracat %9,1 artışla 24 milyar 565 milyon dolar oldu",
+    "İthalat %14,6 artışla 34 milyar 986 milyon dolara ulaştı",
+    "İhracatın ithalatı karşılama oranı %73,8'den %70,2'ye geriledi"
+   ],
+   "rakamlar": [
+    {
+     "etiket": "İhracat",
+     "deger": "24,57 milyar dolar",
+     "degisim": "yıllık: %9,1"
+    },
+    {
+     "etiket": "İthalat",
+     "deger": "34,99 milyar dolar",
+     "degisim": "yıllık: %14,6"
+    },
+    {
+     "etiket": "Dış ticaret açığı",
+     "deger": "10,42 milyar dolar",
+     "degisim": "yıllık: %30,1"
+    },
+    {
+     "etiket": "Karşılama oranı",
+     "deger": "%70,2",
+     "degisim": "önceki yıl aynı ay: %73,8"
+    },
+    {
+     "etiket": "Enerji ve altın hariç açık",
+     "deger": "1,98 milyar dolar",
+     "degisim": ""
+    },
+    {
+     "etiket": "Mevsim/takvim arındırılmış ihracat",
+     "deger": "-",
+     "degisim": "önceki aya göre: %-0,9"
+    }
+   ],
+   "yorum": "Ekim ayında yıllık %11,3 daralan dış ticaret açığı, Kasım ayında ithalat artışının (%14,6) ihracat artışını (%9,1) aşmasıyla yön değiştirerek %30,1 arttı. Ara mallarının %73,3'lük ithalat payı dış ticaret açığının genişlemesinde belirleyici olmaya devam etti.",
+   "model": "gemini-3.8-flash",
+   "dogrulanamayan": []
+  },
+  "beklenti": null,
+  "detected_at": "2026-12-31T07:00:46+00:00"
+ },
+ {
   "id": 58097,
   "title": "Hizmet Üretici Fiyat Endeksi",
   "period": "Kasım 2026",
