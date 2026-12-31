@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Keyboard, Pressable, Share, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
 import { useIncomingShare } from 'expo-sharing';
 import { Durum, Ekran, ortak } from './Ekran';
-import { IconClose, IconDoc, IconPlus } from './Icons';
-import { api } from './kimlik';
+import { IconClose, IconDoc, IconKamera, IconPlus } from './Icons';
+import { akisliIstek, AG_HATASI, type Adim } from './kimlik';
+import { Adimlar } from './Adimlar';
 import { F, type Colors } from './theme';
 
 export type IddiaGirdi = { metin?: string; gorsel?: string };
@@ -19,6 +21,16 @@ type Sonuc = { iddialar: Iddia[]; cevap: string; okunan?: string };
 const AD: Record<Hukum, string> = { dogru: 'Doğru', baglam: 'Eksik bağlam', yanlis: 'Yanlış', belirsiz: 'Doğrulanamadı' };
 const ISARET: Record<Hukum, string> = { dogru: '✓', baglam: '!', yanlis: '✕', belirsiz: '?' };
 const EN_BUYUK = 6_500_000; // base64 karakter; sunucudaki sınırla aynı
+
+// Kameradan ya da galeriden gelen büyük fotoğrafı yazı okunur kalacak kadar küçültür; yönünü de düzeltir
+const EN_UZUN = 2200;
+async function kucult(a: ImagePicker.ImagePickerAsset): Promise<string> {
+  const m = ImageManipulator.manipulate(a.uri);
+  if (Math.max(a.width, a.height) > EN_UZUN) m.resize(a.width >= a.height ? { width: EN_UZUN } : { height: EN_UZUN });
+  const r = await (await m.renderAsync()).saveAsync({ base64: true, compress: 0.8, format: SaveFormat.JPEG });
+  if (!r.base64) throw new Error('Görsel okunamadı.');
+  return r.base64;
+}
 
 const turu = (b64: string) => (b64.startsWith('/9j/') ? 'image/jpeg' : b64.startsWith('iVBOR') ? 'image/png' : b64.startsWith('UklGR') ? 'image/webp' : null);
 
@@ -52,6 +64,7 @@ export function IddiaKontrol({ c, visible, onClose, token, girdi, onGosterge, on
   const [metin, setMetin] = useState('');
   const [gorsel, setGorsel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adimlar, setAdimlar] = useState<Adim[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [v, setV] = useState<Sonuc | null>(null);
   const [kopya, setKopya] = useState(false);
@@ -60,17 +73,18 @@ export function IddiaKontrol({ c, visible, onClose, token, girdi, onGosterge, on
   const kontrol = useCallback(async (g: IddiaGirdi) => {
     Keyboard.dismiss();
     const no = ++sira.current;
-    setBusy(true); setErr(null); setV(null); setKopya(false);
+    setBusy(true); setErr(null); setV(null); setKopya(false); setAdimlar([]);
+    const adim = (l: Adim[]) => { if (no === sira.current) setAdimlar(l); };
     try {
       let j: Sonuc;
       if (g.gorsel) {
         const mime = turu(g.gorsel);
         if (!mime) throw new Error('Bu görsel türü okunamıyor. PNG ya da JPEG dene.');
         if (g.gorsel.length > EN_BUYUK) throw new Error('Görsel çok büyük. İlgili bölümü kırpıp yeniden dene.');
-        j = await api(token, '/iddia', { method: 'POST', headers: { 'x-mime': mime, 'content-type': 'text/plain' }, body: g.gorsel });
-      } else j = await api(token, '/iddia', { method: 'POST', body: JSON.stringify({ metin: g.metin }) });
+        j = await akisliIstek(token, '/iddia', { headers: { 'x-mime': mime, 'content-type': 'text/plain' }, body: g.gorsel }, adim, 90000);
+      } else j = await akisliIstek(token, '/iddia', { body: JSON.stringify({ metin: g.metin }) }, adim, 75000);
       if (no === sira.current) setV(j);
-    } catch (e: any) { if (no === sira.current) setErr(e?.message ?? String(e)); } finally { if (no === sira.current) setBusy(false); }
+    } catch (e: any) { if (no === sira.current) setErr(AG_HATASI.test(String(e?.message)) ? 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.' : e?.message ?? String(e)); } finally { if (no === sira.current) setBusy(false); }
   }, [token]);
 
   // Paylaş menüsünden gelen içerik doğrudan kontrol edilir
@@ -83,11 +97,13 @@ export function IddiaKontrol({ c, visible, onClose, token, girdi, onGosterge, on
 
   const temizle = () => { sira.current++; setMetin(''); setGorsel(null); setV(null); setErr(null); setBusy(false); };
   const yapistir = async () => { const t = await Clipboard.getStringAsync().catch(() => ''); if (t.trim()) { setGorsel(null); setMetin(t.trim()); setV(null); setErr(null); } else setErr('Panoda metin yok.'); };
-  const sec = async () => {
+  const sec = async (kamera: boolean) => {
+    setErr(null);
     try {
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.7 });
-      const b = r.canceled ? null : r.assets[0]?.base64;
-      if (b) { setMetin(''); setGorsel(b); kontrol({ gorsel: b }); }
+      if (kamera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) { setErr('Fotoğraf çekmek için kamera izni gerekiyor. İzni telefonun Ayarlar > Uygulamalar > Veri Merkezi bölümünden açabilirsin.'); return; }
+      const r = await (kamera ? ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 }) : ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 }));
+      const a = r.canceled ? null : r.assets[0];
+      if (a) { const b = await kucult(a); setMetin(''); setGorsel(b); kontrol({ gorsel: b }); }
     } catch (e: any) { setErr(e?.message ?? String(e)); }
   };
   const renk = (h: Hukum) => ({ dogru: c.olumlu, baglam: c.warn, yanlis: c.accent, belirsiz: c.muted })[h];
@@ -101,7 +117,7 @@ export function IddiaKontrol({ c, visible, onClose, token, girdi, onGosterge, on
         {gorsel ? (
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
             <Image source={{ uri: `data:${turu(gorsel) ?? 'image/jpeg'};base64,${gorsel}` }} style={{ width: 72, height: 96, borderRadius: 12, backgroundColor: c.raised }} resizeMode="cover" />
-            <Text style={[s.govde, { flex: 1 }]}>Ekran görüntüsü eklendi</Text>
+            <Text style={[s.govde, { flex: 1 }]}>Görsel eklendi</Text>
             <Pressable onPress={temizle} hitSlop={10} accessibilityLabel="Görseli kaldır"><IconClose size={20} color={c.muted} /></Pressable>
           </View>
         ) : (
@@ -110,7 +126,8 @@ export function IddiaKontrol({ c, visible, onClose, token, girdi, onGosterge, on
         )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
           {!gorsel && <Pressable onPress={yapistir} style={[s.cip, ust.cip, { backgroundColor: c.raised }]}><IconDoc size={15} color={c.navy} /><Text style={s.cipYazi}>Yapıştır</Text></Pressable>}
-          <Pressable onPress={sec} disabled={busy} style={[s.cip, ust.cip, { backgroundColor: c.raised }]}><IconPlus size={15} color={c.navy} /><Text style={s.cipYazi}>Ekran görüntüsü</Text></Pressable>
+          <Pressable onPress={() => sec(true)} disabled={busy} style={[s.cip, ust.cip, { backgroundColor: c.raised }]}><IconKamera size={16} color={c.navy} /><Text style={s.cipYazi}>Fotoğraf çek</Text></Pressable>
+          <Pressable onPress={() => sec(false)} disabled={busy} style={[s.cip, ust.cip, { backgroundColor: c.raised }]}><IconPlus size={15} color={c.navy} /><Text style={s.cipYazi}>Galeri</Text></Pressable>
           <Pressable onPress={() => kontrol(gorsel ? { gorsel } : { metin: metin.trim() })} disabled={!hazir || busy || !token}
             style={({ pressed }) => [s.dugme, { flexGrow: 1, borderRadius: 999, minHeight: 40 }, (!hazir || busy || !token) && { opacity: 0.45 }, pressed && { opacity: 0.8 }]}>
             {busy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={s.dugmeYazi}>Kontrol et</Text>}
@@ -118,7 +135,8 @@ export function IddiaKontrol({ c, visible, onClose, token, girdi, onGosterge, on
         </View>
       </View>
       {!token && <Text style={s.not}>Kontrol için bu cihazın erişiminin açık olması gerekiyor.</Text>}
-      <Durum c={c} busy={busy} err={err} metin="Rakamlar ayıklanıyor ve resmî veriyle karşılaştırılıyor…" />
+      {busy && <View style={[s.panel, { padding: 16, marginTop: 14 }]}><Adimlar c={c} l={adimlar} bos="Gönderiliyor…" /></View>}
+      <Durum c={c} busy={false} err={busy ? null : err} />
 
       {v && !busy && (v.iddialar.length === 0 ? (
         <View style={[s.panel, { marginTop: 6 }]}><Text style={s.govde}>Sınanabilir bir veri iddiası bulunamadı. Rakam içeren bir cümle ya da daha net bir görüntü dene.</Text></View>

@@ -16,7 +16,8 @@ import { type ChartData } from './Chart';
 import { ShareableChart } from './ShareChart';
 import { ChartTable } from './ChartTable';
 import { F, type Colors } from './theme';
-import { basliklar } from './kimlik';
+import { akisliIstek, SURE_DOLDU, type Adim } from './kimlik';
+import { Adimlar } from './Adimlar';
 import { IconArrowUp, IconBank, IconClock, IconClose, IconCompare, IconDoc, IconKontrol, IconMic, IconPlus, IconPulse, IconSoru, IconSpark } from './Icons';
 import { Bas } from './Hareket';
 import Svg, { Polyline } from 'react-native-svg';
@@ -41,7 +42,6 @@ const HIST_MAX = 30;
 // Ağ hatalarını (java.net…, Network request failed) kullanıcıya anlaşılır yaz
 const AG_HATASI = /network request failed|fetch failed|java\.net|socket|connect|unable to resolve|timed? ?out|ssl/i;
 const AG_MESAJI = 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dener misin? Kurum, otel ya da misafir Wi‑Fi ağları bu adresi engelliyor olabilir; mobil veriyle denemek işe yarar.';
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const tarihYaz = (t: number) => {
   const d = new Date(t), n = new Date();
   const saat = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -87,6 +87,7 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
   const [session, setSession] = useState<string>(newId());
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adimlar, setAdimlar] = useState<Adim[]>([]);
   const [kbPad, setKbPad] = useState(0);
   const [mode, setMode] = useState<'sor' | 'toplanti'>('sor');
   const [homeH, setHomeH] = useState(0);
@@ -237,42 +238,18 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
     let bot: Msg;
     // Sunucudaki bağlamın süresi dolmuş olabilir: son mesajları da gönder (gerekirse kullanılır)
     const gecmis = prev.filter((x) => !x.error).slice(-8).map((x) => ({ rol: x.role, metin: x.text.slice(0, 1500) }));
-    const istek = async () => {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), m === 'toplanti' ? 100000 : 75000);
-      try {
-        return await fetch(CHAT_URL, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', ...basliklar(token) },
-          body: JSON.stringify({ soru: question, oturum: session, gecmis, ...(m === 'toplanti' ? { mod: 'toplanti' } : {}) }),
-          signal: ctrl.signal,
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-    };
+    setAdimlar([]);
     try {
       if (!CHAT_URL) throw new Error('Sohbet sunucusu adresi tanımlı değil.');
       if (!token) throw new Error(tokenErr ?? 'Cihaz kaydı tamamlanmadı; birkaç saniye sonra tekrar dene.');
-      let r: Response;
-      try {
-        r = await istek();
-      } catch (e: any) {
-        // Kısa kopmalarda bir kez daha dene
-        if (e?.name === 'AbortError' || !AG_HATASI.test(String(e?.message ?? e))) throw e;
-        await sleep(1500);
-        r = await istek();
-      }
-      const j = await r.json().catch(() => ({}));
-      if (r.status === 403) throw new Error('Bu cihazın erişimi açık değil. Ayarlar ekranından erişim durumuna bakabilirsin.');
-      if (!r.ok) throw new Error(j.hata || `Sunucu hatası (HTTP ${r.status})`);
+      const j = await akisliIstek(token, '/chat', { body: JSON.stringify({ soru: question, oturum: session, gecmis, ...(m === 'toplanti' ? { mod: 'toplanti' } : {}) }) }, setAdimlar, m === 'toplanti' ? 100000 : 75000);
       bot = {
         id: newId(), role: 'bot', text: j.yanit || '', charts: j.grafikler || [], warn: (j.dogrulanamayan || []).length > 0,
         ...(j.mod === 'toplanti' ? { mod: 'toplanti' as const, kartlar: j.kartlar || [], model: j.model } : {}),
       };
     } catch (e: any) {
       const raw = String(e?.message ?? e);
-      const t = e?.name === 'AbortError' ? 'Yanıt çok uzun sürdü; soruyu daraltıp tekrar dener misin?' : AG_HATASI.test(raw) ? AG_MESAJI : raw;
+      const t = e?.name === SURE_DOLDU ? 'Yanıt çok uzun sürdü; soruyu daraltıp tekrar dener misin?' : AG_HATASI.test(raw) ? AG_MESAJI : raw;
       bot = { id: newId(), role: 'bot', text: t, error: true, retryQ: question, ...(m === 'toplanti' ? { retryMod: 'toplanti' as const } : {}) };
     }
     current = [...current, bot];
@@ -482,9 +459,8 @@ export function AskScreen({ c, token, tokenErr, name, pendingQ, onPendingDone, o
                   <View style={s.botAvatar}>
                     <IconSpark size={16} color={c.navy} />
                   </View>
-                  <View style={[s.botBubble, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-                    <ActivityIndicator color={c.accent} />
-                    <Text style={[s.botText, { color: c.muted }]}>{msgs[msgs.length - 1]?.mod === 'toplanti' ? 'Konuyla ilgili göstergeler toplanıyor…' : 'Veriler getiriliyor…'}</Text>
+                  <View style={s.botBubble}>
+                    <Adimlar c={c} l={adimlar} bos={msgs[msgs.length - 1]?.mod === 'toplanti' ? 'Toplantı notu hazırlanıyor…' : 'Soru gönderiliyor…'} />
                   </View>
                 </View>
               ) : null

@@ -90,6 +90,13 @@ export const IconStar = ({ size, color, stroke = 1.8, filled }: P & { filled?: b
   </Svg>
 );
 
+export const IconKamera = ({ size, color, stroke = 1.8 }: P) => (
+  <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+    <Circle cx="12" cy="13" r="3.6" />
+  </Svg>
+);
+
 export const IconPlus = ({ size, color, stroke = 2 }: P) => (
   <Svg {...base(size)} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round">
     <Line x1="12" y1="5" x2="12" y2="19" />
